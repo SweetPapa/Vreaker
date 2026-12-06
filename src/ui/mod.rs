@@ -357,18 +357,22 @@ impl Plugin for GameUiPlugin {
             .init_resource::<AspectToastState>()
             .init_resource::<MenuFocus>()
             .add_observer(handle_menu_button_activate)
+            .init_resource::<UiAssetsRequested>()
             .add_systems(
                 Startup,
                 (
-                    load_ui_audio_gracefully,
-                    load_prompt_icons_gracefully,
-                    load_story_ui_assets_gracefully,
+                    ensure_ui_assets_requested,
                     spawn_dpad_wizard_overlay,
                     spawn_moveset_guide_overlay,
                 )
                     .chain(),
             )
-            .add_systems(OnEnter(AppState::Title), spawn_title_screen)
+            // Bevy runs the initial state's OnEnter in `StateTransition`, before PreStartup and
+            // Startup, so the first Title screen must request its own art and prompt icons.
+            .add_systems(
+                OnEnter(AppState::Title),
+                (ensure_ui_assets_requested, spawn_title_screen).chain(),
+            )
             .add_systems(OnEnter(AppState::Playing), spawn_playing_hud)
             .add_systems(OnEnter(AppState::Paused), spawn_pause_overlay)
             .add_systems(OnEnter(AppState::Victory), spawn_victory_screen)
@@ -472,44 +476,59 @@ fn load_prompt_icon(asset_server: &AssetServer, rel: &str) -> Option<Handle<Imag
     }
 }
 
-fn load_prompt_icons_gracefully(
-    asset_server: Res<AssetServer>,
-    mut icons: ResMut<PromptIconAssets>,
-) {
-    icons.stick_l = load_prompt_icon(&asset_server, "ui/prompts/xbox_stick_l.png");
-    icons.xbox_a = load_prompt_icon(&asset_server, "ui/prompts/xbox_button_color_a.png");
-    icons.xbox_x = load_prompt_icon(&asset_server, "ui/prompts/xbox_button_color_x.png");
-    icons.xbox_b = load_prompt_icon(&asset_server, "ui/prompts/xbox_button_color_b.png");
-    icons.xbox_y = load_prompt_icon(&asset_server, "ui/prompts/xbox_button_color_y.png");
-    icons.xbox_rb = load_prompt_icon(&asset_server, "ui/prompts/xbox_rb.png");
-    icons.xbox_rt = load_prompt_icon(&asset_server, "ui/prompts/xbox_rt.png");
-    icons.xbox_lb = load_prompt_icon(&asset_server, "ui/prompts/xbox_lb.png");
-    icons.xbox_lt = load_prompt_icon(&asset_server, "ui/prompts/xbox_lt.png");
-    icons.xbox_menu = load_prompt_icon(&asset_server, "ui/prompts/xbox_button_menu.png");
-    icons.key_space = load_prompt_icon(&asset_server, "ui/prompts/keyboard_space.png");
-    icons.key_j = load_prompt_icon(&asset_server, "ui/prompts/keyboard_j.png");
-    icons.key_k = load_prompt_icon(&asset_server, "ui/prompts/keyboard_k.png");
-    icons.key_l = load_prompt_icon(&asset_server, "ui/prompts/keyboard_l.png");
-    icons.key_e = load_prompt_icon(&asset_server, "ui/prompts/keyboard_e.png");
-    icons.key_q = load_prompt_icon(&asset_server, "ui/prompts/keyboard_q.png");
-    icons.key_esc = load_prompt_icon(&asset_server, "ui/prompts/keyboard_escape.png");
-}
+/// Set once the UI's images and sounds have been requested from the AssetServer.
+#[derive(Resource, Default)]
+struct UiAssetsRequested(bool);
 
-fn load_story_ui_assets_gracefully(
+/// Requests every UI image and sound exactly once, from whichever schedule runs first.
+fn ensure_ui_assets_requested(
     asset_server: Res<AssetServer>,
+    mut requested: ResMut<UiAssetsRequested>,
+    mut ui_audio: ResMut<UiAudioAssets>,
+    mut icons: ResMut<PromptIconAssets>,
     mut story_ui: ResMut<StoryUiAssets>,
 ) {
-    story_ui.title_key_art = load_prompt_icon(&asset_server, "ui/title_key_art.png");
-    story_ui.ending_diamonds_gate = load_prompt_icon(&asset_server, "ui/ending_diamonds_gate.png");
-    story_ui.ending_comms_2085 = load_prompt_icon(&asset_server, "ui/ending_comms_2085.png");
-    story_ui.ending_homecoming = load_prompt_icon(&asset_server, "ui/ending_homecoming.png");
-    story_ui.portrait_levy = load_prompt_icon(&asset_server, "ui/portraits/levy.png");
-    story_ui.portrait_mina = load_prompt_icon(&asset_server, "ui/portraits/mina.png");
-    story_ui.portrait_barnaby = load_prompt_icon(&asset_server, "ui/portraits/barnaby.png");
-    story_ui.portrait_vulcanus = load_prompt_icon(&asset_server, "ui/portraits/vulcanus.png");
-    story_ui.portrait_borealis = load_prompt_icon(&asset_server, "ui/portraits/borealis.png");
-    story_ui.portrait_vex9 = load_prompt_icon(&asset_server, "ui/portraits/vex9.png");
-    story_ui.portrait_architect = load_prompt_icon(&asset_server, "ui/portraits/architect.png");
+    if requested.0 {
+        return;
+    }
+    requested.0 = true;
+    load_ui_audio_gracefully(&asset_server, &mut ui_audio);
+    load_prompt_icons_gracefully(&asset_server, &mut icons);
+    load_story_ui_assets_gracefully(&asset_server, &mut story_ui);
+}
+
+fn load_prompt_icons_gracefully(asset_server: &AssetServer, icons: &mut PromptIconAssets) {
+    icons.stick_l = load_prompt_icon(asset_server, "ui/prompts/xbox_stick_l.png");
+    icons.xbox_a = load_prompt_icon(asset_server, "ui/prompts/xbox_button_color_a.png");
+    icons.xbox_x = load_prompt_icon(asset_server, "ui/prompts/xbox_button_color_x.png");
+    icons.xbox_b = load_prompt_icon(asset_server, "ui/prompts/xbox_button_color_b.png");
+    icons.xbox_y = load_prompt_icon(asset_server, "ui/prompts/xbox_button_color_y.png");
+    icons.xbox_rb = load_prompt_icon(asset_server, "ui/prompts/xbox_rb.png");
+    icons.xbox_rt = load_prompt_icon(asset_server, "ui/prompts/xbox_rt.png");
+    icons.xbox_lb = load_prompt_icon(asset_server, "ui/prompts/xbox_lb.png");
+    icons.xbox_lt = load_prompt_icon(asset_server, "ui/prompts/xbox_lt.png");
+    icons.xbox_menu = load_prompt_icon(asset_server, "ui/prompts/xbox_button_menu.png");
+    icons.key_space = load_prompt_icon(asset_server, "ui/prompts/keyboard_space.png");
+    icons.key_j = load_prompt_icon(asset_server, "ui/prompts/keyboard_j.png");
+    icons.key_k = load_prompt_icon(asset_server, "ui/prompts/keyboard_k.png");
+    icons.key_l = load_prompt_icon(asset_server, "ui/prompts/keyboard_l.png");
+    icons.key_e = load_prompt_icon(asset_server, "ui/prompts/keyboard_e.png");
+    icons.key_q = load_prompt_icon(asset_server, "ui/prompts/keyboard_q.png");
+    icons.key_esc = load_prompt_icon(asset_server, "ui/prompts/keyboard_escape.png");
+}
+
+fn load_story_ui_assets_gracefully(asset_server: &AssetServer, story_ui: &mut StoryUiAssets) {
+    story_ui.title_key_art = load_prompt_icon(asset_server, "ui/title_key_art.png");
+    story_ui.ending_diamonds_gate = load_prompt_icon(asset_server, "ui/ending_diamonds_gate.png");
+    story_ui.ending_comms_2085 = load_prompt_icon(asset_server, "ui/ending_comms_2085.png");
+    story_ui.ending_homecoming = load_prompt_icon(asset_server, "ui/ending_homecoming.png");
+    story_ui.portrait_levy = load_prompt_icon(asset_server, "ui/portraits/levy.png");
+    story_ui.portrait_mina = load_prompt_icon(asset_server, "ui/portraits/mina.png");
+    story_ui.portrait_barnaby = load_prompt_icon(asset_server, "ui/portraits/barnaby.png");
+    story_ui.portrait_vulcanus = load_prompt_icon(asset_server, "ui/portraits/vulcanus.png");
+    story_ui.portrait_borealis = load_prompt_icon(asset_server, "ui/portraits/borealis.png");
+    story_ui.portrait_vex9 = load_prompt_icon(asset_server, "ui/portraits/vex9.png");
+    story_ui.portrait_architect = load_prompt_icon(asset_server, "ui/portraits/architect.png");
 }
 
 fn in_menu_state(state: Res<State<AppState>>, ending: Option<Res<EndingState>>) -> bool {
@@ -520,7 +539,7 @@ fn in_menu_state(state: Res<State<AppState>>, ending: Option<Res<EndingState>>) 
         && ending.is_some_and(|e| e.beat >= 3 && e.beat_elapsed >= 0.20))
 }
 
-fn load_ui_audio_gracefully(asset_server: Res<AssetServer>, mut ui_audio: ResMut<UiAudioAssets>) {
+fn load_ui_audio_gracefully(asset_server: &AssetServer, ui_audio: &mut UiAudioAssets) {
     let click_path = "audio/ui/click1.wav";
     if Path::new("assets").join(click_path).exists() {
         ui_audio.click = Some(asset_server.load(click_path));

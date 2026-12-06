@@ -72,6 +72,7 @@ impl Plugin for VelocityBreakerPlugin {
 #[cfg(test)]
 mod tests {
     mod audio_mix;
+    mod boss_breakout;
     mod enemy_pursuit;
     mod level_designer;
     mod moveset_v2;

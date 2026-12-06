@@ -262,6 +262,65 @@ impl BossState {
     }
 }
 
+/// Rapid hits inside one combo window that make a boss break out of a combo (Super-Armor Breakout).
+pub const BOSS_BREAKOUT_HITS: u32 = 7;
+/// Combo damage inside one combo window that makes a boss break out of a combo.
+pub const BOSS_BREAKOUT_DAMAGE: f32 = 45.0;
+/// Rolling combo window: refreshed by every hit, the combo counters reset once it runs out.
+pub const BOSS_COMBO_WINDOW_SECS: f32 = 1.2;
+/// Breakout pressure at which the armor-strain telegraph appears (steady white-gold rim + ring).
+pub const BREAKOUT_WARNING_PRESSURE: f32 = 0.5;
+/// Breakout pressure at which the telegraph goes critical: one more solid hit breaks the armor.
+pub const BREAKOUT_CRITICAL_PRESSURE: f32 = 0.8;
+
+/// How close a boss is to a Super-Armor Breakout, `0..=1`: the larger of the hit share
+/// (`combo_hits / 7`) and the damage share (`combo_damage / 45`) of the current combo window,
+/// and `0` once that window has run out (the counters are stale and reset on the next hit).
+///
+/// `1.0` is exactly where the breakout fires; the telegraph (boss rim, crack ring, HUD meter and
+/// critical tick) reads this, so the build-up is visible before the boss blasts Levy away.
+pub fn breakout_pressure(boss: &BossState) -> f32 {
+    if boss.combo_window_timer <= 0.0 {
+        return 0.0;
+    }
+    let hit_share = boss.combo_hits as f32 / BOSS_BREAKOUT_HITS as f32;
+    let damage_share = boss.combo_damage.max(0.0) / BOSS_BREAKOUT_DAMAGE;
+    hit_share.max(damage_share).clamp(0.0, 1.0)
+}
+
+/// Telegraph band of a boss's [`breakout_pressure`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ArmorStrainBand {
+    /// Below [`BREAKOUT_WARNING_PRESSURE`]: no telegraph.
+    Calm,
+    /// [`BREAKOUT_WARNING_PRESSURE`] up to [`BREAKOUT_CRITICAL_PRESSURE`]: the armor is straining.
+    Warning,
+    /// [`BREAKOUT_CRITICAL_PRESSURE`] and above: the next hit will most likely break it.
+    Critical,
+}
+
+impl ArmorStrainBand {
+    pub fn from_pressure(pressure: f32) -> Self {
+        if pressure >= BREAKOUT_CRITICAL_PRESSURE {
+            Self::Critical
+        } else if pressure >= BREAKOUT_WARNING_PRESSURE {
+            Self::Warning
+        } else {
+            Self::Calm
+        }
+    }
+}
+
+/// Sent (in `FixedUpdate`) when a hit pushes a boss into a higher [`ArmorStrainBand`] without
+/// breaking out yet. Audio plays the critical tick from it; nothing in the simulation reacts.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct BossArmorStrainEvent {
+    pub boss: Entity,
+    pub pos: Vec2,
+    pub band: ArmorStrainBand,
+    pub pressure: f32,
+}
+
 /// Tall crystalline ice wall summoned by Stage 2 Boss *BOREALIS*.
 /// Blocks movement & uncharged Buster shots (real [`SolidRect`] & Smash wall-bounce surface);
 /// shatters explosively into frost shards on Charged Buster, heavy Smash attacks, or Forge Diamond!
@@ -1107,6 +1166,7 @@ impl Plugin for EnemiesPlugin {
             .init_resource::<EncounterStatus>()
             .init_resource::<PlayerCheckpoint>()
             .add_message::<BlastZoneKoEvent>()
+            .add_message::<BossArmorStrainEvent>()
             .add_systems(FixedUpdate, award_breaker_gauge_on_enemy_kos)
             .add_systems(
                 FixedUpdate,
@@ -2333,6 +2393,7 @@ fn apply_enemy_hp_damage_and_kos(
     mut overdrive: ResMut<OverdriveResonance>,
     mut ko_events: MessageWriter<BlastZoneKoEvent>,
     mut vis_events: MessageWriter<CombatVisualEvent>,
+    mut strain_events: MessageWriter<BossArmorStrainEvent>,
     mut players: Query<&mut KinematicBody, (With<Player>, Without<EnemyFighter>)>,
     mut enemies: Query<(
         &EnemyFighter,
@@ -2471,11 +2532,29 @@ fn apply_enemy_hp_damage_and_kos(
                     boss.combo_hits = 0;
                     boss.combo_damage = 0.0;
                 }
+                let band_before = ArmorStrainBand::from_pressure(breakout_pressure(boss));
                 boss.combo_hits = boss.combo_hits.saturating_add(1);
                 boss.combo_damage += ev.damage;
-                boss.combo_window_timer = 1.2;
+                boss.combo_window_timer = BOSS_COMBO_WINDOW_SECS;
 
-                if boss.combo_hits >= 7 || boss.combo_damage >= 45.0 {
+                if boss.combo_hits < BOSS_BREAKOUT_HITS && boss.combo_damage < BOSS_BREAKOUT_DAMAGE
+                {
+                    // Telegraph only: tell audio the armor just strained into a hotter band.
+                    let pressure = breakout_pressure(boss);
+                    let band = ArmorStrainBand::from_pressure(pressure);
+                    if band > band_before {
+                        strain_events.write(BossArmorStrainEvent {
+                            boss: ev.target,
+                            pos: body.position,
+                            band,
+                            pressure,
+                        });
+                    }
+                }
+
+                if boss.combo_hits >= BOSS_BREAKOUT_HITS
+                    || boss.combo_damage >= BOSS_BREAKOUT_DAMAGE
+                {
                     boss.combo_hits = 0;
                     boss.combo_damage = 0.0;
                     boss.combo_window_timer = 0.0;

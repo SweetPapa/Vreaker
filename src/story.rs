@@ -20,6 +20,8 @@ pub enum SpeakerId {
     Barnaby,
     Vulcanus,
     Borealis,
+    Vex9,
+    Architect,
 }
 
 impl SpeakerId {
@@ -30,6 +32,8 @@ impl SpeakerId {
             SpeakerId::Barnaby => "UNIT-04 'BARNABY'  •  COMMS DRONE",
             SpeakerId::Vulcanus => "IRON TITAN: VULCANUS",
             SpeakerId::Borealis => "SUB-ZERO WARDEN: BOREALIS",
+            SpeakerId::Vex9 => "DIRECTORATE ACE: VEX-9",
+            SpeakerId::Architect => "THE ARCHITECT  •  SOVEREIGN AI",
         }
     }
 
@@ -40,6 +44,8 @@ impl SpeakerId {
             SpeakerId::Barnaby => Color::srgb(0.32, 0.92, 0.78),
             SpeakerId::Vulcanus => Color::srgb(1.0, 0.36, 0.16),
             SpeakerId::Borealis => Color::srgb(0.45, 0.88, 1.0),
+            SpeakerId::Vex9 => Color::srgb(0.78, 0.36, 1.0),
+            SpeakerId::Architect => Color::srgb(1.0, 0.38, 0.24),
         }
     }
 }
@@ -62,11 +68,24 @@ pub enum StoryBeat {
     BossVulcanusIntro,
     BossVulcanusDefeated,
     Stage2Intro,
+    Stage2SnowmobileMount,
     Stage2Relic1Horn,
     Stage2Relic2Handkerchief,
     Stage2Relic3Toy,
     BossBorealisIntro,
     BossBorealisDefeated,
+    Stage3Intro,
+    Stage3Relic1Cup,
+    Stage3Relic2Horse,
+    Stage3Relic3Journal,
+    BossVex9Intro,
+    BossVex9Defeated,
+    Stage4Intro,
+    Stage4Relic1Ring,
+    Stage4Relic2Wildflower,
+    Stage4Relic3Key,
+    BossArchitectIntro,
+    BossArchitectDefeated,
 }
 
 /// Named Stage 1 1700s keepsakes yanked through the time rift alongside Levy.
@@ -83,15 +102,31 @@ pub const STAGE2_RELIC_NAMES: [&str; 3] = [
     "WOODEN CAVALRY TOY",
 ];
 
+/// Named Stage 3 1700s keepsakes stranded high up on The Orbital Spire (`STAGE3_SPEC.md`).
+pub const STAGE3_RELIC_NAMES: [&str; 3] = [
+    "WEATHERED TIN CUP",
+    "HAND-CARVED WOODEN HORSE",
+    "WORN LEATHER JOURNAL",
+];
+
+/// Named Stage 4 1700s keepsakes suspended in the Temporal Fracture (`STAGE4_SPEC.md`).
+pub const STAGE4_RELIC_NAMES: [&str; 3] = [
+    "WIFE'S WEDDING BAND",
+    "PRESSED WILDFLOWER FROM HOME",
+    "LEVY'S FAMILY HOMESTEAD KEY",
+];
+
 /// Returns the 3 canonical 1700s keepsake titles for a given [`StageId`].
 pub fn stage_relic_names(stage: StageId) -> &'static [&'static str; 3] {
     match stage {
         StageId::Stage1Foundry => &STAGE1_RELIC_NAMES,
         StageId::Stage2Cryo => &STAGE2_RELIC_NAMES,
+        StageId::Stage3OrbitalSpire => &STAGE3_RELIC_NAMES,
+        StageId::Stage4AegisPrime => &STAGE4_RELIC_NAMES,
     }
 }
 
-/// Classifies a Secret Relic world X position into keepsake index `0..=2`.
+/// Classifies a Secret Relic world X position into keepsake index `0..=2` for Stage 1.
 pub fn stage1_relic_index_for_x(x: f32) -> usize {
     if x < 2000.0 {
         0
@@ -99,6 +134,40 @@ pub fn stage1_relic_index_for_x(x: f32) -> usize {
         1
     } else {
         2
+    }
+}
+
+/// Classifies a Secret Relic world X position into keepsake index `0..=2` for any [`StageId`].
+pub fn stage_relic_index_for_x(stage: StageId, x: f32) -> usize {
+    match stage {
+        StageId::Stage1Foundry => stage1_relic_index_for_x(x),
+        StageId::Stage2Cryo => {
+            if x < 4000.0 {
+                0
+            } else if x < 8800.0 {
+                1
+            } else {
+                2
+            }
+        }
+        StageId::Stage3OrbitalSpire => {
+            if x < 2200.0 {
+                0
+            } else if x < 5400.0 {
+                1
+            } else {
+                2
+            }
+        }
+        StageId::Stage4AegisPrime => {
+            if x < 3500.0 {
+                0
+            } else if x < 7500.0 {
+                1
+            } else {
+                2
+            }
+        }
     }
 }
 
@@ -111,6 +180,12 @@ pub fn relic_beat_for_stage(stage: StageId, idx: usize) -> StoryBeat {
         (StageId::Stage2Cryo, 0) => StoryBeat::Stage2Relic1Horn,
         (StageId::Stage2Cryo, 1) => StoryBeat::Stage2Relic2Handkerchief,
         (StageId::Stage2Cryo, _) => StoryBeat::Stage2Relic3Toy,
+        (StageId::Stage3OrbitalSpire, 0) => StoryBeat::Stage3Relic1Cup,
+        (StageId::Stage3OrbitalSpire, 1) => StoryBeat::Stage3Relic2Horse,
+        (StageId::Stage3OrbitalSpire, _) => StoryBeat::Stage3Relic3Journal,
+        (StageId::Stage4AegisPrime, 0) => StoryBeat::Stage4Relic1Ring,
+        (StageId::Stage4AegisPrime, 1) => StoryBeat::Stage4Relic2Wildflower,
+        (StageId::Stage4AegisPrime, _) => StoryBeat::Stage4Relic3Key,
     }
 }
 
@@ -177,24 +252,29 @@ pub fn script_for_beat(beat: StoryBeat) -> &'static [DialogueLine] {
             text: "Forge Diamond secured! Press R or L3 to channel Molten Cleave—next signal is freezing cold out in the Cryo Conduit.",
             duration_secs: 6.2,
         }],
-        // Stage 2: THE CRYO CONDUIT (Sub-zero AI server farm & liquid-nitrogen cooling towers)
+        // Stage 2: THE CRYO CONDUIT (Outdoor Snowy Alpine Mountain & Glacier Ridge Conduit)
         StoryBeat::Stage2Intro => &[
             DialogueLine {
                 speaker: SpeakerId::Mina,
-                text: "Welcome to the Cryo Conduit—2085's sub-zero AI server towers. The Stasis Diamond is locked at the core, and those mirror-ice decks are slick!",
+                text: "Welcome to the Cryo Conduit ridge—2085's alpine relay peaks! The Stasis Diamond is locked at the glacier summit, and those downhill ice slopes are fast!",
                 duration_secs: 6.0,
             },
             DialogueLine {
                 speaker: SpeakerId::Barnaby,
-                text: "Tactical tip: Press R or L3 to ignite your new Forge Diamond! Its molten heat shatters Cryo Ice Bulkheads twice as fast!",
+                text: "Tactical tip: Press R or L3 to ignite your new Forge Diamond! Its molten heat shatters Glacial Ice Barricades twice as fast!",
                 duration_secs: 6.0,
             },
             DialogueLine {
                 speaker: SpeakerId::Levy,
-                text: "Survived three winters on the frontier without a fancy metal coat. Let's crack this icebox wide open.",
+                text: "Survived three winters on the frontier without a fancy metal coat. Let's ride this ridge down and claim that stone.",
                 duration_secs: 5.4,
             },
         ],
+        StoryBeat::Stage2SnowmobileMount => &[DialogueLine {
+            speaker: SpeakerId::Mina,
+            text: "Directorate arctic snowmobile—keys still in it! Hit RT/Dash for Turbo Boost, jump those glacial ravines, and plow straight through any ice barricades!",
+            duration_secs: 5.2,
+        }],
         StoryBeat::Stage2Relic1Horn => &[DialogueLine {
             speaker: SpeakerId::Levy,
             text: "My carved powder horn—frozen solid in a 2085 server rack. Least the frost kept the timber dry.",
@@ -234,8 +314,120 @@ pub fn script_for_beat(beat: StoryBeat) -> &'static [DialogueLine] {
         ],
         StoryBeat::BossBorealisDefeated => &[DialogueLine {
             speaker: SpeakerId::Mina,
-            text: "Stasis Diamond locked in—two down, two to go! Cycle it with R/L3 to freeze foes longer. Next up: Vex-9 in the Neon Skyline!",
+            text: "Stasis Diamond locked in—two down, two to go! Cycle it with R/L3 to freeze foes longer. Next up: Vex-9 on the Orbital Spire!",
             duration_secs: 6.4,
+        }],
+        // Stage 3: THE ORBITAL SPIRE (`STAGE3_SPEC.md` Section 6)
+        StoryBeat::Stage3Intro => &[
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "Heads up, Levy—the third signal is two miles straight up on the Orbital Spire. Wind shear's nasty up there, and the Directorate's ace unit Vex-9 runs security.",
+                duration_secs: 6.0,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Barnaby,
+                text: "Advisory: Ride violet MagRails for hyper-velocity launches, and ride storm Updrafts to soar across solar gaps!",
+                duration_secs: 5.5,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Two miles up in a lightning storm... Ain't the worst weather I've ridden through. Let's take that third stone.",
+                duration_secs: 5.2,
+            },
+        ],
+        StoryBeat::Stage3Relic1Cup => &[DialogueLine {
+            speaker: SpeakerId::Levy,
+            text: "My old dented tin camp cup—caught on a storm mast two miles in the clouds. Still smells faintly of campfire coffee.",
+            duration_secs: 6.2,
+        }],
+        StoryBeat::Stage3Relic2Horse => &[DialogueLine {
+            speaker: SpeakerId::Levy,
+            text: "Whittled this for Thomas the winter before... Hold on, kiddo. I'm almost done tearing through these tin cans.",
+            duration_secs: 6.4,
+        }],
+        StoryBeat::Stage3Relic3Journal => &[DialogueLine {
+            speaker: SpeakerId::Levy,
+            text: "My worn leather journal—every date, every mile since the homestead. Not leaving a single page up here in 2085.",
+            duration_secs: 6.2,
+        }],
+        // Verbatim Pre-Boss Dialogue from `STAGE3_SPEC.md` Section 6
+        StoryBeat::BossVex9Intro => &[
+            DialogueLine {
+                speaker: SpeakerId::Vex9,
+                text: "TARGET IDENTIFIED: TEMPORAL ANOMALY \"LEVY.\" YOUR RIFT SIGNATURE IS IMPRESSIVE—FOR AN OBSOLETE MODEL.",
+                duration_secs: 5.2,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Obsolete? You're the one hiding two miles up in a thunderstorm. Hand over that purple stone.",
+                duration_secs: 5.2,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Vex9,
+                text: "ANALYZING COMBAT STYLE... MATCHING VELOCITY. LET'S SEE IF THE 1700s CAN KEEP UP.",
+                duration_secs: 5.0,
+            },
+        ],
+        StoryBeat::BossVex9Defeated => &[DialogueLine {
+            speaker: SpeakerId::Mina,
+            text: "Volt Diamond secured—three down, one left! Cycle Volt for Chain-Lightning Buster & Volt Blink. Only Aegis Prime stands between you and home!",
+            duration_secs: 6.4,
+        }],
+        // Stage 4: AEGIS PRIME — THE TEMPORAL FRACTURE (`STAGE4_SPEC.md` Section 6)
+        StoryBeat::Stage4Intro => &[
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "This is it, Levy—Aegis Prime. Their temporal rig is redlining so hard reality's splitting in half up there.",
+                duration_secs: 5.8,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Barnaby,
+                text: "Fascinating! Sensors detect 18th-century lumber floating at 1,400 feet! Strike Chrono Bells to shift eras—and do watch your gravity, sir!",
+                duration_secs: 6.0,
+            },
+        ],
+        StoryBeat::Stage4Relic1Ring => &[DialogueLine {
+            speaker: SpeakerId::Levy,
+            text: "Sarah's wedding band... gleaming right in the teeth of their upside-down fortress. I'm bringing this right back to her hand.",
+            duration_secs: 6.4,
+        }],
+        StoryBeat::Stage4Relic2Wildflower => &[DialogueLine {
+            speaker: SpeakerId::Levy,
+            text: "A pressed autumn wildflower from our creek... even 2085 couldn't crush the smell of home out of these petals.",
+            duration_secs: 6.2,
+        }],
+        StoryBeat::Stage4Relic3Key => &[DialogueLine {
+            speaker: SpeakerId::Levy,
+            text: "The iron key to our front porch door! Not much farther now—just one doorway left to break open.",
+            duration_secs: 6.0,
+        }],
+        // Verbatim Pre-Boss Finale Dialogue (`STAGE4_SPEC.md` Section 6)
+        StoryBeat::BossArchitectIntro => &[
+            DialogueLine {
+                speaker: SpeakerId::Architect,
+                text: "FOUR ASPECTS RECLAIMED BY A RELIC OF FLESH AND IRON. AN IMPROBABLE OUTLIER.",
+                duration_secs: 5.2,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "You stole my life for your little machine, and I just walked through fire, ice, and lightning to take it back.",
+                duration_secs: 5.6,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Architect,
+                text: "TIME BELONGS TO ORDER—NOT TO ONE MAN'S SENTIMENT. STEP INTO THE SINGULARITY AND BE ERASED.",
+                duration_secs: 5.4,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "I'm going home to my family. Get out of my doorway.",
+                duration_secs: 4.8,
+            },
+        ],
+        StoryBeat::BossArchitectDefeated => &[DialogueLine {
+            speaker: SpeakerId::Mina,
+            text: "The Architect's down—all Five Diamonds are resonating! The Temporal Gate is stabilizing, Levy—go home!",
+            duration_secs: 5.8,
         }],
     }
 }
@@ -250,22 +442,45 @@ pub struct StoryCommsState {
     pub current: Option<DialogueLine>,
     pub queue: VecDeque<DialogueLine>,
     pub elapsed_in_line: f32,
+    pub active_beat: Option<StoryBeat>,
     pub triggered: HashSet<StoryBeat>,
     pub found_relics: [bool; 3],
 }
 
 impl StoryCommsState {
+    /// Returns `true` while an active pre-boss confrontation monologue (`Vulcanus` or `Borealis`)
+    /// is playing, pausing player & enemy combat until finished or skipped!
+    pub fn is_boss_intro_active(&self) -> bool {
+        self.current.is_some()
+            && matches!(
+                self.active_beat,
+                Some(
+                    StoryBeat::BossVulcanusIntro
+                        | StoryBeat::BossBorealisIntro
+                        | StoryBeat::BossVex9Intro
+                        | StoryBeat::BossArchitectIntro
+                )
+            )
+    }
+
     /// Queues `beat` if it has not already played during this stage run.
     pub fn trigger(&mut self, beat: StoryBeat) -> bool {
         if !self.triggered.insert(beat) {
             return false;
         }
         match beat {
-            StoryBeat::Relic1Compass | StoryBeat::Stage2Relic1Horn => self.found_relics[0] = true,
-            StoryBeat::Relic2Portrait | StoryBeat::Stage2Relic2Handkerchief => {
-                self.found_relics[1] = true
-            }
-            StoryBeat::Relic3Locket | StoryBeat::Stage2Relic3Toy => self.found_relics[2] = true,
+            StoryBeat::Relic1Compass
+            | StoryBeat::Stage2Relic1Horn
+            | StoryBeat::Stage3Relic1Cup
+            | StoryBeat::Stage4Relic1Ring => self.found_relics[0] = true,
+            StoryBeat::Relic2Portrait
+            | StoryBeat::Stage2Relic2Handkerchief
+            | StoryBeat::Stage3Relic2Horse
+            | StoryBeat::Stage4Relic2Wildflower => self.found_relics[1] = true,
+            StoryBeat::Relic3Locket
+            | StoryBeat::Stage2Relic3Toy
+            | StoryBeat::Stage3Relic3Journal
+            | StoryBeat::Stage4Relic3Key => self.found_relics[2] = true,
             _ => {}
         }
         // High-priority Boss confrontation replaces any lingering chatter cleanly.
@@ -275,10 +490,17 @@ impl StoryCommsState {
                 | StoryBeat::BossVulcanusDefeated
                 | StoryBeat::BossBorealisIntro
                 | StoryBeat::BossBorealisDefeated
+                | StoryBeat::BossVex9Intro
+                | StoryBeat::BossVex9Defeated
+                | StoryBeat::BossArchitectIntro
+                | StoryBeat::BossArchitectDefeated
         ) {
             self.current = None;
             self.queue.clear();
             self.elapsed_in_line = 0.0;
+            self.active_beat = Some(beat);
+        } else if self.current.is_none() {
+            self.active_beat = Some(beat);
         }
         for &line in script_for_beat(beat) {
             self.queue.push_back(line);
@@ -292,6 +514,9 @@ impl StoryCommsState {
     pub fn pop_next(&mut self) {
         self.current = self.queue.pop_front();
         self.elapsed_in_line = 0.0;
+        if self.current.is_none() {
+            self.active_beat = None;
+        }
     }
 
     /// Advances typewriter reveal immediately, or skips straight to the next comms line.
@@ -312,6 +537,7 @@ impl StoryCommsState {
         self.current = None;
         self.queue.clear();
         self.elapsed_in_line = 0.0;
+        self.active_beat = None;
     }
 
     pub fn visible_text(&self) -> String {
@@ -330,6 +556,7 @@ impl StoryCommsState {
         self.current = None;
         self.queue.clear();
         self.elapsed_in_line = 0.0;
+        self.active_beat = None;
         self.triggered.clear();
         self.found_relics = [false; 3];
     }
@@ -366,6 +593,8 @@ fn intro_beat_for_stage(stage: StageId) -> StoryBeat {
     match stage {
         StageId::Stage1Foundry => StoryBeat::Stage1Intro,
         StageId::Stage2Cryo => StoryBeat::Stage2Intro,
+        StageId::Stage3OrbitalSpire => StoryBeat::Stage3Intro,
+        StageId::Stage4AegisPrime => StoryBeat::Stage4Intro,
     }
 }
 
@@ -403,7 +632,7 @@ fn process_story_trigger_events(
     }
 }
 
-/// Fires the stage Boss confrontation as Levy steps onto the Sector 8 Sanctum threshold.
+/// Fires the stage Boss confrontation as Levy crosses into the Boss Sanctum arena.
 fn detect_sanctum_boss_comms(
     campaign: Res<CampaignState>,
     players: Query<&KinematicBody, With<Player>>,
@@ -412,10 +641,18 @@ fn detect_sanctum_boss_comms(
     let Ok(body) = players.single() else {
         return;
     };
-    if body.position.x >= 8360.0 {
+    let threshold_x = match campaign.active_stage {
+        StageId::Stage1Foundry => 8605.0,
+        StageId::Stage2Cryo => 19160.0,
+        StageId::Stage3OrbitalSpire => 9180.0,
+        StageId::Stage4AegisPrime => 11240.0,
+    };
+    if body.position.x >= threshold_x {
         let boss_beat = match campaign.active_stage {
             StageId::Stage1Foundry => StoryBeat::BossVulcanusIntro,
             StageId::Stage2Cryo => StoryBeat::BossBorealisIntro,
+            StageId::Stage3OrbitalSpire => StoryBeat::BossVex9Intro,
+            StageId::Stage4AegisPrime => StoryBeat::BossArchitectIntro,
         };
         comms.trigger(boss_beat);
     }
@@ -439,13 +676,29 @@ fn handle_comms_skip_input(
     if comms.current.is_none() {
         return;
     }
-    let key_skip = keys.as_deref().is_some_and(|k| {
-        k.just_pressed(KeyCode::Tab) || k.just_pressed(KeyCode::Enter)
+    let boss_intro = comms.is_boss_intro_active();
+    let skip_all_pressed = boss_intro
+        && (keys
+            .as_deref()
+            .is_some_and(|k| k.just_pressed(KeyCode::Escape))
+            || gamepads.iter().any(|gp| {
+                gp.just_pressed(GamepadButton::Start) || gp.just_pressed(GamepadButton::Select)
+            }));
+    if skip_all_pressed {
+        comms.skip_all();
+        return;
+    }
+
+    let key_advance = keys.as_deref().is_some_and(|k| {
+        k.just_pressed(KeyCode::Tab)
+            || k.just_pressed(KeyCode::Enter)
+            || (boss_intro && k.just_pressed(KeyCode::Space))
     });
-    let pad_skip = gamepads
-        .iter()
-        .any(|gp| gp.just_pressed(GamepadButton::Select));
-    if key_skip || pad_skip {
+    let pad_advance = gamepads.iter().any(|gp| {
+        gp.just_pressed(GamepadButton::Select)
+            || (boss_intro && gp.just_pressed(GamepadButton::South))
+    });
+    if key_advance || pad_advance {
         comms.advance_or_skip();
     }
 }

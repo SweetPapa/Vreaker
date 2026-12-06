@@ -63,6 +63,9 @@ SMEAR_COLORS: dict[str, tuple[tuple[float, float, float], tuple[float, float, fl
     # preset -> (outer_trail_rgb, inner_hot_core_rgb)
     "levy": ((0.12, 0.88, 1.0), (0.85, 0.99, 1.0)),
     "vulcanus": ((1.0, 0.42, 0.06), (1.0, 0.90, 0.45)),
+    "borealis": ((0.18, 0.82, 1.0), (0.86, 0.98, 1.0)),
+    "vex9": ((0.74, 0.26, 1.0), (0.96, 0.88, 1.0)),
+    "architect": ((1.0, 0.26, 0.24), (1.0, 0.88, 0.48)),
     "strider": ((1.0, 0.14, 0.24), (1.0, 0.78, 0.78)),
     "enforcer": ((1.0, 0.58, 0.10), (1.0, 0.92, 0.55)),
     "arc_weaver": ((0.72, 0.24, 1.0), (0.94, 0.80, 1.0)),

@@ -19,6 +19,17 @@ pub struct SolidRect {
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct IceSurface;
 
+/// Marker attached to energy Lockdown Gate barriers (`LockdownGate`) so high-speed Smash wall
+/// slams into laser walls trigger an explosive instant KO instead of a normal wall-bounce!
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LockdownBarrier;
+
+/// Marker identifying an overhead solid ceiling slab (e.g. Stage 4 inverted-gravity chambers and
+/// The Architect's celestial ceiling) so decorative downward support pillars are never spawned
+/// slicing vertically through the playable arena below.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CeilingSlab;
+
 impl SolidRect {
     pub fn new(center: Vec2, size: Vec2) -> Self {
         Self {
@@ -115,6 +126,208 @@ impl OneWayPlatform {
 
     pub fn max_x(&self) -> f32 {
         self.center.x + self.half_width
+    }
+}
+
+/// Lifecycle state of a Stage 2 Collapsing Ice Ledge ([`CollapsingPlatform`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CollapsingPlatformState {
+    Intact,
+    /// Visibly cracking & shaking; shatters when `remaining <= 0.0`.
+    Cracking { remaining: f32 },
+    /// Shattered & non-solid; reforms cleanly when `respawn_remaining <= 0.0`.
+    Broken { respawn_remaining: f32 },
+}
+
+/// Stage 2 (*The Cryo Conduit*) Collapsing Ice Ledge paired with a [`OneWayPlatform`].
+/// Shatters `0.85s` after Levy or an enemy stands on it, then reforms `3.0s` later!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct CollapsingPlatform {
+    pub break_delay: f32,
+    pub reform_delay: f32,
+    pub state: CollapsingPlatformState,
+    pub base_center: Vec2,
+}
+
+impl CollapsingPlatform {
+    pub fn new(base_center: Vec2) -> Self {
+        Self {
+            break_delay: 0.85,
+            reform_delay: 3.0,
+            state: CollapsingPlatformState::Intact,
+            base_center,
+        }
+    }
+
+    pub fn is_solid(&self) -> bool {
+        !matches!(self.state, CollapsingPlatformState::Broken { .. })
+    }
+
+    pub fn is_cracking(&self) -> bool {
+        matches!(self.state, CollapsingPlatformState::Cracking { .. })
+    }
+
+    pub fn crack_progress(&self) -> f32 {
+        match self.state {
+            CollapsingPlatformState::Intact => 0.0,
+            CollapsingPlatformState::Cracking { remaining } => {
+                (1.0 - (remaining / self.break_delay.max(0.01))).clamp(0.0, 1.0)
+            }
+            CollapsingPlatformState::Broken { .. } => 1.0,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.state = CollapsingPlatformState::Intact;
+    }
+}
+
+/// Lifecycle phase of a Stage 3 (*Orbital Spire*) Mute-City-style Sky-Shuttle arena flyby.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TransitHazardPhase {
+    Idle { remaining: f32 },
+    /// Flashing amber lane warning across `[min_x, max_x]` (`1.2s`).
+    Telegraph { remaining: f32 },
+    /// High-speed drone/shuttle streaking horizontally across mid-stage (`shuttle_x` center).
+    Sweeping { shuttle_x: f32 },
+}
+
+/// Stage 3 (*Orbital Spire*) telegraphed horizontal Sky-Shuttle / Hazard Flyby (`Mute City` feel).
+/// Usable as a brief high-speed moving roof from above, or a deadly knockback hazard from the sides!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct ArenaTransitHazard {
+    pub min_x: f32,
+    pub max_x: f32,
+    pub lane_y: f32,
+    pub shuttle_half_size: Vec2,
+    pub speed: f32,
+    pub dir: f32,
+    pub idle_secs: f32,
+    pub telegraph_secs: f32,
+    pub phase: TransitHazardPhase,
+    pub last_delta_x: f32,
+}
+
+impl ArenaTransitHazard {
+    pub fn new(min_x: f32, max_x: f32, lane_y: f32, speed: f32, initial_delay: f32) -> Self {
+        Self {
+            min_x,
+            max_x,
+            lane_y,
+            shuttle_half_size: Vec2::new(44.0, 10.0),
+            speed: speed.max(120.0),
+            dir: -1.0,
+            idle_secs: 4.0,
+            telegraph_secs: 1.2,
+            phase: TransitHazardPhase::Idle {
+                remaining: initial_delay.max(0.1),
+            },
+            last_delta_x: 0.0,
+        }
+    }
+
+    pub fn is_telegraphing(&self) -> bool {
+        matches!(self.phase, TransitHazardPhase::Telegraph { .. })
+    }
+
+    pub fn is_sweeping(&self) -> bool {
+        matches!(self.phase, TransitHazardPhase::Sweeping { .. })
+    }
+
+    pub fn shuttle_x(&self) -> Option<f32> {
+        match self.phase {
+            TransitHazardPhase::Sweeping { shuttle_x } => Some(shuttle_x),
+            _ => None,
+        }
+    }
+
+    pub fn roof_top_y(&self) -> f32 {
+        self.lane_y + self.shuttle_half_size.y
+    }
+
+    pub fn reset(&mut self) {
+        self.dir = -1.0;
+        self.last_delta_x = 0.0;
+        self.phase = TransitHazardPhase::Idle {
+            remaining: self.idle_secs * 0.5,
+        };
+    }
+}
+
+/// Phase-cycling state of a Stage 4 Architect shifting boss platform ([`DynamicBossPlatform`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DynamicPlatformPhase {
+    Solid,
+    /// `0.75s` flickering wireframe telegraph warning before the platform phases out.
+    TelegraphDespawn { remaining: f32 },
+    /// Temporarily phased out (`non-solid`) before rematerializing.
+    PhasedOut { remaining: f32 },
+}
+
+/// Stage 4 (*Architect's Throne*) dynamic shifting boss arena platform paired with a [`OneWayPlatform`].
+/// Smoothly glides into distinct Phase 1 / Phase 2 / Phase 3 formations and cycles with a `0.75s`
+/// flickering wireframe telegraph before phasing out so Levy is never unfairly dropped!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct DynamicBossPlatform {
+    pub slot: u8,
+    pub pos_phase1: Vec2,
+    pub pos_phase2: Vec2,
+    pub pos_phase3: Vec2,
+    pub glide_speed: f32,
+    pub cycle_timer: f32,
+    pub solid_secs: f32,
+    pub telegraph_secs: f32,
+    pub phased_out_secs: f32,
+    pub state: DynamicPlatformPhase,
+    pub active_boss_phase: u8,
+    pub drift_phase: f32,
+    pub last_delta: Vec2,
+}
+
+impl DynamicBossPlatform {
+    pub fn new(slot: u8, pos_phase1: Vec2, pos_phase2: Vec2, pos_phase3: Vec2) -> Self {
+        // Stagger cycle_timer per slot so at least 2-3 platforms always remain solid!
+        let stagger = (slot as f32) * 2.4;
+        Self {
+            slot,
+            pos_phase1,
+            pos_phase2,
+            pos_phase3,
+            glide_speed: 155.0,
+            cycle_timer: (6.4 - stagger).max(1.8),
+            solid_secs: 6.4,
+            telegraph_secs: 0.75,
+            phased_out_secs: 2.2,
+            state: DynamicPlatformPhase::Solid,
+            active_boss_phase: 1,
+            drift_phase: (slot as f32) * 1.57,
+            last_delta: Vec2::ZERO,
+        }
+    }
+
+    pub fn target_for_phase(&self, phase: u8) -> Vec2 {
+        match phase {
+            1 => self.pos_phase1,
+            2 => self.pos_phase2,
+            _ => self.pos_phase3,
+        }
+    }
+
+    pub fn is_solid(&self) -> bool {
+        !matches!(self.state, DynamicPlatformPhase::PhasedOut { .. })
+    }
+
+    pub fn is_telegraphing_despawn(&self) -> bool {
+        matches!(self.state, DynamicPlatformPhase::TelegraphDespawn { .. })
+    }
+
+    pub fn reset(&mut self) {
+        let stagger = (self.slot as f32) * 2.4;
+        self.active_boss_phase = 1;
+        self.state = DynamicPlatformPhase::Solid;
+        self.cycle_timer = (self.solid_secs - stagger).max(1.8);
+        self.drift_phase = (self.slot as f32) * 1.57;
+        self.last_delta = Vec2::ZERO;
     }
 }
 
@@ -234,6 +447,9 @@ pub struct CheckpointBeacon {
     pub id: u32,
     pub pos: Vec2,
     pub activated: bool,
+    /// When `true` (Stage 2 Snowmobile staging checkpoint), respawning at this checkpoint
+    /// places Levy already mounted on the 2085 Snowmobile so he can never be stranded on foot!
+    pub snowmobile_checkpoint: bool,
 }
 
 impl CheckpointBeacon {
@@ -242,8 +458,86 @@ impl CheckpointBeacon {
             id,
             pos,
             activated: false,
+            snowmobile_checkpoint: false,
         }
     }
+
+    pub fn new_snowmobile(id: u32, pos: Vec2) -> Self {
+        Self {
+            id,
+            pos,
+            activated: false,
+            snowmobile_checkpoint: true,
+        }
+    }
+}
+
+/// Stage 2 (*Alpine Snowmobile Run*) staging pad entity; touching or pressing interact mounts Levy!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct SnowmobileSpawn {
+    pub pos: Vec2,
+    pub half_extents: Vec2,
+    pub mounted: bool,
+}
+
+impl SnowmobileSpawn {
+    pub fn new(pos: Vec2) -> Self {
+        Self {
+            pos,
+            half_extents: Vec2::new(34.0, 26.0),
+            mounted: false,
+        }
+    }
+
+    pub fn overlaps(&self, body_center: Vec2, body_half: Vec2) -> bool {
+        let dx = (body_center.x - self.pos.x).abs();
+        let dy = (body_center.y - (self.pos.y + self.half_extents.y * 0.5)).abs();
+        dx <= self.half_extents.x + body_half.x && dy <= self.half_extents.y + body_half.y
+    }
+
+    pub fn reset(&mut self) {
+        self.mounted = false;
+    }
+}
+
+/// Stage 2 cliff-kicker dismount trigger that vaults Levy heroically back onto foot while the
+/// unmanned snowmobile rockets forward and explodes through an ice barricade!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct SnowmobileDismountZone {
+    pub center: Vec2,
+    pub half_extents: Vec2,
+    pub eject_velocity: Vec2,
+    pub triggered: bool,
+}
+
+impl SnowmobileDismountZone {
+    pub fn new(center: Vec2, size: Vec2, eject_velocity: Vec2) -> Self {
+        Self {
+            center,
+            half_extents: size * 0.5,
+            eject_velocity,
+            triggered: false,
+        }
+    }
+
+    pub fn overlaps(&self, body_center: Vec2, body_half: Vec2) -> bool {
+        let dx = (body_center.x - self.center.x).abs();
+        let dy = (body_center.y - self.center.y).abs();
+        dx <= self.half_extents.x + body_half.x && dy <= self.half_extents.y + body_half.y
+    }
+
+    pub fn reset(&mut self) {
+        self.triggered = false;
+    }
+}
+
+/// Unmanned 2085 Snowmobile rocketing forward after Levy vaults off at [`SnowmobileDismountZone`],
+/// exploding dramatically through any [`BreakableWall`] ice barricade in its path!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct RunawaySnowmobile {
+    pub pos: Vec2,
+    pub velocity: Vec2,
+    pub lifetime: f32,
 }
 
 /// Kind of stage collectible pickup scattered along sightlines, combat lanes, and secret vaults.
@@ -263,6 +557,9 @@ pub struct CollectibleItem {
     pub kind: CollectibleKind,
     pub pos: Vec2,
     pub bob_phase: f32,
+    /// When `true` on a [`CollectibleKind::HealCanister`] (final pre-boss staging canister),
+    /// restores Levy all the way to `0%`; mid-stage canisters restore `-40%` (clamped at `0%`).
+    pub full_reset: bool,
 }
 
 impl CollectibleItem {
@@ -271,6 +568,17 @@ impl CollectibleItem {
             kind,
             pos,
             bob_phase: (pos.x * 0.03 + pos.y * 0.02).rem_euclid(std::f32::consts::TAU),
+            full_reset: false,
+        }
+    }
+
+    /// Creates a final pre-boss full-repair canister that wipes Levy's damage cleanly to `0%`.
+    pub fn pre_boss_full_heal(pos: Vec2) -> Self {
+        Self {
+            kind: CollectibleKind::HealCanister,
+            pos,
+            bob_phase: (pos.x * 0.03 + pos.y * 0.02).rem_euclid(std::f32::consts::TAU),
+            full_reset: true,
         }
     }
 
@@ -363,6 +671,572 @@ impl TimedHazardBeam {
         let dx = (body_center.x - self.center.x).abs();
         let dy = (body_center.y - self.center.y).abs();
         dx <= self.half_extents.x + body_half.x * 0.8 && dy <= self.half_extents.y + body_half.y * 0.85
+    }
+}
+
+/// Lifecycle phase of a Stage 3 (*The Orbital Spire*) live platform [`LightningStrikeHazard`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LightningStrikePhase {
+    Idle,
+    /// `0.65s` crackling electric-violet/white vertical sightline + ground scorch spark ring.
+    Telegraph,
+    /// `0.18s` active high-voltage sky-to-platform bolt damaging BOTH Levy and enemies!
+    Striking,
+}
+
+/// Stage 3 (*The Orbital Spire*) live storm lightning bolt hitting walkable outdoor platforms.
+/// Supports both cyclic storm cadence and proximity-triggered strike zones, dealing heavy `%`
+/// damage + upward Smash knockback to both Levy AND any enemies knocked into the column!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct LightningStrikeHazard {
+    /// Bottom contact point on the walkable platform surface (`x`, `floor_y`).
+    pub strike_pos: Vec2,
+    pub column_half_width: f32,
+    pub column_height: f32,
+    pub idle_secs: f32,
+    pub telegraph_secs: f32,
+    pub active_secs: f32,
+    pub timer: f32,
+    pub initial_phase_offset: f32,
+    /// When `true`, rests in `Idle` until Levy enters `trigger_radius` horizontally, then fires!
+    pub zone_triggered: bool,
+    pub trigger_radius: f32,
+    pub armed: bool,
+    pub damage: f32,
+    pub knockback_vy: f32,
+    /// Monotonically increments each time a bolt discharges (prevents double-hitting per bolt).
+    pub strike_seq: u32,
+}
+
+impl LightningStrikeHazard {
+    pub fn new(
+        strike_pos: Vec2,
+        phase_offset: f32,
+        idle_secs: f32,
+        zone_triggered: bool,
+    ) -> Self {
+        let idle = idle_secs.max(1.2);
+        let telegraph_secs = 0.65;
+        let active_secs = 0.18;
+        let total = idle + telegraph_secs + active_secs;
+        let timer = if zone_triggered {
+            0.0
+        } else {
+            phase_offset.rem_euclid(total)
+        };
+        Self {
+            strike_pos,
+            column_half_width: 22.0,
+            column_height: 270.0,
+            idle_secs: idle,
+            telegraph_secs,
+            active_secs,
+            timer,
+            initial_phase_offset: phase_offset,
+            zone_triggered,
+            trigger_radius: 280.0,
+            armed: !zone_triggered,
+            damage: 16.0,
+            knockback_vy: 410.0,
+            strike_seq: 0,
+        }
+    }
+
+    pub fn cycle_secs(&self) -> f32 {
+        self.idle_secs + self.telegraph_secs + self.active_secs
+    }
+
+    pub fn phase(&self) -> LightningStrikePhase {
+        if self.zone_triggered && !self.armed {
+            return LightningStrikePhase::Idle;
+        }
+        let t = self.timer.rem_euclid(self.cycle_secs());
+        if t < self.idle_secs {
+            LightningStrikePhase::Idle
+        } else if t < self.idle_secs + self.telegraph_secs {
+            LightningStrikePhase::Telegraph
+        } else {
+            LightningStrikePhase::Striking
+        }
+    }
+
+    pub fn telegraph_progress(&self) -> f32 {
+        if self.phase() != LightningStrikePhase::Telegraph {
+            return 0.0;
+        }
+        let t = self.timer.rem_euclid(self.cycle_secs()) - self.idle_secs;
+        (t / self.telegraph_secs.max(0.01)).clamp(0.0, 1.0)
+    }
+
+    pub fn overlaps(&self, body_center: Vec2, body_half: Vec2) -> bool {
+        let col_center_y = self.strike_pos.y + self.column_height * 0.5;
+        let dx = (body_center.x - self.strike_pos.x).abs();
+        let dy = (body_center.y - col_center_y).abs();
+        dx <= self.column_half_width + body_half.x * 0.85
+            && dy <= self.column_height * 0.5 + body_half.y * 0.85
+    }
+
+    pub fn reset(&mut self) {
+        self.armed = !self.zone_triggered;
+        self.timer = if self.zone_triggered {
+            0.0
+        } else {
+            self.initial_phase_offset.rem_euclid(self.cycle_secs())
+        };
+        self.strike_seq = 0;
+    }
+}
+
+/// Lifecycle phase of a cyclic [`WindZone`] storm updraft / crosswind volume.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindZonePhase {
+    Off,
+    Telegraph,
+    Active,
+}
+
+/// Stage 3 (*The Orbital Spire*) directional wind volume applying deterministic 60 Hz updrafts
+/// or crosswinds with optional cyclic on/off + `0.5s` visual wind-streak telegraph.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct WindZone {
+    pub center: Vec2,
+    pub half_extents: Vec2,
+    /// Unit force direction (`(0, 1)` = updraft, `(+-1, 0)` = crosswind).
+    pub direction: Vec2,
+    /// Acceleration magnitude (`px/s^2`).
+    pub force: f32,
+    /// Duration (`s`) wind blows at full strength (`<= 0` means continuous).
+    pub on_secs: f32,
+    /// Duration (`s`) wind rests (`<= 0` means always active!).
+    pub off_secs: f32,
+    /// Visual wind-streak telegraph window (`s`) right before becoming Active.
+    pub telegraph_secs: f32,
+    pub timer: f32,
+}
+
+impl WindZone {
+    pub fn new(
+        center: Vec2,
+        size: Vec2,
+        direction: Vec2,
+        force: f32,
+        on_secs: f32,
+        off_secs: f32,
+        phase_offset: f32,
+    ) -> Self {
+        let dir = direction.normalize_or(Vec2::Y);
+        let on = on_secs.max(0.5);
+        let off = off_secs.max(0.0);
+        let tele = if off > 0.0 { 0.5_f32.min(off) } else { 0.0 };
+        let total = on + off;
+        let timer = if total > 0.0 {
+            phase_offset.rem_euclid(total)
+        } else {
+            0.0
+        };
+        Self {
+            center,
+            half_extents: size * 0.5,
+            direction: dir,
+            force: force.max(100.0),
+            on_secs: on,
+            off_secs: off,
+            telegraph_secs: tele,
+            timer,
+        }
+    }
+
+    pub fn cycle_secs(&self) -> f32 {
+        self.on_secs + self.off_secs
+    }
+
+    pub fn phase(&self) -> WindZonePhase {
+        if self.off_secs <= 0.001 {
+            return WindZonePhase::Active;
+        }
+        let t = self.timer.rem_euclid(self.cycle_secs());
+        if t < self.on_secs {
+            WindZonePhase::Active
+        } else if t >= self.cycle_secs() - self.telegraph_secs {
+            WindZonePhase::Telegraph
+        } else {
+            WindZonePhase::Off
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.phase() == WindZonePhase::Active
+    }
+
+    pub fn overlaps(&self, body_center: Vec2, body_half: Vec2) -> bool {
+        let dx = (body_center.x - self.center.x).abs();
+        let dy = (body_center.y - self.center.y).abs();
+        dx <= self.half_extents.x + body_half.x && dy <= self.half_extents.y + body_half.y
+    }
+}
+
+/// Stage 3 (*The Orbital Spire*) extended electrified floor strip accelerating Levy to `1.45x`
+/// base sprint speed (`~783 px/s`) with electric-violet sparks for massive open-air sky jumps!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct MagRail {
+    pub center: Vec2,
+    pub half_extents: Vec2,
+    /// Horizontal acceleration direction (`+1.0` right, `-1.0` left).
+    pub direction_x: f32,
+    /// High-velocity target speed (`px/s`, default `1.45 * sprint_max_speed`).
+    pub target_speed: f32,
+}
+
+impl MagRail {
+    pub fn new(center: Vec2, size: Vec2, direction_x: f32, target_speed: f32) -> Self {
+        Self {
+            center,
+            half_extents: size * 0.5,
+            direction_x: if direction_x < 0.0 { -1.0 } else { 1.0 },
+            target_speed: target_speed.max(620.0),
+        }
+    }
+
+    pub fn overlaps(&self, body_center: Vec2, body_half: Vec2) -> bool {
+        let dx = (body_center.x - self.center.x).abs();
+        let dy = (body_center.y - self.center.y).abs();
+        dx <= self.half_extents.x + body_half.x && dy <= self.half_extents.y + body_half.y + 4.0
+    }
+}
+
+/// Stage 3 Sector 6 signature rising multi-platform combat transit lift (`ElevatorShaft`).
+/// Activates when Levy steps aboard, carries riders smoothly upward at 60 Hz, and triggers
+/// 2 open-air sky-blast combat waves while ascending!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct ElevatorShaft {
+    pub id: u32,
+    pub center_x: f32,
+    pub width: f32,
+    pub start_y: f32,
+    pub end_y: f32,
+    pub current_y: f32,
+    pub speed: f32,
+    pub active: bool,
+    pub completed: bool,
+    pub last_dy: f32,
+    pub spawned_wave1: bool,
+    pub spawned_wave2: bool,
+}
+
+impl ElevatorShaft {
+    pub fn new(id: u32, center_x: f32, width: f32, start_y: f32, end_y: f32, speed: f32) -> Self {
+        Self {
+            id,
+            center_x,
+            width: width.max(120.0),
+            start_y,
+            end_y: end_y.max(start_y + 40.0),
+            current_y: start_y,
+            speed: speed.max(20.0),
+            active: false,
+            completed: false,
+            last_dy: 0.0,
+            spawned_wave1: false,
+            spawned_wave2: false,
+        }
+    }
+
+    pub fn progress(&self) -> f32 {
+        let span = (self.end_y - self.start_y).max(1.0);
+        ((self.current_y - self.start_y) / span).clamp(0.0, 1.0)
+    }
+
+    pub fn reset(&mut self) {
+        self.current_y = self.start_y;
+        self.active = false;
+        self.completed = false;
+        self.last_dy = 0.0;
+        self.spawned_wave1 = false;
+        self.spawned_wave2 = false;
+    }
+}
+
+/// Attached Smash side platform riding rigidly above an [`ElevatorShaft`] main deck!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct ElevatorDeckChild {
+    pub shaft_entity: Entity,
+    pub local_offset: Vec2,
+}
+
+/// Active temporal reality in Stage 4 (*AEGIS PRIME — THE TEMPORAL FRACTURE*).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WorldEraKind {
+    #[default]
+    Era2085,
+    Era1700,
+}
+
+impl WorldEraKind {
+    pub fn toggled(self) -> Self {
+        match self {
+            WorldEraKind::Era2085 => WorldEraKind::Era1700,
+            WorldEraKind::Era1700 => WorldEraKind::Era2085,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            WorldEraKind::Era2085 => "2085 ORDER",
+            WorldEraKind::Era1700 => "1700s RIFT",
+        }
+    }
+}
+
+/// Tag attached to Stage 4 platforms, blocks, and hazards controlling which temporal era makes them solid.
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PhaseEra {
+    #[default]
+    Both,
+    Era2085,
+    Era1700,
+}
+
+impl PhaseEra {
+    pub fn is_solid_in(self, active: WorldEraKind) -> bool {
+        match self {
+            PhaseEra::Both => true,
+            PhaseEra::Era2085 => active == WorldEraKind::Era2085,
+            PhaseEra::Era1700 => active == WorldEraKind::Era1700,
+        }
+    }
+
+    pub fn parse_ldtk(s: &str) -> Self {
+        if s.eq_ignore_ascii_case("era2085") || s.eq_ignore_ascii_case("2085") {
+            PhaseEra::Era2085
+        } else if s.eq_ignore_ascii_case("era1700") || s.eq_ignore_ascii_case("1700") {
+            PhaseEra::Era1700
+        } else {
+            PhaseEra::Both
+        }
+    }
+}
+
+/// Global authoritative Stage 4 temporal phase resource (`Era2085` <-> `Era1700`).
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct WorldEra {
+    pub active: WorldEraKind,
+    /// Remaining duration of the crisp 3-frame (`~0.055s`) chromatic era-shift screen flash.
+    pub shift_flash_timer: f32,
+    /// Cooldown preventing a single melee sweep from double-toggling a [`ChronoBell`].
+    pub shift_cooldown: f32,
+    /// Remaining seconds until the next automatic [`TemporalPulseZone`] flip (when inside telegraph).
+    pub pulse_countdown: Option<f32>,
+    /// Set to `true` on the exact `FixedUpdate` tick an era flip happens so anti-crush ejection runs.
+    pub just_shifted: bool,
+}
+
+impl Default for WorldEra {
+    fn default() -> Self {
+        Self {
+            active: WorldEraKind::Era2085,
+            shift_flash_timer: 0.0,
+            shift_cooldown: 0.0,
+            pulse_countdown: None,
+            just_shifted: false,
+        }
+    }
+}
+
+impl WorldEra {
+    pub fn toggle(&mut self) {
+        self.active = self.active.toggled();
+        self.shift_flash_timer = 0.06;
+        self.shift_cooldown = 0.22;
+        self.just_shifted = true;
+    }
+
+    pub fn set(&mut self, era: WorldEraKind) {
+        if self.active != era {
+            self.active = era;
+            self.shift_flash_timer = 0.06;
+            self.shift_cooldown = 0.22;
+            self.just_shifted = true;
+        }
+    }
+
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
+
+/// Interactive floating golden-cyan Chrono Bell in Stage 4; shooting or slashing it snaps `WorldEra`!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct ChronoBell {
+    pub center: Vec2,
+    pub radius: f32,
+    pub cooldown: f32,
+    pub ring_anim_timer: f32,
+}
+
+impl ChronoBell {
+    pub fn new(center: Vec2) -> Self {
+        Self {
+            center,
+            radius: 22.0,
+            cooldown: 0.0,
+            ring_anim_timer: 0.0,
+        }
+    }
+}
+
+/// Stage 4 Sector 5 rhythmic `3.0s` Temporal Pulse volume automatically toggling `WorldEra`
+/// with a clear `0.8s` countdown telegraph!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct TemporalPulseZone {
+    pub center: Vec2,
+    pub half_extents: Vec2,
+    pub period_secs: f32,
+    pub telegraph_secs: f32,
+    pub timer: f32,
+}
+
+impl TemporalPulseZone {
+    pub fn new(center: Vec2, size: Vec2, period_secs: f32, telegraph_secs: f32) -> Self {
+        Self {
+            center,
+            half_extents: size * 0.5,
+            period_secs: period_secs.max(1.2),
+            telegraph_secs: telegraph_secs.clamp(0.2, 1.5),
+            timer: 0.0,
+        }
+    }
+
+    pub fn overlaps(&self, body_center: Vec2, body_half: Vec2) -> bool {
+        let dx = (body_center.x - self.center.x).abs();
+        let dy = (body_center.y - self.center.y).abs();
+        dx <= self.half_extents.x + body_half.x && dy <= self.half_extents.y + body_half.y
+    }
+}
+
+/// Stage 4 crimson-gold energy ribbon that flips fighter `gravity_sign` (`+1.0` <-> `-1.0`)!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct GravityFlipGate {
+    pub center: Vec2,
+    pub half_extents: Vec2,
+    /// Target gravity sign (`-1.0` inverted ceiling run, `+1.0` normal, `0.0` toggle).
+    pub target_sign: f32,
+}
+
+impl GravityFlipGate {
+    pub fn new(center: Vec2, size: Vec2, target_sign: f32) -> Self {
+        Self {
+            center,
+            half_extents: size * 0.5,
+            target_sign,
+        }
+    }
+
+    pub fn overlaps(&self, body_center: Vec2, body_half: Vec2) -> bool {
+        let dx = (body_center.x - self.center.x).abs();
+        let dy = (body_center.y - self.center.y).abs();
+        dx <= self.half_extents.x + body_half.x && dy <= self.half_extents.y + body_half.y
+    }
+}
+
+/// Stage 4 Low-G Singularity volume reducing effective gravity (`gravity_scale = 0.48` default).
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct LowGZone {
+    pub center: Vec2,
+    pub half_extents: Vec2,
+    pub gravity_scale: f32,
+}
+
+impl LowGZone {
+    pub fn new(center: Vec2, size: Vec2, gravity_scale: f32) -> Self {
+        Self {
+            center,
+            half_extents: size * 0.5,
+            gravity_scale: gravity_scale.clamp(0.25, 0.95),
+        }
+    }
+
+    pub fn overlaps(&self, body_center: Vec2, body_half: Vec2) -> bool {
+        let dx = (body_center.x - self.center.x).abs();
+        let dy = (body_center.y - self.center.y).abs();
+        dx <= self.half_extents.x + body_half.x && dy <= self.half_extents.y + body_half.y
+    }
+}
+
+/// Stage 4 swirling crimson-gold Singularity Well applying smooth inverse-distance pull forces
+/// to fighters and Buster projectiles within `radius`.
+/// Striking an active orb with a melee slash, dash attack, or Charged Buster grants Levy
+/// **RIFT OVERCHARGE** (`1.5x` damage & `1.3x` Smash KB for `6.0s`) and surges enemy pull (`1.6x`)!
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct SingularityWell {
+    pub center: Vec2,
+    pub radius: f32,
+    /// Peak radial pull acceleration (`px/s^2`) near the inner rim.
+    pub strength: f32,
+    /// Optional finite lifetime (`Some(secs)`) for Architect boss / Core Diamond transient wells.
+    pub temp_lifetime: Option<f32>,
+    /// Internal `2.0s` per-orb cooldown before this orb can re-trigger Rift Overcharge.
+    pub overcharge_cooldown: f32,
+    /// Remaining duration (`1.5s`) of intensified `1.6x` enemy gravity pull after orb activation!
+    pub surge_timer: f32,
+    /// Visual crimson-gold flare animation timer (`0.55s`) on activation.
+    pub flare_timer: f32,
+}
+
+impl SingularityWell {
+    pub fn new(center: Vec2, radius: f32, strength: f32) -> Self {
+        Self {
+            center,
+            radius: radius.max(36.0),
+            strength: strength.max(80.0),
+            temp_lifetime: None,
+            overcharge_cooldown: 0.0,
+            surge_timer: 0.0,
+            flare_timer: 0.0,
+        }
+    }
+
+    pub fn temporary(center: Vec2, radius: f32, strength: f32, lifetime_secs: f32) -> Self {
+        Self {
+            center,
+            radius: radius.max(36.0),
+            strength: strength.max(80.0),
+            temp_lifetime: Some(lifetime_secs.max(0.1)),
+            overcharge_cooldown: 0.0,
+            surge_timer: 0.0,
+            flare_timer: 0.0,
+        }
+    }
+
+    /// Triggers this Singularity Orb's crimson-gold Overcharge flare, `2.0s` re-trigger cooldown,
+    /// and `1.5s` intensified `1.6x` gravity pull surge on nearby enemies!
+    pub fn trigger_overcharge(&mut self) {
+        self.overcharge_cooldown = 2.0;
+        self.surge_timer = 1.5;
+        self.flare_timer = 0.55;
+    }
+
+    /// Returns `1.6` while this orb's enemy pull surge is active, otherwise `1.0`.
+    pub fn enemy_pull_mult(&self) -> f32 {
+        if self.surge_timer > 0.0 { 1.6 } else { 1.0 }
+    }
+
+    /// Deterministic inverse-distance radial pull acceleration (`px/s^2`) at `pos`.
+    pub fn pull_accel(&self, pos: Vec2) -> Vec2 {
+        let delta = self.center - pos;
+        let dist_sq = delta.length_squared();
+        if dist_sq <= 1e-4 || dist_sq >= self.radius * self.radius {
+            return Vec2::ZERO;
+        }
+        let dist = dist_sq.sqrt();
+        // Smooth radial falloff that peaks smoothly near the core without singular spikes
+        let norm_falloff = (1.0 - (dist / self.radius)).clamp(0.0, 1.0);
+        let inv_boost = (self.radius / dist.max(28.0)).min(2.2);
+        let mag = self.strength * (0.35 + 0.65 * norm_falloff) * inv_boost.sqrt();
+        (delta / dist) * mag
+    }
+
+    pub fn pull_accel_scaled(&self, pos: Vec2, mult: f32) -> Vec2 {
+        self.pull_accel(pos) * mult
     }
 }
 
@@ -523,12 +1397,26 @@ pub fn resolve_horizontal_solids(
     solids: &[SolidRect],
     step_clearance: f32,
 ) -> (f32, Option<i8>) {
+    let (x, hit) =
+        resolve_horizontal_solids_indexed(prev_x, pos, half_extents, solids, step_clearance);
+    (x, hit.map(|(dir, _)| dir))
+}
+
+/// Extended horizontal solid resolution also returning the index of the impacted [`SolidRect`]
+/// so Smash wall-bounce & Lockdown Barrier slam-KO physics can distinguish laser gates from stone walls.
+pub fn resolve_horizontal_solids_indexed(
+    prev_x: f32,
+    pos: Vec2,
+    half_extents: Vec2,
+    solids: &[SolidRect],
+    step_clearance: f32,
+) -> (f32, Option<(i8, usize)>) {
     let mut x = pos.x;
-    let mut hit_dir: Option<i8> = None;
+    let mut hit_info: Option<(i8, usize)> = None;
     let body_bottom = pos.y - half_extents.y + step_clearance;
     let body_top = pos.y + half_extents.y - 2.0;
 
-    for rect in solids {
+    for (idx, rect) in solids.iter().enumerate() {
         let min = rect.min();
         let max = rect.max();
         if body_top <= min.y || body_bottom >= max.y {
@@ -547,23 +1435,23 @@ pub fn resolve_horizontal_solids(
 
         if came_from_left {
             x = min.x - half_extents.x;
-            hit_dir = Some(1);
+            hit_info = Some((1, idx));
         } else if came_from_right {
             x = max.x + half_extents.x;
-            hit_dir = Some(-1);
+            hit_info = Some((-1, idx));
         } else if overlap <= 8.0 {
             // Shallow lateral penetration (e.g., thin wall contact): push out via nearest edge
             if x < rect.center.x {
                 x = min.x - half_extents.x;
-                hit_dir = Some(1);
+                hit_info = Some((1, idx));
             } else {
                 x = max.x + half_extents.x;
-                hit_dir = Some(-1);
+                hit_info = Some((-1, idx));
             }
         }
     }
 
-    (x, hit_dir)
+    (x, hit_info)
 }
 
 /// Resolves upward ceiling contact against solid AABB undersides.
@@ -642,4 +1530,155 @@ pub fn probe_wall_contact(
         (false, true) => Some(1),
         (false, false) => None,
     }
+}
+
+/// Casts dual upward ceiling sensors for inverted-gravity (`gravity_sign < 0.0`) ceiling running!
+#[allow(clippy::too_many_arguments)]
+pub fn cast_dual_ceiling_sensors(
+    pos: Vec2,
+    half_extents: Vec2,
+    prev_top_y: f32,
+    vel_y: f32,
+    was_grounded: bool,
+    drop_through_active: bool,
+    solids: &[SolidRect],
+    one_ways: &[OneWayPlatform],
+) -> Option<GroundHit> {
+    if !was_grounded && vel_y < -4.0 {
+        return None;
+    }
+
+    let top_y = pos.y + half_extents.y;
+    let sensor_inset = (half_extents.x * 0.72).max(2.0);
+    let left_x = pos.x - sensor_inset;
+    let right_x = pos.x + sensor_inset;
+
+    let snap_up = if was_grounded { 14.0 } else { 4.0 };
+    let penetration_up = if was_grounded { 12.0 } else { 18.0 };
+
+    let mut best_hit: Option<GroundHit> = None;
+    let mut consider = |surface_y: f32, is_one_way: bool| {
+        if surface_y < top_y - penetration_up || surface_y > top_y + snap_up {
+            return;
+        }
+        // Choose the lowest ceiling underside (smallest surface_y) above the body's top!
+        let replace = match best_hit {
+            None => true,
+            Some(prev) => surface_y < prev.surface_y - 0.01,
+        };
+        if replace {
+            best_hit = Some(GroundHit {
+                surface_y,
+                normal: -Vec2::Y,
+                is_one_way,
+                is_slope: false,
+                is_ice: false,
+            });
+        }
+    };
+
+    for solid in solids {
+        let smin = solid.min();
+        let smax = solid.max();
+        if right_x < smin.x + 0.5 || left_x > smax.x - 0.5 {
+            continue;
+        }
+        let underside_y = smin.y;
+        if was_grounded || prev_top_y <= underside_y + 10.0 {
+            consider(underside_y, false);
+        }
+    }
+
+    if !drop_through_active {
+        for plat in one_ways {
+            if right_x < plat.min_x() + 0.5 || left_x > plat.max_x() - 0.5 {
+                continue;
+            }
+            let underside_y = plat.center.y - plat.thickness * 0.5;
+            if prev_top_y <= underside_y + 5.0 && top_y >= underside_y - 4.0 {
+                consider(underside_y, true);
+            }
+        }
+    }
+
+    best_hit
+}
+
+/// Resolves head bumps against floors when falling downward during an inverted-gravity jump (`gravity_sign < 0.0`).
+pub fn resolve_floor_head_bump(
+    pos: Vec2,
+    half_extents: Vec2,
+    vel_y: f32,
+    solids: &[SolidRect],
+) -> (f32, bool) {
+    if vel_y >= 0.0 {
+        return (pos.y, false);
+    }
+
+    let mut best_y = pos.y;
+    let mut hit_floor = false;
+    let body_left = pos.x - half_extents.x + 2.0;
+    let body_right = pos.x + half_extents.x - 2.0;
+
+    for solid in solids {
+        let smin = solid.min();
+        let smax = solid.max();
+        if body_right <= smin.x || body_left >= smax.x {
+            continue;
+        }
+
+        let head_y = best_y - half_extents.y;
+        let top_y = best_y + half_extents.y;
+        if head_y < smax.y && top_y > smax.y && head_y > smin.y {
+            best_y = smax.y + half_extents.y;
+            hit_floor = true;
+        }
+    }
+
+    (best_y, hit_floor)
+}
+
+/// Anti-crush safety ejection: if a Stage 4 `TemporalPhase` shift solidifies a block overlapping
+/// a fighter AABB, cleanly pushes the body out along the minimum-penetration axis toward the nearest open edge!
+pub fn eject_body_from_solids(
+    mut pos: Vec2,
+    half_extents: Vec2,
+    solids: &[SolidRect],
+) -> (Vec2, bool) {
+    let mut ejected = false;
+    for _pass in 0..3 {
+        let mut moved_pass = false;
+        for solid in solids {
+            let smin = solid.min();
+            let smax = solid.max();
+            let bmin = pos - half_extents;
+            let bmax = pos + half_extents;
+
+            let overlap_x = bmax.x.min(smax.x) - bmin.x.max(smin.x);
+            let overlap_y = bmax.y.min(smax.y) - bmin.y.max(smin.y);
+            if overlap_x > 0.5 && overlap_y > 0.5 {
+                let push_up = smax.y - bmin.y;
+                let push_down = bmax.y - smin.y;
+                let push_right = smax.x - bmin.x;
+                let push_left = bmax.x - smin.x;
+
+                let min_push = push_up.min(push_down).min(push_right).min(push_left);
+                if (min_push - push_up).abs() < 1e-3 {
+                    pos.y += push_up + 0.5;
+                } else if (min_push - push_down).abs() < 1e-3 {
+                    pos.y -= push_down + 0.5;
+                } else if (min_push - push_right).abs() < 1e-3 {
+                    pos.x += push_right + 0.5;
+                } else {
+                    pos.x -= push_left + 0.5;
+                }
+                ejected = true;
+                moved_pass = true;
+            }
+        }
+        if !moved_pass {
+            break;
+        }
+    }
+    (pos, ejected)
 }

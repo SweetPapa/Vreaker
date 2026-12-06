@@ -17,6 +17,7 @@ pub mod vfx_mode {
     pub const SHOCKWAVE_RING: f32 = 3.0;
     pub const CRESCENT_SLASH: f32 = 4.0;
     pub const LAMP_LIGHT_CONE: f32 = 5.0;
+    pub const LOCKDOWN_GRID: f32 = 6.0;
 }
 
 /// Uniform payload bound at `@group(2) @binding(0)` in `assets/shaders/vfx_energy.wgsl`.
@@ -101,7 +102,7 @@ pub fn tick_vfx_energy_materials(
         &MeshMaterial2d<VfxEnergyMaterial>,
     )>,
 ) {
-    if *state.get() == AppState::Paused {
+    if matches!(*state.get(), AppState::Paused | AppState::GameOver) {
         return;
     }
     let elapsed = time.elapsed_secs();

@@ -19,23 +19,29 @@ use bevy::render::render_resource::TextureFormat;
 use bevy::render::view::Msaa;
 use bevy::sprite_render::{Material2dPlugin, MeshMaterial2d};
 use bevy::transform::TransformSystems;
-use bevy::window::{PrimaryWindow, WindowResized};
+use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode, WindowResized};
 
 use crate::combat::{
     AirDodgeState, AttackKind, AttackState, BreakerWaveProjectile, BusterProjectile,
     BusterShotEvent, BusterState, CombatHitEvent, CombatVisualEvent, CounterStance, DamagePercent,
-    GroundDodgeState, Hitstop, Hitstun, Invulnerable, MeteorDiveState, ShieldState,
-    SmashChargeState,
+    GroundDodgeState, Hitstop, Hitstun, Invulnerable, LaunchTumble, MeteorDiveState,
+    OverdriveResonance, RiftOvercharge, ShieldState, SingularityNovaOrb, SmashChargeState,
 };
 use crate::enemies::{
-    BlastEdge, BlastZone, BlastZoneKoEvent, BossState, EncounterStatus, EnemyAiState,
-    EnemyArchetype, EnemyFighter, EnemyHealth, LockdownGate, TurretProjectile, WallTurret,
+    BlastEdge, BlastZone, BlastZoneKoEvent, BossHologramEcho, BossState, BreakableIceWall,
+    EncounterStatus, EnemyAiState, EnemyArchetype, EnemyFighter, EnemyHealth, FallingIcicle,
+    FreezingFloorZone, LockdownGate, TurretProjectile, Vex9DecoyClone, WallTurret,
 };
 use crate::physics::{
-    BoostPad, BreakableWall, CheckpointBeacon, CollectibleItem, CollectibleKind, HazardBeamPhase,
-    IceSurface, JumpPad, KinematicBody, LoopSpline, MovementEvent, MovementFxKind, MovementState,
-    MovingPlatform, OneWayPlatform, PhysicsConfig, SlopeSegment, SolidRect, SpikeHazard,
-    TimedHazardBeam,
+    ArenaTransitHazard, BoostPad, BreakableWall, CeilingSlab, CheckpointBeacon, ChronoBell,
+    CollectibleItem, CollectibleKind, CollapsingPlatform, CollapsingPlatformState,
+    DynamicBossPlatform, DynamicPlatformPhase, ElevatorDeckChild, ElevatorShaft, GravityFlipGate,
+    HazardBeamPhase, IceSurface, JumpPad, KinematicBody, LightningStrikeHazard,
+    LightningStrikePhase, LoopSpline, LowGZone, MagRail, MovementEvent, MovementFxKind,
+    MovementState, MovingPlatform, OneWayPlatform, PhaseEra, PhysicsConfig, RunawaySnowmobile,
+    SingularityWell, SlopeSegment, SnowmobileDismountZone, SnowmobileRider, SnowmobileSpawn,
+    SolidRect, SpikeHazard, TimedHazardBeam, TransitHazardPhase, WindZone, WindZonePhase, WorldEra,
+    WorldEraKind,
 };
 use crate::player::{
     Player, PlayerFeetPivot, PlayerP1Marker, PlayerRespawnState, PlayerSpawnPoint,
@@ -43,8 +49,8 @@ use crate::player::{
 };
 use crate::sprite_manifest::SpriteSheetManifest;
 use crate::state::{
-    AppState, AspectDiamond, CampaignState, StageId, StageRestartEvent, StageSwitchEvent,
-    StageWorldEntity,
+    AppState, AspectDiamond, CampaignState, CheckpointRetryEvent, StageId, StageRestartEvent,
+    StageSwitchEvent, StageWorldEntity,
 };
 
 pub use sprite_lit::{
@@ -150,7 +156,192 @@ struct CryoArtAssets {
     lava_strip: Option<Handle<Image>>,
     molten_cascade: Option<Handle<Image>>,
     lamp_fixture: Option<Handle<Image>>,
+    snowmobile: Option<Handle<Image>>,
 }
+
+/// Cached Stage 3 Orbital Spire pixel-art environment textures loaded from `assets/textures/spire/`.
+#[derive(Resource, Debug, Default, Clone)]
+struct SpireArtAssets {
+    bg_far: Option<Handle<Image>>,
+    bg_mid: Option<Handle<Image>>,
+    bg_near: Option<Handle<Image>>,
+    tile_metal: Option<Handle<Image>>,
+    tile_trim_top: Option<Handle<Image>>,
+    tile_wall: Option<Handle<Image>>,
+    platform_oneway: Option<Handle<Image>>,
+    platform_moving: Option<Handle<Image>>,
+    mag_rail: Option<Handle<Image>>,
+    breakable_wall: Option<Handle<Image>>,
+    boost_pad: Option<Handle<Image>>,
+    jump_pad: Option<Handle<Image>>,
+    spikes: Option<Handle<Image>>,
+    turret: Option<Handle<Image>>,
+    checkpoint: Option<Handle<Image>>,
+    storm_horizon: Option<Handle<Image>>,
+    storm_column: Option<Handle<Image>>,
+    lamp_fixture: Option<Handle<Image>>,
+}
+
+/// Cached Stage 4 Aegis Prime (*The Temporal Fracture*) pixel-art textures loaded from `assets/textures/aegis/`.
+#[derive(Resource, Debug, Default, Clone)]
+struct AegisArtAssets {
+    bg_far: Option<Handle<Image>>,
+    bg_mid: Option<Handle<Image>>,
+    bg_near: Option<Handle<Image>>,
+    tile_2085: Option<Handle<Image>>,
+    tile_1700: Option<Handle<Image>>,
+    tile_1700_oak: Option<Handle<Image>>,
+    trim_2085: Option<Handle<Image>>,
+    trim_1700: Option<Handle<Image>>,
+    tile_wall: Option<Handle<Image>>,
+    platform_2085: Option<Handle<Image>>,
+    platform_1700: Option<Handle<Image>>,
+    platform_moving: Option<Handle<Image>>,
+    breakable_wall: Option<Handle<Image>>,
+    chrono_bell: Option<Handle<Image>>,
+    spikes: Option<Handle<Image>>,
+    turret: Option<Handle<Image>>,
+    checkpoint: Option<Handle<Image>>,
+    void_horizon: Option<Handle<Image>>,
+    rift_column: Option<Handle<Image>>,
+    lamp_fixture: Option<Handle<Image>>,
+}
+
+/// Visual tag for Stage 4 era-gated platforms/hazards (`100%` opacity active vs `22%` ghost inactive).
+#[derive(Component, Debug, Clone, Copy)]
+struct PhaseEraVisual {
+    era: PhaseEra,
+    active_color: Color,
+}
+
+/// Dashed outline segment shown around inactive Stage 4 era-gated platforms so players can read
+/// the alternate era's layout before shifting!
+#[derive(Component, Debug, Clone, Copy)]
+struct PhaseEraWireframe {
+    era: PhaseEra,
+    dash_color: Color,
+}
+
+/// Child visual marker for a Stage 4 [`ChronoBell`].
+#[derive(Component, Debug, Clone, Copy)]
+struct ChronoBellVisual {
+    owner: Entity,
+}
+
+/// Animated directional chevron inside a Stage 4 [`GravityFlipGate`].
+#[derive(Component, Debug, Clone, Copy)]
+struct GravityFlipGateChevron {
+    owner: Entity,
+    index: u32,
+}
+
+/// Swirling crimson-gold vortex ring child of a Stage 4 [`SingularityWell`].
+#[derive(Component, Debug, Clone, Copy)]
+struct SingularityWellVisual {
+    owner: Entity,
+    ring_idx: u32,
+}
+
+/// Swirling crimson-gold orb child of a Core Diamond [`SingularityNovaOrb`].
+#[derive(Component, Debug, Clone, Copy)]
+struct SingularityNovaVisual {
+    owner: Entity,
+}
+
+/// Translucent crimson-gold sprite visual for an Architect Phase 2 [`BossHologramEcho`].
+#[derive(Component, Debug, Clone, Copy)]
+struct BossHologramVisual {
+    owner: Entity,
+    foot_offset_y: f32,
+}
+
+/// Floating crimson-gold Core Diamond halo behind THE ARCHITECT.
+#[derive(Component, Debug, Clone, Copy)]
+struct ArchitectHaloVisual;
+
+/// Full-canvas 3-frame chromatic screen flash triggered whenever `WorldEra` snaps!
+#[derive(Component, Debug, Default)]
+struct EraShiftFlashOverlay;
+
+/// Organic visual layer inside a Stage 3 [`WindZone`] (replaces flat boxy rectangle overlays!).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WindParticleKind {
+    StreamRibbon,
+    MistWisp,
+    RainSpark,
+    EdgeShimmer,
+    TelegraphChevron,
+}
+
+/// Animated organic wind visual element inside a Stage 3 [`WindZone`].
+#[derive(Component, Debug, Clone, Copy)]
+struct WindStreakVisual {
+    owner: Entity,
+    index: u32,
+    count: u32,
+    kind: WindParticleKind,
+    phase_seed: f32,
+}
+
+/// Distant layered forked lightning silhouette flickering far behind Stage 3's storm parallax.
+#[derive(Component, Debug, Clone, Copy)]
+struct Stage3SkyLightningBolt {
+    screen_offset_x: f32,
+    y_offset: f32,
+    phase: f32,
+    period: f32,
+    is_branch: bool,
+}
+
+/// Flickering 1700s colonial iron streetlamp flame marking Stage 4's fractured opening streetscape.
+#[derive(Component, Debug, Default)]
+struct Stage4OpeningLampFlame;
+
+/// Visual role for children attached to a Stage 3 [`LightningStrikeHazard`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LightningVisualRole {
+    Sightline,
+    GroundRing,
+    BoltSegment(u32),
+}
+
+/// Child visual element of a live Stage 3 [`LightningStrikeHazard`].
+#[derive(Component, Debug, Clone, Copy)]
+struct LightningStrikeVisual {
+    owner: Entity,
+    role: LightningVisualRole,
+}
+
+/// Visual layer for Stage 3 Lockdown Arena #2 (*High-Voltage Sky-Barge*) hurtling forward through
+/// storm clouds, steel spire pylons, and electric speed-lines!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SkyBargeLayerKind {
+    StormCloud,
+    SpirePylon,
+    SpeedStreak,
+}
+
+/// Rapidly scrolling backdrop element behind Stage 3's jet-propelled Sky-Barge arena (`7340..8100`).
+#[derive(Component, Debug, Clone, Copy)]
+struct Stage3SkyBargeBackdrop {
+    kind: SkyBargeLayerKind,
+    lane_y: f32,
+    speed: f32,
+    phase: f32,
+    width: f32,
+}
+
+/// Glowing rear afterburner jet thruster or underside hover-jet flame mounted on Stage 3's Sky-Barge!
+#[derive(Component, Debug, Clone, Copy)]
+struct Stage3SkyBargeThruster {
+    base_len: f32,
+    phase: f32,
+    horizontal: bool,
+}
+
+/// Throttle timer for Stage 3 Sky-Barge thruster exhaust & storm wind-trail particles.
+#[derive(Resource, Debug, Default)]
+struct SkyBargeExhaustTimer(f32);
 
 /// Marker attached to all stage-biome parallax, horizon, cascade, and overhead lamp entities
 /// so switching between Stage 1 (Iron Foundry) and Stage 2 (Cryo Conduit) hot-swaps them cleanly.
@@ -180,7 +371,7 @@ struct MoltenFlowVisual {
     base_pos: Vec2,
     phase: f32,
     is_lava_horizon: bool,
-    is_cryo: bool,
+    stage: StageId,
 }
 
 /// Subtle ground contact shadow oval anchoring grounded fighters visually to platforms.
@@ -392,6 +583,35 @@ struct BreakableWallCrackVisual {
     owner: Entity,
 }
 
+/// Child 2085 Alpine Snowmobile sprite attached beneath Levy on [`PlayerFeetPivot`].
+#[derive(Component, Debug, Default)]
+struct SnowmobileRiderVisual;
+
+/// Active forward 2D headlight beam cone projecting ahead of the mounted Snowmobile.
+#[derive(Component, Debug, Default)]
+struct SnowmobileHeadlightCone;
+
+/// Active 2D headlight [`PointLight2d`] illuminating snowy mountain ledges ahead of the Snowmobile.
+#[derive(Component, Debug, Default)]
+struct SnowmobileHeadlightLight;
+
+/// Glowing cyan/amber rear Turbo Boost exhaust flame on the mounted Snowmobile.
+#[derive(Component, Debug, Default)]
+struct SnowmobileTurboFlame;
+
+/// Visual marker for a parked Stage 2 [`SnowmobileSpawn`] staging pad vehicle.
+#[derive(Component, Debug)]
+struct SnowmobileSpawnVisual {
+    owner: Entity,
+}
+
+/// Timer resource throttling Stage 2 crisp white snow-kick puffs & Snowmobile roostertail spray.
+#[derive(Resource, Debug, Default)]
+struct SnowSprayTimer {
+    timer: f32,
+    seed: u32,
+}
+
 /// Ambient rising Foundry ember spawner timer for living atmosphere across all 8 sectors.
 #[derive(Resource, Debug, Default)]
 struct AmbientEmberTimer {
@@ -416,9 +636,18 @@ impl Plugin for RenderingPlugin {
         app.add_plugins((
             Material2dPlugin::<SpriteLitMaterial>::default(),
             Material2dPlugin::<VfxEnergyMaterial>::default(),
-        ))
-            .init_resource::<FoundryArtAssets>()
+        ));
+        register_rendering_systems(app);
+    }
+}
+
+/// Registers all rendering resources and systems (separated from `Material2dPlugin` so headless
+/// schedule validation tests can verify zero Bevy `B0001` query conflicts across every system).
+pub(crate) fn register_rendering_systems(app: &mut App) {
+    app.init_resource::<FoundryArtAssets>()
             .init_resource::<CryoArtAssets>()
+            .init_resource::<SpireArtAssets>()
+            .init_resource::<AegisArtAssets>()
             .init_resource::<VfxArtAssets>()
             .init_resource::<CameraShake>()
             .init_resource::<LastVisualAttack>()
@@ -426,6 +655,8 @@ impl Plugin for RenderingPlugin {
             .init_resource::<SmokeTrailTimer>()
             .init_resource::<StunSparkTimer>()
             .init_resource::<AmbientEmberTimer>()
+            .init_resource::<SnowSprayTimer>()
+            .init_resource::<SkyBargeExhaustTimer>()
             .add_systems(
                 Startup,
                 (
@@ -444,9 +675,18 @@ impl Plugin for RenderingPlugin {
                     decorate_added_lockdown_gates,
                     decorate_added_slopes,
                     decorate_added_one_ways,
+                    decorate_added_solid_elevators,
                     decorate_added_boost_pads,
                     decorate_added_jump_pads,
+                    decorate_added_wind_zones,
+                    decorate_added_lightning_strikes,
+                    decorate_added_mag_rails,
                     decorate_added_checkpoint_beacons,
+                ),
+            )
+            .add_systems(
+                Update,
+                (
                     decorate_added_collectibles,
                     decorate_added_breakable_walls,
                     decorate_added_timed_hazard_beams,
@@ -458,6 +698,26 @@ impl Plugin for RenderingPlugin {
                     decorate_added_breaker_waves,
                     decorate_added_turret_projectiles,
                     decorate_added_blast_zones,
+                ),
+            )
+            .add_systems(
+                Update,
+                (
+                    decorate_added_chrono_bells,
+                    decorate_added_gravity_flip_gates,
+                    decorate_added_low_g_zones,
+                    decorate_added_singularity_wells,
+                    decorate_added_singularity_nova_orbs,
+                    decorate_added_boss_hologram_echoes,
+                    decorate_added_transit_hazards,
+                    decorate_added_boss_arena_hazards,
+                    decorate_added_snowmobile_entities,
+                    update_temporal_phase_visuals,
+                    update_stage4_mechanic_visuals,
+                    update_boss_hologram_visuals,
+                    update_pass_b_arena_and_boss_visuals,
+                    update_snowmobile_and_alpine_visuals,
+                    update_architect_warp_backdrop,
                 ),
             )
             .add_systems(
@@ -475,6 +735,10 @@ impl Plugin for RenderingPlugin {
                         update_enemy_health_bars,
                         update_wall_turret_visuals,
                         update_stage_feature_visuals,
+                        update_wind_zone_visuals,
+                        update_lightning_strike_visuals,
+                        update_stage3_sky_lightning_and_stage4_lamp,
+                        update_stage3_sky_barge_fx,
                         update_ground_contact_shadows_and_molten_fx,
                         spawn_ambient_foundry_embers,
                     )
@@ -500,7 +764,6 @@ impl Plugin for RenderingPlugin {
                 PostUpdate,
                 sprite_lit::sync_sprite_lit_materials.after(TransformSystems::Propagate),
             );
-    }
 }
 
 fn load_nearest_texture_if_exists(
@@ -526,10 +789,13 @@ fn load_nearest_texture_if_exists(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn load_foundry_art_assets(
     asset_server: Res<AssetServer>,
     mut foundry: ResMut<FoundryArtAssets>,
     mut cryo: ResMut<CryoArtAssets>,
+    mut spire: ResMut<SpireArtAssets>,
+    mut aegis: ResMut<AegisArtAssets>,
     mut vfx: ResMut<VfxArtAssets>,
 ) {
     foundry.bg_far =
@@ -613,6 +879,80 @@ fn load_foundry_art_assets(
         load_nearest_texture_if_exists(&asset_server, "textures/cryo/cryo_molten_cascade.png");
     cryo.lamp_fixture =
         load_nearest_texture_if_exists(&asset_server, "textures/cryo/cryo_lamp_fixture.png");
+    cryo.snowmobile =
+        load_nearest_texture_if_exists(&asset_server, "textures/cryo/cryo_snowmobile.png");
+
+    // Stage 3: Orbital Spire pixel-art environment textures (strict storm-indigo vs titanium/gold vs electric-violet!)
+    spire.bg_far = load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_bg_far.png");
+    spire.bg_mid = load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_bg_mid.png");
+    spire.bg_near =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_bg_near.png");
+    spire.tile_metal =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_tile_metal.png");
+    spire.tile_trim_top =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_tile_trim_top.png");
+    spire.tile_wall =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_tile_wall.png");
+    spire.platform_oneway =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_platform_oneway.png");
+    spire.platform_moving =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_platform_moving.png");
+    spire.mag_rail =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_mag_rail.png");
+    spire.breakable_wall =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_breakable_wall.png");
+    spire.boost_pad =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_boost_pad.png");
+    spire.jump_pad =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_jump_pad.png");
+    spire.spikes = load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_spikes.png");
+    spire.turret = load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_turret.png");
+    spire.checkpoint =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_checkpoint.png");
+    spire.storm_horizon =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_storm_horizon.png");
+    spire.storm_column =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_storm_column.png");
+    spire.lamp_fixture =
+        load_nearest_texture_if_exists(&asset_server, "textures/spire/spire_lamp_fixture.png");
+
+    // Stage 4: Aegis Prime (*The Temporal Fracture*) Two-Eras pixel-art textures!
+    aegis.bg_far = load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_bg_far.png");
+    aegis.bg_mid = load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_bg_mid.png");
+    aegis.bg_near =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_bg_near.png");
+    aegis.tile_2085 =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_tile_2085.png");
+    aegis.tile_1700 =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_tile_1700.png");
+    aegis.tile_1700_oak =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_tile_1700_oak.png");
+    aegis.trim_2085 =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_trim_2085.png");
+    aegis.trim_1700 =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_trim_1700.png");
+    aegis.tile_wall =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_tile_wall.png");
+    aegis.platform_2085 =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_platform_2085.png");
+    aegis.platform_1700 =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_platform_1700.png");
+    aegis.platform_moving =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_platform_moving.png");
+    aegis.breakable_wall =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_breakable_wall.png");
+    aegis.chrono_bell =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_chrono_bell.png");
+    aegis.spikes = load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_spikes.png");
+    aegis.turret = load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_turret.png");
+    aegis.checkpoint =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_checkpoint.png");
+    aegis.void_horizon =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_void_horizon.png");
+    aegis.rift_column =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_rift_column.png");
+    aegis.lamp_fixture =
+        load_nearest_texture_if_exists(&asset_server, "textures/aegis/aegis_lamp_fixture.png");
 
     // Sculpted 32-bit pixel-art VFX textures
     vfx.buster_pellet =
@@ -706,7 +1046,24 @@ fn setup_pixel_cameras(
         },
         Msaa::Off,
         RenderLayers::layer(WORLD_RENDER_LAYER),
-    ));
+    ))
+    .with_children(|cam| {
+        // Crisp 3-frame chromatic era-shift screen flash overlay attached to PixelWorldCamera!
+        cam.spawn((
+            Name::new("EraShiftFlashOverlay"),
+            EraShiftFlashOverlay,
+            Sprite {
+                color: Color::srgba(1.0, 0.72, 0.35, 0.0),
+                custom_size: Some(Vec2::new(
+                    (VIRTUAL_WIDTH + 64) as f32,
+                    (VIRTUAL_HEIGHT + 64) as f32,
+                )),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, 12.0),
+            RenderLayers::layer(WORLD_RENDER_LAYER),
+        ));
+    });
 
     commands.spawn((
         Name::new("OuterDisplayCamera"),
@@ -736,68 +1093,121 @@ fn setup_pixel_cameras(
 }
 
 fn sync_canvas_integer_scale(
+    keys: Option<Res<ButtonInput<KeyCode>>>,
     mut resize_events: MessageReader<WindowResized>,
+    mut primary_window: Query<&mut Window, With<PrimaryWindow>>,
     mut canvas_query: Query<&mut Transform, With<PixelCanvasSprite>>,
 ) {
-    let Some(last_event) = resize_events.read().last() else {
-        return;
-    };
+    let mut force_resync = false;
 
-    let viewport = compute_integer_viewport(
-        last_event.width,
-        last_event.height,
-        VIRTUAL_WIDTH,
-        VIRTUAL_HEIGHT,
-    );
+    if let Ok(mut win) = primary_window.single_mut() {
+        // Intercept macOS native exclusive/Spaces fullscreen (which can stall the Metal swapchain
+        // or OBS Window Capture) and cleanly promote it to BorderlessFullscreen!
+        if matches!(win.mode, WindowMode::Fullscreen(..)) {
+            win.mode = WindowMode::BorderlessFullscreen(MonitorSelection::Current);
+            force_resync = true;
+        }
 
-    if let Ok(mut transform) = canvas_query.single_mut() {
+        // Clean BorderlessFullscreen toggle (`F11` or `Alt+Enter`)
+        if let Some(k) = keys.as_deref() {
+            let alt_held = k.pressed(KeyCode::AltLeft) || k.pressed(KeyCode::AltRight);
+            let toggle = k.just_pressed(KeyCode::F11)
+                || (alt_held && k.just_pressed(KeyCode::Enter));
+            if toggle {
+                win.mode = match win.mode {
+                    WindowMode::Windowed => {
+                        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+                    }
+                    _ => WindowMode::Windowed,
+                };
+                force_resync = true;
+            }
+        }
+    }
+
+    let resized = resize_events.read().last().map(|ev| (ev.width, ev.height));
+    let target_dims = resized.or_else(|| {
+        if force_resync {
+            primary_window.single().ok().map(|w| (w.width(), w.height()))
+        } else {
+            primary_window.single().ok().map(|w| (w.width(), w.height()))
+        }
+    });
+
+    if let Some((w, h)) = target_dims
+        && let Ok(mut transform) = canvas_query.single_mut()
+    {
+        let viewport = compute_integer_viewport(w, h, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
         let scale = viewport.scale as f32;
-        transform.scale = Vec3::new(scale, scale, 1.0);
+        if (transform.scale.x - scale).abs() > 0.01 {
+            transform.scale = Vec3::new(scale, scale, 1.0);
+        }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_stage_biome_backdrop(
     commands: &mut Commands,
     stage: StageId,
     foundry: &FoundryArtAssets,
     cryo: &CryoArtAssets,
+    spire: &SpireArtAssets,
+    aegis: &AegisArtAssets,
     shared_quad: &SharedVfxQuadMesh,
     vfx_materials: &mut Assets<VfxEnergyMaterial>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let is_cryo = stage == StageId::Stage2Cryo;
 
-    let bg_far = if is_cryo {
-        cryo.bg_far.as_ref().or(foundry.bg_far.as_ref())
-    } else {
-        foundry.bg_far.as_ref()
+    let bg_far = match stage {
+        StageId::Stage1Foundry => foundry.bg_far.as_ref(),
+        StageId::Stage2Cryo => cryo.bg_far.as_ref().or(foundry.bg_far.as_ref()),
+        StageId::Stage3OrbitalSpire => spire.bg_far.as_ref().or(foundry.bg_far.as_ref()),
+        StageId::Stage4AegisPrime => aegis.bg_far.as_ref().or(foundry.bg_far.as_ref()),
     };
-    let bg_mid = if is_cryo {
-        cryo.bg_mid.as_ref().or(foundry.bg_mid.as_ref())
-    } else {
-        foundry.bg_mid.as_ref()
+    let bg_mid = match stage {
+        StageId::Stage1Foundry => foundry.bg_mid.as_ref(),
+        StageId::Stage2Cryo => cryo.bg_mid.as_ref().or(foundry.bg_mid.as_ref()),
+        StageId::Stage3OrbitalSpire => spire.bg_mid.as_ref().or(foundry.bg_mid.as_ref()),
+        StageId::Stage4AegisPrime => aegis.bg_mid.as_ref().or(foundry.bg_mid.as_ref()),
     };
-    let bg_near = if is_cryo {
-        cryo.bg_near.as_ref().or(foundry.bg_near.as_ref())
-    } else {
-        foundry.bg_near.as_ref()
+    let bg_near = match stage {
+        StageId::Stage1Foundry => foundry.bg_near.as_ref(),
+        StageId::Stage2Cryo => cryo.bg_near.as_ref().or(foundry.bg_near.as_ref()),
+        StageId::Stage3OrbitalSpire => spire.bg_near.as_ref().or(foundry.bg_near.as_ref()),
+        StageId::Stage4AegisPrime => aegis.bg_near.as_ref().or(foundry.bg_near.as_ref()),
     };
-    let horizon_strip = if is_cryo {
-        cryo.lava_strip.as_ref().or(foundry.lava_strip.as_ref())
-    } else {
-        foundry.lava_strip.as_ref()
+    let horizon_strip = match stage {
+        StageId::Stage1Foundry => foundry.lava_strip.as_ref(),
+        StageId::Stage2Cryo => cryo.lava_strip.as_ref().or(foundry.lava_strip.as_ref()),
+        StageId::Stage3OrbitalSpire => spire.storm_horizon.as_ref().or(foundry.lava_strip.as_ref()),
+        StageId::Stage4AegisPrime => aegis.void_horizon.as_ref().or(foundry.lava_strip.as_ref()),
     };
-    let cascade_img = if is_cryo {
-        cryo.molten_cascade
+    let cascade_img = match stage {
+        StageId::Stage1Foundry => foundry.molten_cascade.as_ref(),
+        StageId::Stage2Cryo => cryo
+            .molten_cascade
             .as_ref()
-            .or(foundry.molten_cascade.as_ref())
-    } else {
-        foundry.molten_cascade.as_ref()
+            .or(foundry.molten_cascade.as_ref()),
+        StageId::Stage3OrbitalSpire => spire
+            .storm_column
+            .as_ref()
+            .or(foundry.molten_cascade.as_ref()),
+        StageId::Stage4AegisPrime => aegis
+            .rift_column
+            .as_ref()
+            .or(foundry.molten_cascade.as_ref()),
     };
-    let lamp_hood = if is_cryo {
-        cryo.lamp_fixture.as_ref().or(foundry.lamp_fixture.as_ref())
-    } else {
-        foundry.lamp_fixture.as_ref()
+    let lamp_hood = match stage {
+        StageId::Stage1Foundry => foundry.lamp_fixture.as_ref(),
+        StageId::Stage2Cryo => cryo.lamp_fixture.as_ref().or(foundry.lamp_fixture.as_ref()),
+        StageId::Stage3OrbitalSpire => spire
+            .lamp_fixture
+            .as_ref()
+            .or(foundry.lamp_fixture.as_ref()),
+        StageId::Stage4AegisPrime => aegis
+            .lamp_fixture
+            .as_ref()
+            .or(foundry.lamp_fixture.as_ref()),
     };
 
     if let Some(bg_far) = bg_far {
@@ -814,10 +1224,11 @@ fn spawn_stage_biome_backdrop(
                 },
                 Sprite {
                     image: bg_far.clone(),
-                    color: if is_cryo {
-                        Color::srgba(0.68, 0.78, 0.90, 1.0)
-                    } else {
-                        Color::srgba(0.72, 0.76, 0.88, 1.0)
+                    color: match stage {
+                        StageId::Stage2Cryo => Color::srgba(0.94, 0.96, 1.0, 1.0),
+                        StageId::Stage3OrbitalSpire => Color::srgba(0.62, 0.58, 0.76, 1.0),
+                        StageId::Stage4AegisPrime => Color::srgba(0.66, 0.58, 0.72, 1.0),
+                        StageId::Stage1Foundry => Color::srgba(0.72, 0.76, 0.88, 1.0),
                     },
                     custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
                     ..default()
@@ -868,10 +1279,11 @@ fn spawn_stage_biome_backdrop(
                 },
                 Sprite {
                     image: bg_mid.clone(),
-                    color: if is_cryo {
-                        Color::srgba(0.70, 0.82, 0.92, 0.90)
-                    } else {
-                        Color::srgba(0.74, 0.78, 0.88, 0.92)
+                    color: match stage {
+                        StageId::Stage2Cryo => Color::srgba(0.90, 0.94, 1.0, 0.96),
+                        StageId::Stage3OrbitalSpire => Color::srgba(0.56, 0.54, 0.70, 0.92),
+                        StageId::Stage4AegisPrime => Color::srgba(0.58, 0.52, 0.64, 0.90),
+                        StageId::Stage1Foundry => Color::srgba(0.74, 0.78, 0.88, 0.92),
                     },
                     custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
                     ..default()
@@ -896,10 +1308,11 @@ fn spawn_stage_biome_backdrop(
                 },
                 Sprite {
                     image: bg_near.clone(),
-                    color: if is_cryo {
-                        Color::srgba(0.62, 0.74, 0.88, 0.74)
-                    } else {
-                        Color::srgba(0.60, 0.65, 0.78, 0.74)
+                    color: match stage {
+                        StageId::Stage2Cryo => Color::srgba(0.84, 0.88, 0.96, 0.88),
+                        StageId::Stage3OrbitalSpire => Color::srgba(0.46, 0.44, 0.60, 0.74),
+                        StageId::Stage4AegisPrime => Color::srgba(0.50, 0.44, 0.56, 0.72),
+                        StageId::Stage1Foundry => Color::srgba(0.60, 0.65, 0.78, 0.74),
                     },
                     custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
                     ..default()
@@ -910,31 +1323,39 @@ fn spawn_stage_biome_backdrop(
         }
     }
 
-    // Dimmed atmospheric abyss horizon: boiling molten slag (Stage 1) or chilled liquid nitrogen mist (Stage 2)
+    // Dimmed atmospheric abyss horizon: molten slag (Stage 1), nitrogen mist (Stage 2), storm deck (Stage 3), or temporal void (Stage 4)
     if let Some(lava_img) = horizon_strip {
-        let horizon_col = if is_cryo {
-            Color::srgba(0.56, 0.76, 0.92, 0.86)
-        } else {
-            Color::srgba(0.66, 0.48, 0.35, 0.90)
+        let horizon_col = match stage {
+            StageId::Stage2Cryo => Color::srgba(0.56, 0.76, 0.92, 0.86),
+            StageId::Stage3OrbitalSpire => Color::srgba(0.46, 0.42, 0.66, 0.88),
+            StageId::Stage4AegisPrime => Color::srgba(0.64, 0.36, 0.44, 0.88),
+            StageId::Stage1Foundry => Color::srgba(0.66, 0.48, 0.35, 0.90),
         };
-        let pool_col = if is_cryo {
-            Color::srgb(0.08, 0.22, 0.38)
-        } else {
-            Color::srgb(0.44, 0.18, 0.08)
+        let pool_col = match stage {
+            StageId::Stage2Cryo => Color::srgb(0.08, 0.22, 0.38),
+            StageId::Stage3OrbitalSpire => Color::srgb(0.08, 0.07, 0.16),
+            StageId::Stage4AegisPrime => Color::srgb(0.10, 0.04, 0.12),
+            StageId::Stage1Foundry => Color::srgb(0.44, 0.18, 0.08),
+        };
+        let (horizon_center_x, horizon_width) = match stage {
+            StageId::Stage2Cryo => (9800.0_f32, 21800.0_f32),
+            StageId::Stage3OrbitalSpire => (5000.0_f32, 11800.0_f32),
+            StageId::Stage4AegisPrime => (6000.0_f32, 14200.0_f32),
+            StageId::Stage1Foundry => (4500.0_f32, 10400.0_f32),
         };
         commands.spawn((
             Name::new("StageAbyssHorizon"),
             StageBackdropEntity,
             MoltenFlowVisual {
-                base_pos: Vec2::new(4500.0, -108.0),
+                base_pos: Vec2::new(horizon_center_x, -108.0),
                 phase: 0.0,
                 is_lava_horizon: true,
-                is_cryo,
+                stage,
             },
             Sprite {
                 image: lava_img.clone(),
                 color: horizon_col,
-                custom_size: Some(Vec2::new(10400.0, 28.0)),
+                custom_size: Some(Vec2::new(horizon_width, 28.0)),
                 image_mode: SpriteImageMode::Tiled {
                     tile_x: true,
                     tile_y: false,
@@ -942,7 +1363,7 @@ fn spawn_stage_biome_backdrop(
                 },
                 ..default()
             },
-            Transform::from_xyz(4500.0, -108.0, -7.8),
+            Transform::from_xyz(horizon_center_x, -108.0, -7.8),
             world_layer.clone(),
         ));
         commands.spawn((
@@ -950,52 +1371,93 @@ fn spawn_stage_biome_backdrop(
             StageBackdropEntity,
             Sprite {
                 color: pool_col,
-                custom_size: Some(Vec2::new(10400.0, 120.0)),
+                custom_size: Some(Vec2::new(horizon_width, 120.0)),
                 ..default()
             },
-            Transform::from_xyz(4500.0, -178.0, -8.2),
+            Transform::from_xyz(horizon_center_x, -178.0, -8.2),
             world_layer.clone(),
         ));
     }
 
-    // Full-height background smelter pours (Stage 1) or liquid-nitrogen coolant waterfalls (Stage 2)
+    // Full-height background smelter pours (Stage 1), coolant waterfalls (Stage 2), storm columns (Stage 3), or temporal rifts (Stage 4)
     if let Some(cas_img) = cascade_img {
-        let cas_col = if is_cryo {
-            Color::srgba(0.52, 0.76, 0.92, 0.52)
-        } else {
-            Color::srgba(0.62, 0.46, 0.34, 0.58)
+        let cas_col = match stage {
+            StageId::Stage2Cryo => Color::srgba(0.36, 0.52, 0.70, 0.34),
+            StageId::Stage3OrbitalSpire => Color::srgba(0.54, 0.42, 0.82, 0.26),
+            StageId::Stage4AegisPrime => Color::srgba(0.76, 0.32, 0.34, 0.24),
+            StageId::Stage1Foundry => Color::srgba(0.62, 0.46, 0.34, 0.58),
         };
-        let cas_light = if is_cryo {
-            LinearRgba::new(0.26, 0.76, 1.0, 1.0)
-        } else {
-            LinearRgba::new(0.95, 0.46, 0.16, 1.0)
+        let cas_light = match stage {
+            StageId::Stage2Cryo => LinearRgba::new(0.26, 0.76, 1.0, 1.0),
+            StageId::Stage3OrbitalSpire => LinearRgba::new(0.62, 0.36, 1.0, 1.0),
+            StageId::Stage4AegisPrime => LinearRgba::new(0.95, 0.34, 0.22, 1.0),
+            StageId::Stage1Foundry => LinearRgba::new(0.95, 0.46, 0.16, 1.0),
         };
-        let mist_col = if is_cryo {
-            Color::srgba(0.56, 0.82, 0.98, 0.48)
-        } else {
-            Color::srgba(0.84, 0.52, 0.28, 0.48)
+        let mist_col = match stage {
+            StageId::Stage2Cryo => Color::srgba(0.56, 0.82, 0.98, 0.48),
+            StageId::Stage3OrbitalSpire => Color::srgba(0.64, 0.46, 0.96, 0.36),
+            StageId::Stage4AegisPrime => Color::srgba(0.92, 0.48, 0.28, 0.34),
+            StageId::Stage1Foundry => Color::srgba(0.84, 0.52, 0.28, 0.48),
         };
-        for (idx, (cx, splash_lava)) in [
-            (26.0_f32, true),
-            (340.0, true),
-            (1260.0, false),
-            (1580.0, false),
-            (2435.0, true),
-            (3310.0, true),
-            (3785.0, false),
-            (4135.0, false),
-            (5620.0, false),
-            (6940.0, false),
-            (7280.0, false),
-            (7975.0, true),
-            (8660.0, false),
-            (9080.0, false),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let cy = 395.0_f32;
-            let h = 1050.0_f32;
+        let cascade_positions: &[(f32, bool)] = match stage {
+            StageId::Stage2Cryo => &[
+                // Sparse distant alpine glacier waterfalls at scenic ravines (ZERO indoor pipes or Borealis crater obstructions!)
+                (520.0, true),
+                (1875.0, true),
+                (4400.0, true),
+                (6100.0, true),
+                (8850.0, true),
+                (10300.0, true),
+                (12700.0, true),
+                (15835.0, true),
+                (18140.0, true),
+            ],
+            StageId::Stage3OrbitalSpire => &[
+                (520.0, true),
+                (1500.0, false),
+                (2620.0, false),
+                (3700.0, true),
+                (4550.0, false),
+                (5240.0, false),
+                (6560.0, true),
+                (7720.0, false),
+                (8700.0, true),
+                (9470.0, false),
+            ],
+            StageId::Stage4AegisPrime => &[
+                (280.0, true),
+                (1280.0, false),
+                (2240.0, true),
+                (3220.0, false),
+                (4240.0, false),
+                (5320.0, true),
+                (6380.0, false),
+                (7420.0, true),
+                (8540.0, false),
+                (9680.0, true),
+                (10820.0, true),
+                (11920.0, false),
+            ],
+            StageId::Stage1Foundry => &[
+                (26.0, true),
+                (340.0, true),
+                (1260.0, false),
+                (1580.0, false),
+                (2435.0, true),
+                (3310.0, true),
+                (3785.0, false),
+                (4135.0, false),
+                (5620.0, false),
+                (6940.0, false),
+                (7280.0, false),
+                (7975.0, true),
+                (8660.0, false),
+                (9080.0, false),
+            ],
+        };
+        for (idx, &(cx, splash_lava)) in cascade_positions.iter().enumerate() {
+            let cy = 440.0_f32;
+            let h = 1160.0_f32;
             commands.spawn((
                 Name::new(format!("StageBackdropCascade_{idx}")),
                 StageBackdropEntity,
@@ -1003,7 +1465,7 @@ fn spawn_stage_biome_backdrop(
                     base_pos: Vec2::new(cx, cy),
                     phase: idx as f32 * 0.9,
                     is_lava_horizon: false,
-                    is_cryo,
+                    stage,
                 },
                 Sprite {
                     image: cas_img.clone(),
@@ -1041,34 +1503,103 @@ fn spawn_stage_biome_backdrop(
         }
     }
 
-    // Full 8-Sector industrial / cryogenic overhead volumetric lamps spanning all 9,700px!
-    let lamps: [(f32, f32, LinearRgba, f32); 22] = if is_cryo {
-        [
-            (-220.0, 130.0, LinearRgba::new(0.26, 0.86, 1.0, 1.0), 290.0),
-            (140.0, 165.0, LinearRgba::new(0.36, 0.78, 1.0, 1.0), 300.0),
-            (540.0, 240.0, LinearRgba::new(0.22, 0.92, 0.96, 1.0), 320.0),
-            (820.0, 395.0, LinearRgba::new(0.38, 0.74, 1.0, 1.0), 340.0),
-            (1240.0, 415.0, LinearRgba::new(0.24, 0.88, 1.0, 1.0), 380.0),
-            (1600.0, 415.0, LinearRgba::new(0.46, 0.64, 1.0, 1.0), 380.0),
-            (2060.0, 405.0, LinearRgba::new(0.28, 0.92, 1.0, 1.0), 360.0),
-            (2520.0, 415.0, LinearRgba::new(0.38, 0.82, 1.0, 1.0), 360.0),
-            (2980.0, 425.0, LinearRgba::new(0.22, 0.94, 0.96, 1.0), 360.0),
-            (3480.0, 415.0, LinearRgba::new(0.42, 0.72, 1.0, 1.0), 370.0),
-            (3980.0, 420.0, LinearRgba::new(0.26, 0.88, 1.0, 1.0), 370.0),
-            (4480.0, 425.0, LinearRgba::new(0.50, 0.62, 1.0, 1.0), 370.0),
-            (4980.0, 425.0, LinearRgba::new(0.24, 0.90, 1.0, 1.0), 380.0),
-            (5480.0, 430.0, LinearRgba::new(0.36, 0.84, 1.0, 1.0), 380.0),
-            (5980.0, 425.0, LinearRgba::new(0.26, 0.92, 0.95, 1.0), 380.0),
-            (6480.0, 415.0, LinearRgba::new(0.44, 0.70, 1.0, 1.0), 370.0),
-            (6920.0, 425.0, LinearRgba::new(0.28, 0.92, 1.0, 1.0), 390.0),
-            (7300.0, 425.0, LinearRgba::new(0.56, 0.58, 1.0, 1.0), 390.0),
-            (7780.0, 410.0, LinearRgba::new(0.32, 0.86, 1.0, 1.0), 370.0),
-            (8240.0, 410.0, LinearRgba::new(0.52, 0.66, 1.0, 1.0), 380.0),
-            (8680.0, 430.0, LinearRgba::new(0.26, 0.92, 1.0, 1.0), 420.0),
-            (9060.0, 430.0, LinearRgba::new(0.50, 0.80, 1.0, 1.0), 430.0),
-        ]
-    } else {
-        [
+    // Full-stage industrial (Stage 1), cryogenic (Stage 2), or orbital floodlight (Stage 3) lamps!
+    let lamps: &[(f32, f32, LinearRgba, f32)] = match stage {
+        StageId::Stage2Cryo => &[
+            // Open-air alpine moonlight & aurora illumination (no indoor ceiling fixtures!)
+            // Sector 1: Downhill Snowy Mountain Ridge
+            (-210.0, 520.0, LinearRgba::new(0.62, 0.86, 1.0, 1.0), 380.0),
+            (180.0, 415.0, LinearRgba::new(0.58, 0.84, 1.0, 1.0), 390.0),
+            (580.0, 390.0, LinearRgba::new(0.44, 0.92, 0.94, 1.0), 400.0),
+            (1050.0, 240.0, LinearRgba::new(0.58, 0.82, 1.0, 1.0), 380.0),
+            // Sector 2 & 3: Alpine Glideway & Frost Peak Outpost
+            (1560.0, 260.0, LinearRgba::new(0.52, 0.88, 1.0, 1.0), 400.0),
+            (2260.0, 240.0, LinearRgba::new(0.56, 0.84, 1.0, 1.0), 390.0),
+            (2370.0, 8.0, LinearRgba::new(0.48, 0.84, 1.0, 1.0), 280.0),
+            (2820.0, 280.0, LinearRgba::new(0.56, 0.88, 1.0, 1.0), 420.0),
+            (3220.0, 280.0, LinearRgba::new(0.62, 0.80, 1.0, 1.0), 420.0),
+            // Sector 4: Extended 3x Glacier Ridge Expressway (20-25s Playable Snowmobile Run!)
+            (3720.0, 230.0, LinearRgba::new(0.74, 0.90, 1.0, 1.0), 440.0),
+            (4350.0, 290.0, LinearRgba::new(0.56, 0.88, 1.0, 1.0), 440.0),
+            (5000.0, 260.0, LinearRgba::new(0.46, 0.92, 0.96, 1.0), 440.0),
+            (5650.0, 240.0, LinearRgba::new(0.62, 0.88, 1.0, 1.0), 450.0),
+            (6350.0, 290.0, LinearRgba::new(0.52, 0.94, 0.92, 1.0), 450.0),
+            (7000.0, 280.0, LinearRgba::new(0.60, 0.88, 1.0, 1.0), 450.0),
+            (7520.0, 360.0, LinearRgba::new(0.50, 0.94, 0.96, 1.0), 460.0),
+            (8250.0, 240.0, LinearRgba::new(0.58, 0.86, 1.0, 1.0), 450.0),
+            (9000.0, 290.0, LinearRgba::new(0.46, 0.92, 0.96, 1.0), 450.0),
+            (9700.0, 270.0, LinearRgba::new(0.62, 0.88, 1.0, 1.0), 450.0),
+            (10450.0, 330.0, LinearRgba::new(0.54, 0.92, 0.96, 1.0), 460.0),
+            (11180.0, 390.0, LinearRgba::new(0.72, 0.88, 1.0, 1.0), 450.0),
+            // Sector 6: Lockdown Arena #2
+            (11760.0, 470.0, LinearRgba::new(0.52, 0.90, 1.0, 1.0), 430.0),
+            (12140.0, 470.0, LinearRgba::new(0.60, 0.80, 1.0, 1.0), 430.0),
+            // Sector 7: Great Alpine Split
+            (12940.0, 540.0, LinearRgba::new(0.54, 0.90, 1.0, 1.0), 410.0),
+            (13600.0, 545.0, LinearRgba::new(0.62, 0.84, 1.0, 1.0), 410.0),
+            (14180.0, 440.0, LinearRgba::new(0.52, 0.90, 1.0, 1.0), 410.0),
+            (13300.0, 130.0, LinearRgba::new(0.44, 0.86, 1.0, 1.0), 360.0),
+            (13860.0, 130.0, LinearRgba::new(0.54, 0.80, 1.0, 1.0), 360.0),
+            (14660.0, 380.0, LinearRgba::new(0.52, 0.90, 0.96, 1.0), 400.0),
+            // Sector 8 & 9: Avalanche Expressway & Summit Vault
+            (15360.0, 340.0, LinearRgba::new(0.52, 0.90, 1.0, 1.0), 420.0),
+            (16160.0, 330.0, LinearRgba::new(0.58, 0.84, 1.0, 1.0), 420.0),
+            (16720.0, 375.0, LinearRgba::new(0.54, 0.90, 1.0, 1.0), 430.0),
+            (17100.0, 375.0, LinearRgba::new(0.64, 0.80, 1.0, 1.0), 430.0),
+            // Sector 10A/10B: Permafrost Ascent & Borealis Open-Air Glacier Summit Crater
+            (17760.0, 410.0, LinearRgba::new(0.54, 0.88, 1.0, 1.0), 410.0),
+            (18640.0, 450.0, LinearRgba::new(0.58, 0.84, 1.0, 1.0), 420.0),
+            (19240.0, 510.0, LinearRgba::new(0.46, 0.94, 0.96, 1.0), 480.0),
+            (19660.0, 510.0, LinearRgba::new(0.62, 0.84, 1.0, 1.0), 480.0),
+        ],
+        StageId::Stage3OrbitalSpire => &[
+            // Warm gold-white orbital deck floodlights + subtle violet spire beacons for crisp figure contrast!
+            (-180.0, 185.0, LinearRgba::new(1.0, 0.86, 0.54, 1.0), 340.0),
+            (260.0, 190.0, LinearRgba::new(0.76, 0.56, 1.0, 1.0), 360.0),
+            (780.0, 210.0, LinearRgba::new(1.0, 0.88, 0.58, 1.0), 360.0),
+            (1260.0, 255.0, LinearRgba::new(0.78, 0.54, 1.0, 1.0), 370.0),
+            (1820.0, 390.0, LinearRgba::new(1.0, 0.84, 0.48, 1.0), 380.0),
+            (2480.0, 365.0, LinearRgba::new(0.76, 0.46, 1.0, 1.0), 400.0),
+            (2840.0, 365.0, LinearRgba::new(1.0, 0.86, 0.54, 1.0), 400.0),
+            (3420.0, 310.0, LinearRgba::new(0.78, 0.44, 1.0, 1.0), 380.0),
+            (3950.0, 330.0, LinearRgba::new(1.0, 0.86, 0.56, 1.0), 380.0),
+            (4520.0, 460.0, LinearRgba::new(0.76, 0.50, 1.0, 1.0), 390.0),
+            (4480.0, 225.0, LinearRgba::new(1.0, 0.84, 0.52, 1.0), 340.0),
+            (5240.0, 410.0, LinearRgba::new(0.72, 0.46, 1.0, 1.0), 390.0),
+            (5550.0, 505.0, LinearRgba::new(1.0, 0.86, 0.56, 1.0), 380.0),
+            (6180.0, 315.0, LinearRgba::new(0.80, 0.52, 1.0, 1.0), 380.0),
+            (6560.0, 440.0, LinearRgba::new(1.0, 0.88, 0.60, 1.0), 440.0),
+            (6940.0, 635.0, LinearRgba::new(0.76, 0.50, 1.0, 1.0), 390.0),
+            (7540.0, 555.0, LinearRgba::new(0.78, 0.46, 1.0, 1.0), 420.0),
+            (7920.0, 555.0, LinearRgba::new(1.0, 0.86, 0.56, 1.0), 420.0),
+            (8460.0, 515.0, LinearRgba::new(0.78, 0.44, 1.0, 1.0), 390.0),
+            (8960.0, 515.0, LinearRgba::new(1.0, 0.86, 0.56, 1.0), 390.0),
+            (9320.0, 565.0, LinearRgba::new(0.82, 0.48, 1.0, 1.0), 450.0),
+            (9640.0, 565.0, LinearRgba::new(1.0, 0.88, 0.62, 1.0), 450.0),
+        ],
+        StageId::Stage4AegisPrime => &[
+            // Alternating warm 1700s colonial amber streetlamps & ivory-gold 2085 Aegis beacons!
+            (-180.0, 195.0, LinearRgba::new(1.0, 0.78, 0.36, 1.0), 360.0),
+            (360.0, 210.0, LinearRgba::new(1.0, 0.42, 0.28, 1.0), 370.0),
+            (940.0, 235.0, LinearRgba::new(1.0, 0.80, 0.44, 1.0), 380.0),
+            (1640.0, 295.0, LinearRgba::new(0.42, 0.88, 1.0, 1.0), 400.0),
+            (2380.0, 305.0, LinearRgba::new(1.0, 0.76, 0.34, 1.0), 400.0),
+            (3120.0, 315.0, LinearRgba::new(1.0, 0.44, 0.28, 1.0), 400.0),
+            (3760.0, 385.0, LinearRgba::new(1.0, 0.42, 0.28, 1.0), 420.0),
+            (4160.0, 385.0, LinearRgba::new(1.0, 0.84, 0.48, 1.0), 420.0),
+            (4880.0, 425.0, LinearRgba::new(0.45, 0.90, 1.0, 1.0), 420.0),
+            (5620.0, 425.0, LinearRgba::new(1.0, 0.46, 0.28, 1.0), 420.0),
+            (6340.0, 425.0, LinearRgba::new(1.0, 0.78, 0.38, 1.0), 420.0),
+            (7260.0, 445.0, LinearRgba::new(0.42, 0.90, 1.0, 1.0), 420.0),
+            (8060.0, 465.0, LinearRgba::new(1.0, 0.42, 0.30, 1.0), 430.0),
+            (8760.0, 475.0, LinearRgba::new(1.0, 0.82, 0.44, 1.0), 430.0),
+            (9640.0, 500.0, LinearRgba::new(0.42, 0.90, 1.0, 1.0), 450.0),
+            (10220.0, 500.0, LinearRgba::new(1.0, 0.78, 0.40, 1.0), 450.0),
+            (10880.0, 520.0, LinearRgba::new(1.0, 0.78, 0.40, 1.0), 430.0),
+            (11480.0, 550.0, LinearRgba::new(1.0, 0.40, 0.26, 1.0), 470.0),
+            (11880.0, 550.0, LinearRgba::new(1.0, 0.84, 0.46, 1.0), 470.0),
+        ],
+        StageId::Stage1Foundry => &[
             (-220.0, 130.0, LinearRgba::new(0.24, 0.88, 1.0, 1.0), 290.0),
             (140.0, 165.0, LinearRgba::new(0.32, 0.84, 1.0, 1.0), 300.0),
             (540.0, 240.0, LinearRgba::new(1.0, 0.56, 0.18, 1.0), 320.0),
@@ -1091,15 +1622,15 @@ fn spawn_stage_biome_backdrop(
             (8240.0, 410.0, LinearRgba::new(1.0, 0.46, 0.18, 1.0), 380.0),
             (8680.0, 430.0, LinearRgba::new(1.0, 0.44, 0.14, 1.0), 420.0),
             (9060.0, 430.0, LinearRgba::new(1.0, 0.62, 0.18, 1.0), 430.0),
-        ]
+        ],
     };
 
-    for (lx, ly, color, radius) in lamps {
+    for &(lx, ly, color, radius) in lamps {
         let mut lamp = commands.spawn((
             StageBackdropEntity,
             PointLight2d {
                 color,
-                intensity: 2.05,
+                intensity: if stage == StageId::Stage2Cryo { 2.35 } else { 2.05 },
                 radius,
                 height: 52.0,
                 falloff: 1.35,
@@ -1107,6 +1638,11 @@ fn spawn_stage_biome_backdrop(
             Transform::from_xyz(lx, ly, -4.0),
             Visibility::default(),
         ));
+        // Stage 2 is an open-air alpine mountain biome: keep soft moonlight/aurora point lighting
+        // with ZERO floating indoor ceiling lamp hoods or ceiling light cones in the sky!
+        if stage == StageId::Stage2Cryo {
+            continue;
+        }
         let cone_mat = vfx_materials.add(VfxEnergyMaterial {
             data: VfxEnergyUniform {
                 params0: Vec4::new(vfx_mode::LAMP_LIGHT_CONE, 0.0, 0.0, 1.0),
@@ -1152,13 +1688,434 @@ fn spawn_stage_biome_backdrop(
             ));
         });
     }
+
+    // Stage 3 Orbital Spire: layered distant forked lightning silhouettes in the storm-indigo sky parallax
+    // (strictly dimmed at z = -18.5 behind mid/near parallax and foreground titanium/gold platforms!).
+    if stage == StageId::Stage3OrbitalSpire {
+        let bolt_specs: &[(f32, f32, f32, f32)] = &[
+            (-235.0, 132.0, 0.25, 2.65),
+            (-115.0, 152.0, 1.10, 3.15),
+            (18.0, 146.0, 2.05, 2.40),
+            (142.0, 158.0, 0.72, 2.90),
+            (256.0, 138.0, 1.84, 3.35),
+        ];
+        for (b_idx, &(ox, y_top, phase, period)) in bolt_specs.iter().enumerate() {
+            let mut cursor_x = ox;
+            let mut cursor_y = y_top;
+            let zigs: &[(f32, f32)] = &[
+                (-12.0, -34.0),
+                (16.0, -32.0),
+                (-18.0, -36.0),
+                (12.0, -34.0),
+                (-10.0, -30.0),
+            ];
+            for (s_idx, &(dx, dy)) in zigs.iter().enumerate() {
+                let sign = if b_idx % 2 == 0 { 1.0 } else { -1.0 };
+                let ndx = dx * sign;
+                let mid_x = cursor_x + ndx * 0.5;
+                let mid_y = cursor_y + dy * 0.5;
+                let seg_len = (ndx * ndx + dy * dy).sqrt();
+                let seg_ang = dy.atan2(ndx);
+                commands.spawn((
+                    Name::new(format!("Stage3SkyBolt_{b_idx}_{s_idx}")),
+                    StageBackdropEntity,
+                    Stage3SkyLightningBolt {
+                        screen_offset_x: mid_x,
+                        y_offset: mid_y,
+                        phase,
+                        period,
+                        is_branch: false,
+                    },
+                    Sprite {
+                        color: Color::srgba(0.76, 0.68, 1.0, 0.0),
+                        custom_size: Some(Vec2::new(seg_len, if s_idx < 2 { 2.6 } else { 1.8 })),
+                        ..default()
+                    },
+                    Transform::from_xyz(mid_x, mid_y, -18.5)
+                        .with_rotation(Quat::from_rotation_z(seg_ang)),
+                    world_layer.clone(),
+                ));
+                if s_idx == 1 || s_idx == 2 {
+                    let fdx = -ndx * 1.35;
+                    let fdy = dy * 0.85;
+                    let flen = (fdx * fdx + fdy * fdy).sqrt();
+                    let fang = fdy.atan2(fdx);
+                    commands.spawn((
+                        Name::new(format!("Stage3SkyFork_{b_idx}_{s_idx}")),
+                        StageBackdropEntity,
+                        Stage3SkyLightningBolt {
+                            screen_offset_x: cursor_x + fdx * 0.5,
+                            y_offset: cursor_y + fdy * 0.5,
+                            phase,
+                            period,
+                            is_branch: true,
+                        },
+                        Sprite {
+                            color: Color::srgba(0.68, 0.58, 0.98, 0.0),
+                            custom_size: Some(Vec2::new(flen, 1.4)),
+                            ..default()
+                        },
+                        Transform::from_xyz(cursor_x + fdx * 0.5, cursor_y + fdy * 0.5, -18.55)
+                            .with_rotation(Quat::from_rotation_z(fang)),
+                        world_layer.clone(),
+                    ));
+                }
+                cursor_x += ndx;
+                cursor_y += dy;
+            }
+        }
+
+        // Stage 3 Lockdown Arena #2 (*High-Voltage Sky-Barge*, x = 7340..8100, y = 340):
+        // True "Whole Stage Flying" Mute City / Big Blue kinetic arena!
+        // 1. Sleek armored underside barge keel + twin blazing rear jet afterburners & 3 hover-jets
+        commands.spawn((
+            Name::new("Stage3SkyBargeKeel"),
+            StageBackdropEntity,
+            Sprite {
+                color: Color::srgb(0.18, 0.21, 0.30),
+                custom_size: Some(Vec2::new(768.0, 14.0)),
+                ..default()
+            },
+            Transform::from_xyz(7720.0, 309.0, -1.7),
+            world_layer.clone(),
+        ));
+        commands.spawn((
+            Name::new("Stage3SkyBargeTrim"),
+            StageBackdropEntity,
+            Sprite {
+                color: Color::linear_rgb(3.6, 2.2, 0.45),
+                custom_size: Some(Vec2::new(756.0, 3.0)),
+                ..default()
+            },
+            Transform::from_xyz(7720.0, 315.0, -1.6),
+            world_layer.clone(),
+        ));
+        // Twin rear horizontal afterburner nacelles & glowing jet plumes on the left tail!
+        for (idx, ty) in [322.0_f32, 306.0_f32].iter().enumerate() {
+            commands.spawn((
+                Name::new(format!("Stage3SkyBargeNacelle_{idx}")),
+                StageBackdropEntity,
+                Sprite {
+                    color: Color::srgb(0.24, 0.28, 0.38),
+                    custom_size: Some(Vec2::new(28.0, 12.0)),
+                    ..default()
+                },
+                Transform::from_xyz(7336.0, *ty, -1.5),
+                world_layer.clone(),
+            ));
+            commands.spawn((
+                Name::new(format!("Stage3SkyBargeAfterburner_{idx}")),
+                StageBackdropEntity,
+                Stage3SkyBargeThruster {
+                    base_len: 72.0,
+                    phase: idx as f32 * 1.9,
+                    horizontal: true,
+                },
+                Sprite {
+                    color: if idx == 0 {
+                        Color::linear_rgba(0.65, 4.6, 6.2, 0.92)
+                    } else {
+                        Color::linear_rgba(5.6, 2.6, 0.55, 0.92)
+                    },
+                    custom_size: Some(Vec2::new(72.0, 11.0)),
+                    ..default()
+                },
+                PointLight2d {
+                    color: if idx == 0 {
+                        LinearRgba::new(0.32, 0.88, 1.0, 1.0)
+                    } else {
+                        LinearRgba::new(1.0, 0.56, 0.20, 1.0)
+                    },
+                    intensity: 3.4,
+                    radius: 210.0,
+                    height: 26.0,
+                    falloff: 1.35,
+                },
+                Transform::from_xyz(7290.0, *ty, -1.45),
+                world_layer.clone(),
+            ));
+        }
+        // 3 downward plasma hover-stabilizer jets beneath the barge deck
+        for (idx, jx) in [7480.0_f32, 7720.0_f32, 7960.0_f32].iter().enumerate() {
+            commands.spawn((
+                Name::new(format!("Stage3SkyBargeHoverJet_{idx}")),
+                StageBackdropEntity,
+                Stage3SkyBargeThruster {
+                    base_len: 32.0,
+                    phase: idx as f32 * 2.3,
+                    horizontal: false,
+                },
+                Sprite {
+                    color: Color::linear_rgba(0.85, 3.8, 6.0, 0.86),
+                    custom_size: Some(Vec2::new(22.0, 32.0)),
+                    ..default()
+                },
+                PointLight2d {
+                    color: LinearRgba::new(0.45, 0.78, 1.0, 1.0),
+                    intensity: 2.2,
+                    radius: 150.0,
+                    height: 20.0,
+                    falloff: 1.4,
+                },
+                Transform::from_xyz(*jx, 290.0, -1.55),
+                world_layer.clone(),
+            ));
+        }
+
+        // 2. Rapidly scrolling storm-cloud banks whipping right-to-left behind the Sky-Barge!
+        for i in 0..14u32 {
+            let fi = i as f32;
+            let lane_y = ((fi * 53.7) % 320.0) - 155.0;
+            let width = 120.0 + ((i % 4) as f32) * 44.0;
+            let height = 22.0 + ((i % 3) as f32) * 12.0;
+            let speed = 380.0 + ((i % 5) as f32) * 65.0;
+            commands.spawn((
+                Name::new(format!("Stage3SkyBargeCloud_{i}")),
+                StageBackdropEntity,
+                Stage3SkyBargeBackdrop {
+                    kind: SkyBargeLayerKind::StormCloud,
+                    lane_y,
+                    speed,
+                    phase: fi * 67.3,
+                    width,
+                },
+                Sprite {
+                    color: Color::srgba(0.24, 0.22, 0.40, 0.42),
+                    custom_size: Some(Vec2::new(width, height)),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, lane_y, -9.35),
+                Visibility::Hidden,
+                world_layer.clone(),
+            ));
+        }
+
+        // 3. Towering steel orbital spire pylons racing past behind the barge!
+        for i in 0..8u32 {
+            let fi = i as f32;
+            let width = 18.0 + ((i % 3) as f32) * 10.0;
+            let speed = 720.0 + ((i % 3) as f32) * 165.0;
+            commands
+                .spawn((
+                    Name::new(format!("Stage3SkyBargePylon_{i}")),
+                    StageBackdropEntity,
+                    Stage3SkyBargeBackdrop {
+                        kind: SkyBargeLayerKind::SpirePylon,
+                        lane_y: -12.0,
+                        speed,
+                        phase: fi * 112.0,
+                        width,
+                    },
+                    Sprite {
+                        color: Color::srgba(0.11, 0.12, 0.22, 0.78),
+                        custom_size: Some(Vec2::new(width, 410.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 0.0, -9.05),
+                    Visibility::Hidden,
+                    world_layer.clone(),
+                ))
+                .with_children(|p| {
+                    // Glowing amber/violet spire navigation beacon on every passing pylon!
+                    p.spawn((
+                        Sprite {
+                            color: if i % 2 == 0 {
+                                Color::linear_rgba(4.4, 2.8, 0.55, 0.85)
+                            } else {
+                                Color::linear_rgba(3.2, 1.4, 5.4, 0.85)
+                            },
+                            custom_size: Some(Vec2::new(width + 6.0, 4.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 48.0 - (i % 3) as f32 * 42.0, 0.1),
+                        world_layer.clone(),
+                    ));
+                });
+        }
+
+        // 4. High-speed storm wind-streaks & electric lightning speed-lines whipping past!
+        for i in 0..26u32 {
+            let fi = i as f32;
+            let lane_y = ((fi * 83.1) % 340.0) - 170.0;
+            let width = 34.0 + ((i % 5) as f32) * 20.0;
+            let speed = 920.0 + ((i % 6) as f32) * 115.0;
+            let is_volt = i % 3 == 0;
+            commands.spawn((
+                Name::new(format!("Stage3SkyBargeStreak_{i}")),
+                StageBackdropEntity,
+                Stage3SkyBargeBackdrop {
+                    kind: SkyBargeLayerKind::SpeedStreak,
+                    lane_y,
+                    speed,
+                    phase: fi * 43.9,
+                    width,
+                },
+                Sprite {
+                    color: if is_volt {
+                        Color::linear_rgba(3.4, 1.8, 5.6, 0.72)
+                    } else {
+                        Color::linear_rgba(1.4, 2.2, 2.8, 0.56)
+                    },
+                    custom_size: Some(Vec2::new(width, if is_volt { 2.2 } else { 1.4 })),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, lane_y, -8.75),
+                Visibility::Hidden,
+                world_layer.clone(),
+            ));
+        }
+    }
+
+    // Stage 4 Architect Phase 2 & 3 Warping Space-Time Backdrop (hidden until Architect enters Phase >= 2!):
+    // High-speed streaming star streaks, shattered 1700s timber/stone debris, and crimson-gold tunnel veil!
+    if stage == StageId::Stage4AegisPrime {
+        // Distinct 1700s Colonial Iron Streetlamp on Stage 4's fractured opening streetscape (x = -135, y = 28)
+        // visibly contrasting warm colonial cobbles against the shattered 2085 obsidian ruins ahead!
+        commands
+            .spawn((
+                Name::new("Stage4OpeningColonialStreetlamp"),
+                StageBackdropEntity,
+                Transform::from_xyz(-135.0, 28.0, -3.2),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                // Wrought-iron base plinth + fluted post + lantern bracket
+                parent.spawn((
+                    Sprite {
+                        color: Color::srgb(0.14, 0.13, 0.17),
+                        custom_size: Some(Vec2::new(10.0, 8.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 4.0, 0.0),
+                    world_layer.clone(),
+                ));
+                parent.spawn((
+                    Sprite {
+                        color: Color::srgb(0.17, 0.16, 0.21),
+                        custom_size: Some(Vec2::new(4.0, 62.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 35.0, 0.0),
+                    world_layer.clone(),
+                ));
+                parent.spawn((
+                    Sprite {
+                        color: Color::srgb(0.20, 0.19, 0.24),
+                        custom_size: Some(Vec2::new(14.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(5.0, 64.0, 0.05),
+                    world_layer.clone(),
+                ));
+                // Iron lantern cage cap & bottom
+                parent.spawn((
+                    Sprite {
+                        color: Color::srgb(0.12, 0.11, 0.16),
+                        custom_size: Some(Vec2::new(10.0, 12.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(10.0, 58.0, 0.1),
+                    world_layer.clone(),
+                ));
+                // Warm flickering 1700s lantern flame + warm amber PointLight2d
+                parent.spawn((
+                    Stage4OpeningLampFlame,
+                    Sprite {
+                        color: Color::linear_rgb(5.2, 3.3, 0.85),
+                        custom_size: Some(Vec2::new(6.0, 8.0)),
+                        ..default()
+                    },
+                    PointLight2d {
+                        color: LinearRgba::new(1.0, 0.72, 0.30, 1.0),
+                        intensity: 3.1,
+                        radius: 210.0,
+                        height: 28.0,
+                        falloff: 1.35,
+                    },
+                    Transform::from_xyz(10.0, 58.0, 0.2),
+                    world_layer.clone(),
+                ));
+            });
+
+        commands.spawn((
+            Name::new("ArchitectWarpSpaceVeil"),
+            StageBackdropEntity,
+            ArchitectWarpVeil,
+            Sprite {
+                color: Color::srgba(0.08, 0.02, 0.10, 0.0),
+                custom_size: Some(Vec2::new(780.0, 440.0)),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, -9.15),
+            Visibility::Hidden,
+            world_layer.clone(),
+        ));
+        for i in 0..32u32 {
+            let fi = i as f32;
+            let lane_y = ((fi * 73.13) % 360.0) - 180.0;
+            let speed = 340.0 + ((i % 7) as f32) * 85.0;
+            let len = 26.0 + ((i % 5) as f32) * 18.0;
+            commands.spawn((
+                Name::new(format!("ArchitectWarpStar_{i}")),
+                StageBackdropEntity,
+                WarpStarStreak {
+                    lane_y,
+                    base_speed: speed,
+                    phase: fi * 29.7,
+                    length: len,
+                },
+                Sprite {
+                    color: Color::linear_rgba(4.8, 3.2, 1.4, 0.85),
+                    custom_size: Some(Vec2::new(len, if i % 4 == 0 { 2.5 } else { 1.5 })),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, lane_y, -9.0),
+                Visibility::Hidden,
+                world_layer.clone(),
+            ));
+        }
+        for i in 0..10u32 {
+            let fi = i as f32;
+            let lane_y = ((fi * 119.3) % 310.0) - 155.0;
+            let is_oak = i % 2 == 0;
+            commands.spawn((
+                Name::new(format!("ArchitectWarpDebris_{i}")),
+                StageBackdropEntity,
+                WarpDebrisPiece {
+                    lane_y,
+                    speed: 145.0 + ((i % 4) as f32) * 48.0,
+                    rot_speed: if is_oak { 1.35 } else { -1.1 },
+                    phase: fi * 67.3,
+                },
+                Sprite {
+                    color: if is_oak {
+                        Color::srgba(0.46, 0.28, 0.16, 0.72)
+                    } else {
+                        Color::srgba(0.32, 0.26, 0.36, 0.68)
+                    },
+                    custom_size: Some(if is_oak {
+                        Vec2::new(30.0, 8.0)
+                    } else {
+                        Vec2::new(20.0, 14.0)
+                    }),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, lane_y, -8.85),
+                Visibility::Hidden,
+                world_layer.clone(),
+            ));
+        }
+    }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_foundry_backdrop(
     mut commands: Commands,
     campaign: Res<CampaignState>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
+    spire: Res<SpireArtAssets>,
+    aegis: Res<AegisArtAssets>,
     vfx: Res<VfxArtAssets>,
     shared_quad: Res<SharedVfxQuadMesh>,
     mut vfx_materials: ResMut<Assets<VfxEnergyMaterial>>,
@@ -1170,6 +2127,8 @@ fn spawn_foundry_backdrop(
         campaign.active_stage,
         &foundry,
         &cryo,
+        &spire,
+        &aegis,
         &shared_quad,
         &mut vfx_materials,
     );
@@ -1248,6 +2207,8 @@ fn swap_stage_backdrop_on_switch(
     mut switches: MessageReader<StageSwitchEvent>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
+    spire: Res<SpireArtAssets>,
+    aegis: Res<AegisArtAssets>,
     shared_quad: Res<SharedVfxQuadMesh>,
     mut vfx_materials: ResMut<Assets<VfxEnergyMaterial>>,
     existing: Query<Entity, With<StageBackdropEntity>>,
@@ -1263,6 +2224,8 @@ fn swap_stage_backdrop_on_switch(
         target_stage,
         &foundry,
         &cryo,
+        &spire,
+        &aegis,
         &shared_quad,
         &mut vfx_materials,
     );
@@ -1379,6 +2342,7 @@ fn create_soft_radial_glow_image(images: &mut Assets<Image>) -> Handle<Image> {
 fn decorate_added_player(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
+    cryo: Res<CryoArtAssets>,
     vfx: Res<VfxArtAssets>,
     shared_quad: Res<SharedVfxQuadMesh>,
     mut images: ResMut<Assets<Image>>,
@@ -1581,6 +2545,70 @@ fn decorate_added_player(
                             Transform::from_xyz(0.0, 28.0, 2.0),
                             world_layer.clone(),
                         ));
+                        // Stage 2 2085 Alpine Snowmobile rig (hidden on foot; reveals with active headlight + turbo flame when mounted!)
+                        let sled_sprite = if let Some(ref img) = cryo.snowmobile {
+                            Sprite {
+                                image: img.clone(),
+                                custom_size: Some(Vec2::new(72.0, 34.0)),
+                                ..default()
+                            }
+                        } else {
+                            Sprite {
+                                color: Color::srgb(0.84, 0.92, 1.0),
+                                custom_size: Some(Vec2::new(62.0, 22.0)),
+                                ..default()
+                            }
+                        };
+                        pivot
+                            .spawn((
+                                Name::new("SnowmobileRiderVisual"),
+                                SnowmobileRiderVisual,
+                                sled_sprite,
+                                Transform::from_xyz(4.0, 17.0, 2.4),
+                                Visibility::Hidden,
+                                world_layer.clone(),
+                            ))
+                            .with_children(|sled| {
+                                // Warm ice-white 2D headlight cone beam illuminating snowy mountain ledges ahead!
+                                sled.spawn((
+                                    Name::new("SnowmobileHeadlightCone"),
+                                    SnowmobileHeadlightCone,
+                                    Sprite {
+                                        color: Color::linear_rgba(1.9, 2.2, 2.6, 0.24),
+                                        custom_size: Some(Vec2::new(138.0, 42.0)),
+                                        ..default()
+                                    },
+                                    Transform::from_xyz(94.0, -2.0, -0.3)
+                                        .with_rotation(Quat::from_rotation_z(-0.07)),
+                                    Visibility::Hidden,
+                                    world_layer.clone(),
+                                ));
+                                sled.spawn((
+                                    Name::new("SnowmobileHeadlightLight"),
+                                    SnowmobileHeadlightLight,
+                                    PointLight2d {
+                                        color: LinearRgba::new(0.92, 0.98, 1.0, 1.0),
+                                        intensity: 0.0,
+                                        radius: 235.0,
+                                        height: 26.0,
+                                        falloff: 1.3,
+                                    },
+                                    Transform::from_xyz(86.0, 2.0, 0.2),
+                                ));
+                                // Cyan/amber rear turbo exhaust flame
+                                sled.spawn((
+                                    Name::new("SnowmobileTurboFlame"),
+                                    SnowmobileTurboFlame,
+                                    Sprite {
+                                        color: Color::linear_rgba(4.8, 2.4, 0.45, 0.92),
+                                        custom_size: Some(Vec2::new(26.0, 9.0)),
+                                        ..default()
+                                    },
+                                    Transform::from_xyz(-44.0, -1.0, -0.1),
+                                    Visibility::Hidden,
+                                    world_layer.clone(),
+                                ));
+                            });
                     });
             });
         } else {
@@ -1602,45 +2630,149 @@ fn decorate_added_player(
     }
 }
 
-#[allow(clippy::type_complexity)]
+/// Spawns dashed perimeter wireframe segments for Stage 4 era-gated platforms so players can
+/// always read the alternate era's layout before shifting!
+fn spawn_phase_era_wireframe_outline(
+    commands: &mut Commands,
+    center: Vec2,
+    half_extents: Vec2,
+    era: PhaseEra,
+    z: f32,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    let dash_color = match era {
+        PhaseEra::Era1700 => Color::linear_rgba(3.6, 2.5, 0.72, 0.82),
+        PhaseEra::Era2085 => Color::linear_rgba(4.4, 1.35, 0.55, 0.82),
+        PhaseEra::Both => return,
+    };
+    let size = half_extents * 2.0;
+    let step = 18.0_f32;
+    let h_count = ((size.x / step).floor() as i32).clamp(2, 28);
+    let h_dx = size.x / h_count as f32;
+    for i in 0..h_count {
+        let x = center.x - half_extents.x + h_dx * (i as f32 + 0.5);
+        for sy in [-1.0_f32, 1.0_f32] {
+            commands.spawn((
+                StageWorldEntity,
+                PhaseEraWireframe { era, dash_color },
+                Sprite {
+                    color: Color::srgba(1.0, 1.0, 1.0, 0.0),
+                    custom_size: Some(Vec2::new((h_dx * 0.55).clamp(4.0, 10.0), 2.0)),
+                    ..default()
+                },
+                Transform::from_xyz(x, center.y + sy * half_extents.y, z),
+                world_layer.clone(),
+            ));
+        }
+    }
+    if size.y >= 16.0 {
+        let v_count = ((size.y / step).floor() as i32).clamp(1, 18);
+        let v_dy = size.y / v_count as f32;
+        for i in 0..v_count {
+            let y = center.y - half_extents.y + v_dy * (i as f32 + 0.5);
+            for sx in [-1.0_f32, 1.0_f32] {
+                commands.spawn((
+                    StageWorldEntity,
+                    PhaseEraWireframe { era, dash_color },
+                    Sprite {
+                        color: Color::srgba(1.0, 1.0, 1.0, 0.0),
+                        custom_size: Some(Vec2::new(2.0, (v_dy * 0.55).clamp(4.0, 10.0))),
+                        ..default()
+                    },
+                    Transform::from_xyz(center.x + sx * half_extents.x, y, z),
+                    world_layer.clone(),
+                ));
+            }
+        }
+    }
+}
+
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn decorate_added_solids(
     mut commands: Commands,
     campaign: Res<CampaignState>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
+    spire: Res<SpireArtAssets>,
+    aegis: Res<AegisArtAssets>,
     added: Query<
-        (Entity, &SolidRect, Has<IceSurface>),
-        (Added<SolidRect>, Without<LockdownGate>, Without<BreakableWall>),
+        (
+            Entity,
+            &SolidRect,
+            Has<IceSurface>,
+            Option<&PhaseEra>,
+            Has<CeilingSlab>,
+        ),
+        (
+            Added<SolidRect>,
+            Without<LockdownGate>,
+            Without<BreakableWall>,
+            Without<BreakableIceWall>,
+            Without<ElevatorShaft>,
+        ),
     >,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
-    let wall_tex = if is_cryo {
-        cryo.tile_wall.as_ref().or(foundry.tile_wall.as_ref())
-    } else {
-        foundry.tile_wall.as_ref()
+    let stage = campaign.active_stage;
+    let wall_tex = match stage {
+        StageId::Stage2Cryo => cryo.tile_wall.as_ref().or(foundry.tile_wall.as_ref()),
+        StageId::Stage3OrbitalSpire => spire.tile_wall.as_ref().or(foundry.tile_wall.as_ref()),
+        StageId::Stage4AegisPrime => aegis.tile_wall.as_ref().or(foundry.tile_wall.as_ref()),
+        StageId::Stage1Foundry => foundry.tile_wall.as_ref(),
     };
-    let metal_tex = if is_cryo {
-        cryo.tile_metal.as_ref().or(foundry.tile_metal.as_ref())
-    } else {
-        foundry.tile_metal.as_ref()
+    let metal_tex = match stage {
+        StageId::Stage2Cryo => cryo.tile_metal.as_ref().or(foundry.tile_metal.as_ref()),
+        StageId::Stage3OrbitalSpire => spire.tile_metal.as_ref().or(foundry.tile_metal.as_ref()),
+        StageId::Stage4AegisPrime => aegis.tile_2085.as_ref().or(foundry.tile_metal.as_ref()),
+        StageId::Stage1Foundry => foundry.tile_metal.as_ref(),
     };
-    let default_trim = if is_cryo {
-        cryo.tile_trim_top
+    let default_trim = match stage {
+        StageId::Stage2Cryo => cryo
+            .tile_trim_top
             .as_ref()
-            .or(foundry.tile_trim_top.as_ref())
-    } else {
-        foundry.tile_trim_top.as_ref()
+            .or(foundry.tile_trim_top.as_ref()),
+        StageId::Stage3OrbitalSpire => spire
+            .tile_trim_top
+            .as_ref()
+            .or(foundry.tile_trim_top.as_ref()),
+        StageId::Stage4AegisPrime => aegis
+            .trim_2085
+            .as_ref()
+            .or(foundry.tile_trim_top.as_ref()),
+        StageId::Stage1Foundry => foundry.tile_trim_top.as_ref(),
     };
 
-    for (entity, rect, is_ice) in &added {
+    for (entity, rect, is_ice, maybe_era, is_ceiling) in &added {
+        let era = maybe_era.copied().unwrap_or(PhaseEra::Both);
+        let is_1700 = stage == StageId::Stage4AegisPrime && era == PhaseEra::Era1700;
         let size = rect.half_extents * 2.0;
         let is_wall = size.y > size.x * 1.35;
+        let active_body_color = if is_1700 {
+            Color::srgb(0.98, 0.94, 0.88)
+        } else if is_wall {
+            Color::srgb(0.95, 0.96, 1.0)
+        } else {
+            Color::srgb(0.92, 0.95, 1.0)
+        };
+        let tile_img_for_era = if is_1700 {
+            aegis
+                .tile_1700
+                .as_ref()
+                .or(aegis.tile_1700_oak.as_ref())
+                .or(metal_tex)
+        } else {
+            metal_tex
+        };
         let sprite = if is_wall {
-            if let Some(wall_img) = wall_tex {
+            let w_img = if is_1700 {
+                aegis.tile_1700.as_ref().or(wall_tex)
+            } else {
+                wall_tex
+            };
+            if let Some(wall_img) = w_img {
                 Sprite {
                     image: wall_img.clone(),
-                    color: Color::srgb(0.95, 0.96, 1.0),
+                    color: active_body_color,
                     custom_size: Some(size),
                     image_mode: SpriteImageMode::Tiled {
                         tile_x: true,
@@ -1656,10 +2788,10 @@ fn decorate_added_solids(
                     ..default()
                 }
             }
-        } else if let Some(tile_img) = metal_tex {
+        } else if let Some(tile_img) = tile_img_for_era {
             Sprite {
                 image: tile_img.clone(),
-                color: Color::srgb(0.92, 0.95, 1.0),
+                color: active_body_color,
                 custom_size: Some(size),
                 image_mode: SpriteImageMode::Tiled {
                     tile_x: true,
@@ -1680,14 +2812,29 @@ fn decorate_added_solids(
             Transform::from_xyz(rect.center.x, rect.center.y, -6.0),
             world_layer.clone(),
         ));
+        if era != PhaseEra::Both {
+            commands.entity(entity).insert(PhaseEraVisual {
+                era,
+                active_color: active_body_color,
+            });
+            spawn_phase_era_wireframe_outline(
+                &mut commands,
+                rect.center,
+                rect.half_extents,
+                era,
+                -4.3,
+            );
+        }
         if is_wall {
-            let strip_col = if is_cryo {
-                Color::linear_rgb(0.32, 2.4, 3.6)
-            } else {
-                Color::linear_rgb(2.2, 1.0, 0.22)
+            let strip_col = match stage {
+                StageId::Stage2Cryo => Color::linear_rgb(0.32, 2.4, 3.6),
+                StageId::Stage3OrbitalSpire => Color::linear_rgb(3.6, 2.6, 0.35),
+                StageId::Stage4AegisPrime if is_1700 => Color::linear_rgb(3.4, 2.2, 0.62),
+                StageId::Stage4AegisPrime => Color::linear_rgb(4.2, 1.15, 0.45),
+                StageId::Stage1Foundry => Color::linear_rgb(2.2, 1.0, 0.22),
             };
             for side in [-1.0_f32, 1.0_f32] {
-                commands.spawn((
+                let mut e = commands.spawn((
                     StageWorldEntity,
                     Sprite {
                         color: strip_col,
@@ -1701,17 +2848,25 @@ fn decorate_added_solids(
                     ),
                     world_layer.clone(),
                 ));
+                if era != PhaseEra::Both {
+                    e.insert(PhaseEraVisual {
+                        era,
+                        active_color: strip_col,
+                    });
+                }
             }
         } else {
-            // Gleaming Mirror-Ice top cap for `IceSurface` decks, or beveled walkway trim!
+            // Gleaming Mirror-Ice top cap for `IceSurface` decks, 1700s oak/cobble trim, or beveled walkway trim!
             let trim_tex = if is_ice {
                 cryo.tile_ice_top.as_ref().or(default_trim)
+            } else if is_1700 {
+                aegis.trim_1700.as_ref().or(default_trim)
             } else {
                 default_trim
             };
             let trim_h = size.y.min(if is_ice { 14.0 } else { 12.0 });
             if let Some(trim_img) = trim_tex {
-                commands.spawn((
+                let mut e = commands.spawn((
                     StageWorldEntity,
                     Sprite {
                         image: trim_img.clone(),
@@ -1730,14 +2885,31 @@ fn decorate_added_solids(
                     ),
                     world_layer.clone(),
                 ));
+                if era != PhaseEra::Both {
+                    e.insert(PhaseEraVisual {
+                        era,
+                        active_color: Color::WHITE,
+                    });
+                }
             }
-            // Subtle HDR bloom rail accent along the deck lip (extra crisp glacial sheen on ice!)
+            // Subtle HDR bloom rail accent along the deck lip!
             let rail_col = if is_ice {
                 Color::linear_rgba(0.55, 3.4, 4.8, 0.85)
+            } else if stage == StageId::Stage2Cryo {
+                // Crisp sunlit alpine snow edge on dark mountain stone (distinct from glacial-cyan ice!)
+                Color::srgba(0.96, 0.99, 1.0, 0.88)
+            } else if stage == StageId::Stage3OrbitalSpire {
+                Color::linear_rgba(3.4, 2.8, 1.2, 0.85)
+            } else if stage == StageId::Stage4AegisPrime {
+                if is_1700 {
+                    Color::linear_rgba(3.6, 2.4, 0.65, 0.88)
+                } else {
+                    Color::linear_rgba(4.4, 1.25, 0.45, 0.88)
+                }
             } else {
                 Color::linear_rgba(0.25, 2.6, 3.8, 0.65)
             };
-            commands.spawn((
+            let mut rail_e = commands.spawn((
                 StageWorldEntity,
                 Sprite {
                     color: rail_col,
@@ -1751,11 +2923,18 @@ fn decorate_added_solids(
                 ),
                 world_layer.clone(),
             ));
+            if era != PhaseEra::Both {
+                rail_e.insert(PhaseEraVisual {
+                    era,
+                    active_color: rail_col,
+                });
+            }
             // Dark recessed shadow lip underneath floating decks
-            commands.spawn((
+            let shadow_lip = Color::srgba(0.02, 0.03, 0.05, 0.85);
+            let mut lip_e = commands.spawn((
                 StageWorldEntity,
                 Sprite {
-                    color: Color::srgba(0.02, 0.03, 0.05, 0.85),
+                    color: shadow_lip,
                     custom_size: Some(Vec2::new(size.x, 3.0)),
                     ..default()
                 },
@@ -1766,9 +2945,16 @@ fn decorate_added_solids(
                 ),
                 world_layer.clone(),
             ));
+            if era != PhaseEra::Both {
+                lip_e.insert(PhaseEraVisual {
+                    era,
+                    active_color: shadow_lip,
+                });
+            }
 
-            // Heavy recessed support columns anchoring wide decks into the depths!
-            if size.x >= 96.0 {
+            // Heavy recessed support columns anchoring wide permanent floor decks into the depths
+            // (never spawned underneath CeilingSlab caps so boss rooms & inverted tunnels stay unobstructed!)
+            if size.x >= 96.0 && era == PhaseEra::Both && !is_ceiling {
                 let pillar_h = 260.0_f32;
                 let pillar_y = rect.center.y - rect.half_extents.y - pillar_h * 0.5;
                 let cols: Vec<f32> = if size.x >= 420.0 {
@@ -1815,8 +3001,9 @@ fn decorate_added_solids(
     }
 }
 
-/// Decorates active [`LockdownGate`] laser barriers with GPU-shader high-voltage plasma beams
-/// anchored cleanly between heavy industrial emitter housings!
+/// Decorates active [`LockdownGate`] containment barriers with a distinct segmented hexagonal
+/// energy-grid shader (`vfx_mode::LOCKDOWN_GRID`) + heavy top/bottom emitter pylons so active
+/// Smash boundaries NEVER blend into vertical background lava or nitrogen streams!
 fn decorate_added_lockdown_gates(
     mut commands: Commands,
     campaign: Res<CampaignState>,
@@ -1826,40 +3013,64 @@ fn decorate_added_lockdown_gates(
     added: Query<(Entity, &LockdownGate, &SolidRect), Added<LockdownGate>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
+    let stage = campaign.active_stage;
     for (entity, gate, rect) in &added {
         let size = rect.half_extents * 2.0;
-        let (col_a, col_b, light_col) = if is_cryo {
-            if gate.is_boss {
-                (
-                    Vec4::new(0.42, 3.8, 5.6, 0.96),
-                    Vec4::new(3.8, 5.4, 5.8, 1.0),
-                    LinearRgba::new(0.28, 0.86, 1.0, 1.0),
-                )
-            } else {
-                (
-                    Vec4::new(0.38, 2.4, 5.4, 0.96),
-                    Vec4::new(3.4, 5.0, 5.8, 1.0),
-                    LinearRgba::new(0.25, 0.68, 1.0, 1.0),
-                )
+        let (col_a, col_b, light_col, pylon_led) = match stage {
+            StageId::Stage2Cryo => {
+                if gate.is_boss {
+                    (
+                        Vec4::new(1.85, 2.35, 5.8, 0.96),
+                        Vec4::new(4.8, 5.5, 6.0, 1.0),
+                        LinearRgba::new(0.45, 0.65, 1.0, 1.0),
+                        Color::linear_rgb(1.4, 3.8, 5.8),
+                    )
+                } else {
+                    (
+                        Vec4::new(1.45, 1.85, 5.6, 0.96),
+                        Vec4::new(4.4, 5.2, 6.0, 1.0),
+                        LinearRgba::new(0.38, 0.52, 1.0, 1.0),
+                        Color::linear_rgb(1.6, 3.2, 5.6),
+                    )
+                }
             }
-        } else if gate.is_boss {
-            (
-                Vec4::new(4.8, 1.35, 0.28, 0.96),
-                Vec4::new(5.6, 4.6, 2.2, 1.0),
-                LinearRgba::new(1.0, 0.45, 0.12, 1.0),
-            )
-        } else {
-            (
-                Vec4::new(4.6, 0.38, 0.65, 0.96),
-                Vec4::new(5.6, 3.8, 4.4, 1.0),
-                LinearRgba::new(1.0, 0.22, 0.35, 1.0),
-            )
+            StageId::Stage3OrbitalSpire => (
+                // High-voltage electric-violet containment grid contrasting cleanly against storm-indigo sky!
+                Vec4::new(3.8, 1.15, 6.0, 0.97),
+                Vec4::new(5.6, 4.8, 6.0, 1.0),
+                LinearRgba::new(0.76, 0.34, 1.0, 1.0),
+                Color::linear_rgb(3.8, 1.4, 5.8),
+            ),
+            StageId::Stage4AegisPrime => (
+                // Blazing Crimson-Gold Aegis Prime Sovereign containment grid!
+                Vec4::new(5.6, 1.15, 0.35, 0.98),
+                Vec4::new(6.0, 4.6, 1.8, 1.0),
+                LinearRgba::new(1.0, 0.36, 0.22, 1.0),
+                Color::linear_rgb(5.8, 2.2, 0.55),
+            ),
+            StageId::Stage1Foundry => {
+                if gate.is_boss {
+                    // Vivid crimson-magenta containment grid (distinct from orange/amber foundry lava!)
+                    (
+                        Vec4::new(5.4, 0.18, 0.48, 0.97),
+                        Vec4::new(5.8, 3.9, 4.8, 1.0),
+                        LinearRgba::new(1.0, 0.18, 0.36, 1.0),
+                        Color::linear_rgb(5.4, 0.45, 0.95),
+                    )
+                } else {
+                    (
+                        Vec4::new(5.2, 0.16, 0.52, 0.97),
+                        Vec4::new(5.8, 3.6, 4.9, 1.0),
+                        LinearRgba::new(1.0, 0.16, 0.42, 1.0),
+                        Color::linear_rgb(5.2, 0.38, 1.15),
+                    )
+                }
+            }
         };
         let beam_mat = vfx_materials.add(VfxEnergyMaterial {
             data: VfxEnergyUniform {
-                params0: Vec4::new(vfx_mode::PLASMA_BEAM, 0.0, 1.0, 1.15),
-                params1: Vec4::new((size.y / size.x.max(12.0)).max(2.0), 1.0, 0.0, 1.0),
+                params0: Vec4::new(vfx_mode::LOCKDOWN_GRID, 0.0, 1.0, 1.18),
+                params1: Vec4::new((size.y / size.x.max(14.0)).max(6.0), 1.0, 0.0, 1.0),
                 color_a: col_a,
                 color_b: col_b,
             },
@@ -1870,7 +3081,7 @@ fn decorate_added_lockdown_gates(
             .insert((
                 PointLight2d {
                     color: light_col,
-                    intensity: 2.6,
+                    intensity: 2.5,
                     radius: 175.0,
                     height: 28.0,
                     falloff: 1.4,
@@ -1879,7 +3090,7 @@ fn decorate_added_lockdown_gates(
                 Visibility::default(),
             ))
             .with_children(|parent| {
-                // Animated GPU plasma energy barrier with crackling electric tendrils!
+                // Segmented hexagonal & chevron GPU containment barrier!
                 parent.spawn((
                     AnimatedVfxEnergy {
                         phase_offset: rect.center.x * 0.01,
@@ -1887,28 +3098,38 @@ fn decorate_added_lockdown_gates(
                     Mesh2d(shared_quad.0.clone()),
                     MeshMaterial2d(beam_mat),
                     Transform::from_xyz(0.0, 0.0, 0.0)
-                        .with_scale(Vec3::new((size.x * 1.65).max(26.0), size.y, 1.0)),
+                        .with_scale(Vec3::new((size.x * 1.55).max(24.0), size.y, 1.0)),
                     world_layer.clone(),
                 ));
-                // Heavy armored emitter caps anchoring bottom & top of the lockdown laser!
-                if let Some(ref nozzle) = vfx.emitter_nozzle {
-                    parent.spawn((
+                // Heavy armored top & bottom emitter pylons with glowing warning bars
+                for (py_sign, flip_y) in [(-1.0_f32, false), (1.0_f32, true)] {
+                    let cap_y = py_sign * (rect.half_extents.y - 7.0);
+                    let pylon_sp = if let Some(ref nozzle) = vfx.emitter_nozzle {
                         Sprite {
                             image: nozzle.clone(),
-                            custom_size: Some(Vec2::new((size.x + 12.0).max(32.0), 12.0)),
+                            flip_y,
+                            custom_size: Some(Vec2::new((size.x + 16.0).max(34.0), 14.0)),
                             ..default()
-                        },
-                        Transform::from_xyz(0.0, -rect.half_extents.y + 6.0, 0.3),
+                        }
+                    } else {
+                        Sprite {
+                            color: Color::srgb(0.18, 0.22, 0.30),
+                            custom_size: Some(Vec2::new((size.x + 14.0).max(30.0), 14.0)),
+                            ..default()
+                        }
+                    };
+                    parent.spawn((
+                        pylon_sp,
+                        Transform::from_xyz(0.0, cap_y, 0.35),
                         world_layer.clone(),
                     ));
                     parent.spawn((
                         Sprite {
-                            image: nozzle.clone(),
-                            flip_y: true,
-                            custom_size: Some(Vec2::new((size.x + 12.0).max(32.0), 12.0)),
+                            color: pylon_led,
+                            custom_size: Some(Vec2::new((size.x + 8.0).max(24.0), 3.0)),
                             ..default()
                         },
-                        Transform::from_xyz(0.0, rect.half_extents.y - 6.0, 0.3),
+                        Transform::from_xyz(0.0, cap_y - py_sign * 5.0, 0.45),
                         world_layer.clone(),
                     ));
                 }
@@ -1916,16 +3137,21 @@ fn decorate_added_lockdown_gates(
     }
 }
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn decorate_added_slopes(
     mut commands: Commands,
     campaign: Res<CampaignState>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
-    added: Query<(Entity, &SlopeSegment, Has<IceSurface>), Added<SlopeSegment>>,
+    spire: Res<SpireArtAssets>,
+    aegis: Res<AegisArtAssets>,
+    added: Query<(Entity, &SlopeSegment, Has<IceSurface>, Option<&PhaseEra>), Added<SlopeSegment>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
-    for (entity, slope, is_ice) in &added {
+    let stage = campaign.active_stage;
+    for (entity, slope, is_ice, maybe_era) in &added {
+        let era = maybe_era.copied().unwrap_or(PhaseEra::Both);
+        let is_1700 = stage == StageId::Stage4AegisPrime && era == PhaseEra::Era1700;
         let delta = slope.end - slope.start;
         let len = delta.length().max(1.0);
         let mid = (slope.start + slope.end) * 0.5;
@@ -1937,12 +3163,26 @@ fn decorate_added_slopes(
                 .as_ref()
                 .or(cryo.tile_trim_top.as_ref())
                 .or(foundry.tile_trim_top.as_ref())
-        } else if is_cryo {
-            cryo.tile_trim_top
-                .as_ref()
-                .or(foundry.tile_trim_top.as_ref())
         } else {
-            foundry.tile_trim_top.as_ref()
+            match stage {
+                StageId::Stage2Cryo => cryo
+                    .tile_trim_top
+                    .as_ref()
+                    .or(foundry.tile_trim_top.as_ref()),
+                StageId::Stage3OrbitalSpire => spire
+                    .tile_trim_top
+                    .as_ref()
+                    .or(foundry.tile_trim_top.as_ref()),
+                StageId::Stage4AegisPrime if is_1700 => aegis
+                    .trim_1700
+                    .as_ref()
+                    .or(foundry.tile_trim_top.as_ref()),
+                StageId::Stage4AegisPrime => aegis
+                    .trim_2085
+                    .as_ref()
+                    .or(foundry.tile_trim_top.as_ref()),
+                StageId::Stage1Foundry => foundry.tile_trim_top.as_ref(),
+            }
         };
 
         let body_sprite = if let Some(trim_img) = trim_tex {
@@ -1970,14 +3210,29 @@ fn decorate_added_slopes(
                 .with_rotation(Quat::from_rotation_z(angle)),
             world_layer.clone(),
         ));
-        commands.spawn((
+        if era != PhaseEra::Both {
+            commands.entity(entity).insert(PhaseEraVisual {
+                era,
+                active_color: Color::WHITE,
+            });
+        }
+        let rail_col = if is_ice {
+            Color::linear_rgba(0.65, 3.8, 5.2, 0.88)
+        } else if stage == StageId::Stage3OrbitalSpire {
+            Color::linear_rgba(3.8, 3.0, 0.85, 0.88)
+        } else if stage == StageId::Stage4AegisPrime {
+            if is_1700 {
+                Color::linear_rgba(3.6, 2.4, 0.70, 0.88)
+            } else {
+                Color::linear_rgba(4.6, 1.35, 0.45, 0.88)
+            }
+        } else {
+            Color::linear_rgba(0.25, 2.6, 3.8, 0.72)
+        };
+        let mut rail_e = commands.spawn((
             StageWorldEntity,
             Sprite {
-                color: if is_ice {
-                    Color::linear_rgba(0.65, 3.8, 5.2, 0.88)
-                } else {
-                    Color::linear_rgba(0.25, 2.6, 3.8, 0.72)
-                },
+                color: rail_col,
                 custom_size: Some(Vec2::new(len + 2.0, 2.0)),
                 ..default()
             },
@@ -1985,36 +3240,165 @@ fn decorate_added_slopes(
                 .with_rotation(Quat::from_rotation_z(angle)),
             world_layer.clone(),
         ));
+        if era != PhaseEra::Both {
+            rail_e.insert(PhaseEraVisual {
+                era,
+                active_color: rail_col,
+            });
+        }
     }
 }
 
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn decorate_added_solid_elevators(
+    mut commands: Commands,
+    campaign: Res<CampaignState>,
+    foundry: Res<FoundryArtAssets>,
+    cryo: Res<CryoArtAssets>,
+    spire: Res<SpireArtAssets>,
+    aegis: Res<AegisArtAssets>,
+    added: Query<(Entity, &SolidRect), (Added<ElevatorShaft>, With<SolidRect>)>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    let stage = campaign.active_stage;
+    let moving_tex = match stage {
+        StageId::Stage2Cryo => cryo
+            .platform_moving
+            .as_ref()
+            .or(foundry.platform_moving.as_ref()),
+        StageId::Stage3OrbitalSpire => spire
+            .platform_moving
+            .as_ref()
+            .or(foundry.platform_moving.as_ref()),
+        StageId::Stage4AegisPrime => aegis
+            .platform_moving
+            .as_ref()
+            .or(foundry.platform_moving.as_ref()),
+        StageId::Stage1Foundry => foundry.platform_moving.as_ref(),
+    };
+    let top_glow = Color::linear_rgba(3.8, 3.0, 0.72, 0.94);
+    let cap_col = Color::srgb(0.32, 0.38, 0.50);
+
+    for (entity, rect) in &added {
+        let width = rect.half_extents.x * 2.0;
+        let height = (rect.half_extents.y * 2.0).max(16.0);
+        let sprite = if let Some(img) = moving_tex {
+            Sprite {
+                image: img.clone(),
+                custom_size: Some(Vec2::new(width, height)),
+                image_mode: SpriteImageMode::Tiled {
+                    tile_x: true,
+                    tile_y: false,
+                    stretch_value: 1.0,
+                },
+                ..default()
+            }
+        } else {
+            Sprite {
+                color: Color::srgb(0.20, 0.30, 0.38),
+                custom_size: Some(Vec2::new(width, height)),
+                ..default()
+            }
+        };
+        commands
+            .entity(entity)
+            .insert((
+                Transform::from_xyz(rect.center.x, rect.center.y, -4.8),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    sprite,
+                    Transform::from_xyz(0.0, 0.0, 0.0),
+                    world_layer.clone(),
+                ));
+                parent.spawn((
+                    Sprite {
+                        color: top_glow,
+                        custom_size: Some(Vec2::new(width, 2.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, rect.half_extents.y - 0.5, 0.4),
+                    world_layer.clone(),
+                ));
+                for side in [-1.0_f32, 1.0_f32] {
+                    parent.spawn((
+                        Sprite {
+                            color: cap_col,
+                            custom_size: Some(Vec2::new(4.0, height)),
+                            ..default()
+                        },
+                        Transform::from_xyz(side * (rect.half_extents.x - 2.0), 0.0, 0.3),
+                        world_layer.clone(),
+                    ));
+                }
+            });
+    }
+}
+
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn decorate_added_one_ways(
     mut commands: Commands,
     campaign: Res<CampaignState>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
-    added: Query<(Entity, &OneWayPlatform, Option<&MovingPlatform>), Added<OneWayPlatform>>,
+    spire: Res<SpireArtAssets>,
+    aegis: Res<AegisArtAssets>,
+    added: Query<
+        (
+            Entity,
+            &OneWayPlatform,
+            Option<&MovingPlatform>,
+            Has<ElevatorShaft>,
+            Has<ElevatorDeckChild>,
+            Option<&PhaseEra>,
+        ),
+        (Added<OneWayPlatform>, Without<ArenaTransitHazard>),
+    >,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
-    let moving_tex = if is_cryo {
-        cryo.platform_moving
+    let stage = campaign.active_stage;
+    let moving_tex = match stage {
+        StageId::Stage2Cryo => cryo
+            .platform_moving
             .as_ref()
-            .or(foundry.platform_moving.as_ref())
-    } else {
-        foundry.platform_moving.as_ref()
+            .or(foundry.platform_moving.as_ref()),
+        StageId::Stage3OrbitalSpire => spire
+            .platform_moving
+            .as_ref()
+            .or(foundry.platform_moving.as_ref()),
+        StageId::Stage4AegisPrime => aegis
+            .platform_moving
+            .as_ref()
+            .or(foundry.platform_moving.as_ref()),
+        StageId::Stage1Foundry => foundry.platform_moving.as_ref(),
     };
-    let oneway_tex = if is_cryo {
-        cryo.platform_oneway
+    let oneway_tex = match stage {
+        StageId::Stage2Cryo => cryo
+            .platform_oneway
             .as_ref()
-            .or(foundry.platform_oneway.as_ref())
-    } else {
-        foundry.platform_oneway.as_ref()
+            .or(foundry.platform_oneway.as_ref()),
+        StageId::Stage3OrbitalSpire => spire
+            .platform_oneway
+            .as_ref()
+            .or(foundry.platform_oneway.as_ref()),
+        StageId::Stage4AegisPrime => aegis
+            .platform_2085
+            .as_ref()
+            .or(foundry.platform_oneway.as_ref()),
+        StageId::Stage1Foundry => foundry.platform_oneway.as_ref(),
     };
 
-    for (entity, plat, maybe_moving) in &added {
+    for (entity, plat, maybe_moving, is_elevator, is_elev_child, maybe_era) in &added {
+        let era = maybe_era.copied().unwrap_or(PhaseEra::Both);
+        let is_1700 = stage == StageId::Stage4AegisPrime && era == PhaseEra::Era1700;
         let width = plat.half_width * 2.0;
-        let is_moving = maybe_moving.is_some();
+        let is_moving = maybe_moving.is_some() || is_elevator;
+        let plat_tex = if is_1700 {
+            aegis.platform_1700.as_ref().or(oneway_tex)
+        } else {
+            oneway_tex
+        };
         let (vis_h, y_shift, sprite) = if is_moving {
             let sp = if let Some(img) = moving_tex {
                 Sprite {
@@ -2036,7 +3420,7 @@ fn decorate_added_one_ways(
             };
             (16.0, (plat.thickness - 16.0) * 0.5, sp)
         } else {
-            let sp = if let Some(img) = oneway_tex {
+            let sp = if let Some(img) = plat_tex {
                 Sprite {
                     image: img.clone(),
                     custom_size: Some(Vec2::new(width, 12.0)),
@@ -2056,11 +3440,37 @@ fn decorate_added_one_ways(
             };
             (12.0, (plat.thickness - 12.0) * 0.5, sp)
         };
-        let top_glow = if is_moving || is_cryo {
+        let top_glow = if is_elevator || is_elev_child {
+            Color::linear_rgba(3.6, 2.8, 0.65, 0.90)
+        } else if stage == StageId::Stage4AegisPrime {
+            if is_1700 {
+                Color::linear_rgba(3.8, 2.6, 0.72, 0.90)
+            } else {
+                Color::linear_rgba(4.8, 1.4, 0.45, 0.90)
+            }
+        } else if stage == StageId::Stage3OrbitalSpire {
+            Color::linear_rgba(3.8, 3.0, 0.72, 0.85)
+        } else if is_moving || stage == StageId::Stage2Cryo {
             Color::linear_rgba(0.32, 3.3, 4.6, 0.72)
         } else {
             Color::linear_rgba(3.4, 1.55, 0.22, 0.65)
         };
+        let cap_col = if is_1700 {
+            Color::srgb(0.45, 0.32, 0.20)
+        } else {
+            Color::srgb(0.28, 0.33, 0.44)
+        };
+
+        if era != PhaseEra::Both {
+            let outline_half_y = (vis_h * 0.5_f32).max(plat.thickness * 0.5);
+            spawn_phase_era_wireframe_outline(
+                &mut commands,
+                plat.center,
+                Vec2::new(plat.half_width, outline_half_y),
+                era,
+                -4.2,
+            );
+        }
 
         commands
             .entity(entity)
@@ -2070,12 +3480,18 @@ fn decorate_added_one_ways(
             ))
             .with_children(|parent| {
                 // Visual catwalk/shuttle deck anchored flush to top collision surface!
-                parent.spawn((
+                let mut deck_e = parent.spawn((
                     sprite,
                     Transform::from_xyz(0.0, y_shift, 0.0),
                     world_layer.clone(),
                 ));
-                parent.spawn((
+                if era != PhaseEra::Both {
+                    deck_e.insert(PhaseEraVisual {
+                        era,
+                        active_color: Color::WHITE,
+                    });
+                }
+                let mut glow_e = parent.spawn((
                     Sprite {
                         color: top_glow,
                         custom_size: Some(Vec2::new(width, 1.5)),
@@ -2084,29 +3500,62 @@ fn decorate_added_one_ways(
                     Transform::from_xyz(0.0, plat.thickness * 0.5 - 0.5, 0.4),
                     world_layer.clone(),
                 ));
-                // Bolted iron end-caps anchoring catwalk silhouettes cleanly!
+                if era != PhaseEra::Both {
+                    glow_e.insert(PhaseEraVisual {
+                        era,
+                        active_color: top_glow,
+                    });
+                }
+                // Bolted iron / timber end-caps anchoring catwalk silhouettes cleanly!
                 for side in [-1.0_f32, 1.0_f32] {
-                    parent.spawn((
+                    let mut cap_e = parent.spawn((
                         Sprite {
-                            color: Color::srgb(0.28, 0.33, 0.44),
+                            color: cap_col,
                             custom_size: Some(Vec2::new(4.0, vis_h * 0.72)),
                             ..default()
                         },
                         Transform::from_xyz(side * (plat.half_width - 2.0), y_shift + 1.0, 0.3),
                         world_layer.clone(),
                     ));
+                    if era != PhaseEra::Both {
+                        cap_e.insert(PhaseEraVisual {
+                            era,
+                            active_color: cap_col,
+                        });
+                    }
                 }
                 if is_moving {
+                    let thruster_col = if is_elevator || stage == StageId::Stage3OrbitalSpire {
+                        LinearRgba::new(0.76, 0.34, 1.0, 1.0)
+                    } else if stage == StageId::Stage4AegisPrime {
+                        LinearRgba::new(1.0, 0.42, 0.25, 1.0)
+                    } else {
+                        LinearRgba::new(0.20, 0.90, 1.0, 1.0)
+                    };
                     parent.spawn((
                         PointLight2d {
-                            color: LinearRgba::new(0.20, 0.90, 1.0, 1.0),
-                            intensity: 1.35,
-                            radius: 105.0,
+                            color: thruster_col,
+                            intensity: if is_elevator { 2.2 } else { 1.35 },
+                            radius: if is_elevator { 185.0 } else { 105.0 },
                             height: 18.0,
                             falloff: 1.6,
                         },
                         Transform::from_xyz(0.0, -8.0, 0.5),
                     ));
+                    if is_elevator {
+                        // Twin blazing electric-violet orbital thruster plumes beneath the combat lift!
+                        for tx in [-plat.half_width * 0.65, 0.0, plat.half_width * 0.65] {
+                            parent.spawn((
+                                Sprite {
+                                    color: Color::linear_rgba(3.4, 1.3, 5.6, 0.85),
+                                    custom_size: Some(Vec2::new(22.0, 12.0)),
+                                    ..default()
+                                },
+                                Transform::from_xyz(tx, -12.0, -0.2),
+                                world_layer.clone(),
+                            ));
+                        }
+                    }
                 }
             });
     }
@@ -2117,13 +3566,15 @@ fn decorate_added_boost_pads(
     campaign: Res<CampaignState>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
+    spire: Res<SpireArtAssets>,
     added: Query<(Entity, &BoostPad), Added<BoostPad>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let tex = if campaign.active_stage == StageId::Stage2Cryo {
-        cryo.boost_pad.as_ref().or(foundry.boost_pad.as_ref())
-    } else {
-        foundry.boost_pad.as_ref()
+    let tex = match campaign.active_stage {
+        StageId::Stage2Cryo => cryo.boost_pad.as_ref().or(foundry.boost_pad.as_ref()),
+        StageId::Stage3OrbitalSpire => spire.boost_pad.as_ref().or(foundry.boost_pad.as_ref()),
+        StageId::Stage4AegisPrime => spire.boost_pad.as_ref().or(foundry.boost_pad.as_ref()),
+        StageId::Stage1Foundry => foundry.boost_pad.as_ref(),
     };
     for (entity, pad) in &added {
         let size = pad.half_extents * 2.0;
@@ -2167,14 +3618,16 @@ fn decorate_added_jump_pads(
     campaign: Res<CampaignState>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
+    spire: Res<SpireArtAssets>,
     added: Query<(Entity, &JumpPad), Added<JumpPad>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
     let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
-    let tex = if is_cryo {
-        cryo.jump_pad.as_ref().or(foundry.jump_pad.as_ref())
-    } else {
-        foundry.jump_pad.as_ref()
+    let tex = match campaign.active_stage {
+        StageId::Stage2Cryo => cryo.jump_pad.as_ref().or(foundry.jump_pad.as_ref()),
+        StageId::Stage3OrbitalSpire => spire.jump_pad.as_ref().or(foundry.jump_pad.as_ref()),
+        StageId::Stage4AegisPrime => spire.jump_pad.as_ref().or(foundry.jump_pad.as_ref()),
+        StageId::Stage1Foundry => foundry.jump_pad.as_ref(),
     };
     for (entity, pad) in &added {
         let size = pad.half_extents * 2.0;
@@ -2225,19 +3678,226 @@ fn decorate_added_jump_pads(
     }
 }
 
+/// Decorates Stage 3 [`WindZone`] updrafts and crosswinds with blended, organic wind currents:
+/// curving sinusoidal air-stream ribbons, scrolling translucent mist wisps, wind-whipped rain/spark
+/// streaks, soft feathered entry/exit shimmer, and telegraph-only directional chevrons (NO flat boxes!).
+fn decorate_added_wind_zones(
+    mut commands: Commands,
+    vfx: Res<VfxArtAssets>,
+    added: Query<(Entity, &WindZone), Added<WindZone>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    for (entity, wz) in &added {
+        let is_updraft = wz.direction.y.abs() >= wz.direction.x.abs();
+        let angle = wz.direction.y.atan2(wz.direction.x);
+        let ribbon_count: u32 = if is_updraft { 12 } else { 10 };
+        let mist_count: u32 = if is_updraft { 7 } else { 6 };
+        let spark_count: u32 = 8;
+        let chevron_count: u32 = if wz.off_secs > 0.0 { 4 } else { 0 };
+        let ribbon_len = if is_updraft { 24.0 } else { 30.0 };
+
+        commands
+            .entity(entity)
+            .insert((
+                Transform::from_xyz(wz.center.x, wz.center.y, -2.6),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                // 1. Curving sinusoidal air-stream ribbons
+                for i in 0..ribbon_count {
+                    parent.spawn((
+                        WindStreakVisual {
+                            owner: entity,
+                            index: i,
+                            count: ribbon_count,
+                            kind: WindParticleKind::StreamRibbon,
+                            phase_seed: i as f32 * 0.43 + wz.center.x * 0.007,
+                        },
+                        Sprite {
+                            color: Color::srgba(0.84, 0.95, 1.0, 0.36),
+                            custom_size: Some(Vec2::new(
+                                ribbon_len + (i % 3) as f32 * 6.0,
+                                if i % 3 == 0 { 1.6 } else { 1.2 },
+                            )),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 0.0, 0.25)
+                            .with_rotation(Quat::from_rotation_z(angle)),
+                        world_layer.clone(),
+                    ));
+                }
+
+                // 2. Scrolling translucent mist wisps (soft smoke puffs drifting along airflow)
+                for i in 0..mist_count {
+                    let sz = 18.0 + (i % 3) as f32 * 7.0;
+                    let sp = if let Some(ref img) = vfx.smoke_puff {
+                        Sprite {
+                            image: img.clone(),
+                            color: Color::srgba(0.76, 0.88, 1.0, 0.14),
+                            custom_size: Some(Vec2::new(sz * 1.4, sz)),
+                            ..default()
+                        }
+                    } else {
+                        Sprite {
+                            color: Color::srgba(0.76, 0.88, 1.0, 0.10),
+                            custom_size: Some(Vec2::new(sz, sz * 0.55)),
+                            ..default()
+                        }
+                    };
+                    parent.spawn((
+                        WindStreakVisual {
+                            owner: entity,
+                            index: i,
+                            count: mist_count,
+                            kind: WindParticleKind::MistWisp,
+                            phase_seed: i as f32 * 0.61 + 1.3,
+                        },
+                        sp,
+                        Transform::from_xyz(0.0, 0.0, 0.12)
+                            .with_rotation(Quat::from_rotation_z(angle)),
+                        world_layer.clone(),
+                    ));
+                }
+
+                // 3. Fast directional blowing rain / static-spark streaks
+                for i in 0..spark_count {
+                    parent.spawn((
+                        WindStreakVisual {
+                            owner: entity,
+                            index: i,
+                            count: spark_count,
+                            kind: WindParticleKind::RainSpark,
+                            phase_seed: i as f32 * 0.79 + 2.7,
+                        },
+                        Sprite {
+                            color: Color::srgba(0.92, 0.96, 1.0, 0.45),
+                            custom_size: Some(Vec2::new(10.0 + (i % 3) as f32 * 4.0, 1.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 0.0, 0.32)
+                            .with_rotation(Quat::from_rotation_z(angle)),
+                        world_layer.clone(),
+                    ));
+                }
+
+                // 4. Soft feathered entry & exit shimmer wisps (4 subtle edge plumes, zero boxy borders!)
+                for i in 0..4u32 {
+                    let sp = if let Some(ref img) = vfx.smoke_puff {
+                        Sprite {
+                            image: img.clone(),
+                            color: Color::srgba(0.78, 0.90, 1.0, 0.16),
+                            custom_size: Some(Vec2::new(26.0, 11.0)),
+                            ..default()
+                        }
+                    } else {
+                        Sprite {
+                            color: Color::srgba(0.78, 0.90, 1.0, 0.12),
+                            custom_size: Some(Vec2::new(22.0, 6.0)),
+                            ..default()
+                        }
+                    };
+                    parent.spawn((
+                        WindStreakVisual {
+                            owner: entity,
+                            index: i,
+                            count: 4,
+                            kind: WindParticleKind::EdgeShimmer,
+                            phase_seed: i as f32 * 1.15,
+                        },
+                        sp,
+                        Transform::from_xyz(0.0, 0.0, 0.18),
+                        world_layer.clone(),
+                    ));
+                }
+
+                // 5. Directional pulsing chevrons shown ONLY during cyclic WindZonePhase::Telegraph!
+                for i in 0..chevron_count {
+                    parent.spawn((
+                        WindStreakVisual {
+                            owner: entity,
+                            index: i,
+                            count: chevron_count,
+                            kind: WindParticleKind::TelegraphChevron,
+                            phase_seed: i as f32 * 0.5,
+                        },
+                        Sprite {
+                            color: Color::linear_rgba(2.4, 1.4, 3.8, 0.0),
+                            custom_size: Some(Vec2::new(11.0, 3.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 0.0, 0.42)
+                            .with_rotation(Quat::from_rotation_z(angle)),
+                        world_layer.clone(),
+                    ));
+                }
+            });
+    }
+}
+
+/// Decorates Stage 3 [`MagRail`] high-speed electrified rail-boost strips with electric-violet
+/// chevrons and glowing rail energy!
+fn decorate_added_mag_rails(
+    mut commands: Commands,
+    spire: Res<SpireArtAssets>,
+    foundry: Res<FoundryArtAssets>,
+    added: Query<(Entity, &MagRail), Added<MagRail>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    let tex = spire.mag_rail.as_ref().or(foundry.boost_pad.as_ref());
+    for (entity, rail) in &added {
+        let size = rail.half_extents * 2.0;
+        let sp = if let Some(img) = tex {
+            Sprite {
+                image: img.clone(),
+                flip_x: rail.direction_x < 0.0,
+                color: Color::linear_rgb(1.45, 1.20, 1.85),
+                custom_size: Some(Vec2::new(size.x, 12.0)),
+                image_mode: SpriteImageMode::Tiled {
+                    tile_x: true,
+                    tile_y: false,
+                    stretch_value: 1.0,
+                },
+                ..default()
+            }
+        } else {
+            Sprite {
+                color: Color::linear_rgb(3.4, 1.2, 5.6),
+                custom_size: Some(Vec2::new(size.x, 6.0)),
+                ..default()
+            }
+        };
+        commands.entity(entity).insert((
+            sp,
+            PointLight2d {
+                color: LinearRgba::new(0.76, 0.34, 1.0, 1.0),
+                intensity: 2.6,
+                radius: (size.x * 0.85).clamp(140.0, 260.0),
+                height: 24.0,
+                falloff: 1.45,
+            },
+            Transform::from_xyz(rail.center.x, rail.center.y - rail.half_extents.y + 5.0, -2.4),
+            world_layer.clone(),
+        ));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn decorate_added_checkpoint_beacons(
     mut commands: Commands,
     campaign: Res<CampaignState>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
+    spire: Res<SpireArtAssets>,
+    aegis: Res<AegisArtAssets>,
     vfx: Res<VfxArtAssets>,
     added: Query<(Entity, &CheckpointBeacon), Added<CheckpointBeacon>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let cp_tex = if campaign.active_stage == StageId::Stage2Cryo {
-        cryo.checkpoint.as_ref().or(foundry.checkpoint.as_ref())
-    } else {
-        foundry.checkpoint.as_ref()
+    let cp_tex = match campaign.active_stage {
+        StageId::Stage2Cryo => cryo.checkpoint.as_ref().or(foundry.checkpoint.as_ref()),
+        StageId::Stage3OrbitalSpire => spire.checkpoint.as_ref().or(foundry.checkpoint.as_ref()),
+        StageId::Stage4AegisPrime => aegis.checkpoint.as_ref().or(foundry.checkpoint.as_ref()),
+        StageId::Stage1Foundry => foundry.checkpoint.as_ref(),
     };
     for (entity, _beacon) in &added {
         commands.entity(entity).with_children(|parent| {
@@ -2383,30 +4043,42 @@ fn decorate_added_collectibles(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn decorate_added_breakable_walls(
     mut commands: Commands,
     campaign: Res<CampaignState>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
+    spire: Res<SpireArtAssets>,
+    aegis: Res<AegisArtAssets>,
     added: Query<(Entity, &BreakableWall), Added<BreakableWall>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
-    let wall_tex = if is_cryo {
-        cryo.breakable_wall
+    let stage = campaign.active_stage;
+    let wall_tex = match stage {
+        StageId::Stage2Cryo => cryo
+            .breakable_wall
             .as_ref()
-            .or(foundry.breakable_wall.as_ref())
-    } else {
-        foundry.breakable_wall.as_ref()
+            .or(foundry.breakable_wall.as_ref()),
+        StageId::Stage3OrbitalSpire => spire
+            .breakable_wall
+            .as_ref()
+            .or(foundry.breakable_wall.as_ref()),
+        StageId::Stage4AegisPrime => aegis
+            .breakable_wall
+            .as_ref()
+            .or(foundry.breakable_wall.as_ref()),
+        StageId::Stage1Foundry => foundry.breakable_wall.as_ref(),
     };
     for (entity, wall) in &added {
         let sp = if let Some(img) = wall_tex {
             Sprite {
                 image: img.clone(),
-                color: if is_cryo {
-                    Color::linear_rgb(1.10, 1.35, 1.55)
-                } else {
-                    Color::linear_rgb(1.25, 1.15, 1.05)
+                color: match stage {
+                    StageId::Stage2Cryo => Color::linear_rgb(1.10, 1.35, 1.55),
+                    StageId::Stage3OrbitalSpire => Color::linear_rgb(1.20, 1.10, 1.45),
+                    StageId::Stage4AegisPrime => Color::linear_rgb(1.32, 1.12, 1.05),
+                    StageId::Stage1Foundry => Color::linear_rgb(1.25, 1.15, 1.05),
                 },
                 custom_size: Some(wall.size),
                 image_mode: SpriteImageMode::Tiled {
@@ -2418,10 +4090,11 @@ fn decorate_added_breakable_walls(
             }
         } else {
             Sprite {
-                color: if is_cryo {
-                    Color::srgb(0.20, 0.42, 0.62)
-                } else {
-                    Color::srgb(0.32, 0.20, 0.16)
+                color: match stage {
+                    StageId::Stage2Cryo => Color::srgb(0.20, 0.42, 0.62),
+                    StageId::Stage3OrbitalSpire => Color::srgb(0.32, 0.24, 0.48),
+                    StageId::Stage4AegisPrime => Color::srgb(0.42, 0.22, 0.24),
+                    StageId::Stage1Foundry => Color::srgb(0.32, 0.20, 0.16),
                 },
                 custom_size: Some(wall.size),
                 ..default()
@@ -2432,10 +4105,11 @@ fn decorate_added_breakable_walls(
             .insert((
                 sp,
                 PointLight2d {
-                    color: if is_cryo {
-                        LinearRgba::new(0.28, 0.88, 1.0, 1.0)
-                    } else {
-                        LinearRgba::new(1.0, 0.45, 0.14, 1.0)
+                    color: match stage {
+                        StageId::Stage2Cryo => LinearRgba::new(0.28, 0.88, 1.0, 1.0),
+                        StageId::Stage3OrbitalSpire => LinearRgba::new(0.76, 0.34, 1.0, 1.0),
+                        StageId::Stage4AegisPrime => LinearRgba::new(1.0, 0.36, 0.24, 1.0),
+                        StageId::Stage1Foundry => LinearRgba::new(1.0, 0.45, 0.14, 1.0),
                     },
                     intensity: 1.8,
                     radius: 130.0,
@@ -2445,11 +4119,11 @@ fn decorate_added_breakable_walls(
                 world_layer.clone(),
             ))
             .with_children(|parent| {
-                // Pulsing fracture highlights signaling SMASHABLE bulkhead (melt 2x faster with Forge Diamond!)
-                let crack_col = if is_cryo {
-                    Color::linear_rgb(0.45, 3.8, 5.4)
-                } else {
-                    Color::linear_rgb(4.6, 1.9, 0.32)
+                let crack_col = match stage {
+                    StageId::Stage2Cryo => Color::linear_rgb(0.45, 3.8, 5.4),
+                    StageId::Stage3OrbitalSpire => Color::linear_rgb(3.6, 1.4, 5.8),
+                    StageId::Stage4AegisPrime => Color::linear_rgb(5.2, 1.5, 0.45),
+                    StageId::Stage1Foundry => Color::linear_rgb(4.6, 1.9, 0.32),
                 };
                 for (y_off, rot) in [(-14.0, 0.45_f32), (0.0, -0.48), (14.0, 0.40)] {
                     parent.spawn((
@@ -2477,22 +4151,24 @@ fn decorate_added_timed_hazard_beams(
     added: Query<(Entity, &TimedHazardBeam), Added<TimedHazardBeam>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
+    let stage = campaign.active_stage;
     for (entity, beam) in &added {
         let size = beam.half_extents * 2.0;
         let beam_mat = vfx_materials.add(VfxEnergyMaterial {
             data: VfxEnergyUniform {
                 params0: Vec4::new(vfx_mode::PLASMA_BEAM, 0.0, 0.0, 0.0),
                 params1: Vec4::new((size.y / size.x.max(12.0)).max(2.0), 1.0, 0.0, 1.0),
-                color_a: if is_cryo {
-                    Vec4::new(0.40, 3.6, 5.6, 0.96)
-                } else {
-                    Vec4::new(5.2, 1.2, 0.32, 0.96)
+                color_a: match stage {
+                    StageId::Stage2Cryo => Vec4::new(0.40, 3.6, 5.6, 0.96),
+                    StageId::Stage3OrbitalSpire => Vec4::new(3.6, 1.2, 6.0, 0.98),
+                    StageId::Stage4AegisPrime => Vec4::new(5.6, 1.35, 0.38, 0.98),
+                    StageId::Stage1Foundry => Vec4::new(5.2, 1.2, 0.32, 0.96),
                 },
-                color_b: if is_cryo {
-                    Vec4::new(4.2, 5.6, 5.8, 1.0)
-                } else {
-                    Vec4::new(5.8, 4.8, 2.4, 1.0)
+                color_b: match stage {
+                    StageId::Stage2Cryo => Vec4::new(4.2, 5.6, 5.8, 1.0),
+                    StageId::Stage3OrbitalSpire => Vec4::new(5.8, 5.0, 6.0, 1.0),
+                    StageId::Stage4AegisPrime => Vec4::new(6.0, 4.8, 2.0, 1.0),
+                    StageId::Stage1Foundry => Vec4::new(5.8, 4.8, 2.4, 1.0),
                 },
             },
         });
@@ -2604,31 +4280,38 @@ fn decorate_added_loop_splines(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn decorate_added_spike_hazards(
     mut commands: Commands,
     campaign: Res<CampaignState>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
-    added: Query<(Entity, &SpikeHazard), Added<SpikeHazard>>,
+    spire: Res<SpireArtAssets>,
+    aegis: Res<AegisArtAssets>,
+    added: Query<(Entity, &SpikeHazard, Option<&PhaseEra>), Added<SpikeHazard>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
-    let spike_tex = if is_cryo {
-        cryo.spikes.as_ref().or(foundry.spikes.as_ref())
-    } else {
-        foundry.spikes.as_ref()
+    let stage = campaign.active_stage;
+    let spike_tex = match stage {
+        StageId::Stage2Cryo => cryo.spikes.as_ref().or(foundry.spikes.as_ref()),
+        StageId::Stage3OrbitalSpire => spire.spikes.as_ref().or(foundry.spikes.as_ref()),
+        StageId::Stage4AegisPrime => aegis.spikes.as_ref().or(foundry.spikes.as_ref()),
+        StageId::Stage1Foundry => foundry.spikes.as_ref(),
     };
-    for (entity, spike) in &added {
+    for (entity, spike, maybe_era) in &added {
+        let era = maybe_era.copied().unwrap_or(PhaseEra::Both);
         let size = spike.half_extents * 2.0;
+        let active_col = match stage {
+            StageId::Stage2Cryo => Color::linear_rgb(1.1, 1.35, 1.55),
+            StageId::Stage3OrbitalSpire => Color::linear_rgb(1.40, 1.15, 1.75),
+            StageId::Stage4AegisPrime => Color::linear_rgb(1.65, 1.05, 0.85),
+            StageId::Stage1Foundry => Color::linear_rgb(1.45, 1.05, 1.05),
+        };
         if let Some(img) = spike_tex {
             commands.entity(entity).insert((
                 Sprite {
                     image: img.clone(),
-                    color: if is_cryo {
-                        Color::linear_rgb(1.1, 1.35, 1.55)
-                    } else {
-                        Color::linear_rgb(1.45, 1.05, 1.05)
-                    },
+                    color: active_col,
                     custom_size: Some(Vec2::new(size.x, size.y.max(14.0))),
                     image_mode: SpriteImageMode::Tiled {
                         tile_x: true,
@@ -2644,6 +4327,12 @@ fn decorate_added_spike_hazards(
                 ),
                 world_layer.clone(),
             ));
+            if era != PhaseEra::Both {
+                commands.entity(entity).insert(PhaseEraVisual {
+                    era,
+                    active_color: active_col,
+                });
+            }
         } else {
             commands
                 .entity(entity)
@@ -2680,18 +4369,22 @@ fn decorate_added_spike_hazards(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn decorate_added_wall_turrets(
     mut commands: Commands,
     campaign: Res<CampaignState>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
+    spire: Res<SpireArtAssets>,
+    aegis: Res<AegisArtAssets>,
     added: Query<(Entity, &WallTurret), Added<WallTurret>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let turret_tex = if campaign.active_stage == StageId::Stage2Cryo {
-        cryo.turret.as_ref().or(foundry.turret.as_ref())
-    } else {
-        foundry.turret.as_ref()
+    let turret_tex = match campaign.active_stage {
+        StageId::Stage2Cryo => cryo.turret.as_ref().or(foundry.turret.as_ref()),
+        StageId::Stage3OrbitalSpire => spire.turret.as_ref().or(foundry.turret.as_ref()),
+        StageId::Stage4AegisPrime => aegis.turret.as_ref().or(foundry.turret.as_ref()),
+        StageId::Stage1Foundry => foundry.turret.as_ref(),
     };
     for (entity, turret) in &added {
         commands.entity(entity).with_children(|parent| {
@@ -2762,6 +4455,8 @@ fn decorate_added_enemy_fighters(
             EnemyArchetype::ShadowAssassin => ("assassin", 35.0),
             EnemyArchetype::FoundryBoss => ("boss", 33.5),
             EnemyArchetype::CryoBoss => ("borealis", 34.5),
+            EnemyArchetype::VoltBoss => ("vex9", 36.0),
+            EnemyArchetype::ArchitectBoss => ("architect", 36.0),
         };
         let foot_offset_y = foot_dist - body.half_extents.y;
 
@@ -2774,7 +4469,9 @@ fn decorate_added_enemy_fighters(
         ) {
             commands.entity(entity).with_children(|parent| {
                 // Ground contact shadow anchoring enemy boots firmly onto every platform!
-                let shadow_w = if is_boss {
+                let shadow_w = if fighter.archetype == EnemyArchetype::VoltBoss {
+                    32.0
+                } else if is_boss {
                     52.0
                 } else if fighter.archetype == EnemyArchetype::HeavyBrawler {
                     32.0
@@ -2826,23 +4523,45 @@ fn decorate_added_enemy_fighters(
                     world_layer.clone(),
                 ));
                 if is_boss {
-                    // Dramatic boss rim light: molten furnace orange on Vulcanus, glacial cyan on Borealis!
-                    let (rim_color, rim_intensity) = if fighter.archetype == EnemyArchetype::CryoBoss {
-                        (LinearRgba::new(0.28, 0.85, 1.0, 1.0), 2.15)
-                    } else {
-                        (LinearRgba::new(1.0, 0.44, 0.14, 1.0), 2.35)
+                    // Dramatic boss rim light: molten orange (Vulcanus), glacial cyan (Borealis), electric violet (VEX-9), or Crimson-Gold (THE ARCHITECT)!
+                    let (rim_color, rim_intensity) = match fighter.archetype {
+                        EnemyArchetype::CryoBoss => (LinearRgba::new(0.28, 0.85, 1.0, 1.0), 2.15),
+                        EnemyArchetype::VoltBoss => (LinearRgba::new(0.76, 0.34, 1.0, 1.0), 2.30),
+                        EnemyArchetype::ArchitectBoss => (LinearRgba::new(1.0, 0.44, 0.22, 1.0), 2.60),
+                        _ => (LinearRgba::new(1.0, 0.44, 0.14, 1.0), 2.35),
                     };
                     parent.spawn((
                         Name::new("BossRimLight"),
                         PointLight2d {
                             color: rim_color,
                             intensity: rim_intensity,
-                            radius: 175.0,
+                            radius: 185.0,
                             height: 36.0,
                             falloff: 1.4,
                         },
                         Transform::from_xyz(0.0, 18.0, 4.0),
                     ));
+                    if fighter.archetype == EnemyArchetype::ArchitectBoss {
+                        // Iconic floating Crimson-Gold Core Diamond halo rotating behind THE ARCHITECT!
+                        for i in 0..4 {
+                            let angle = (i as f32 / 4.0) * std::f32::consts::FRAC_PI_2;
+                            parent.spawn((
+                                ArchitectHaloVisual,
+                                Sprite {
+                                    color: if i % 2 == 0 {
+                                        Color::linear_rgba(5.2, 2.0, 0.48, 0.82)
+                                    } else {
+                                        Color::linear_rgba(5.6, 3.8, 0.95, 0.72)
+                                    },
+                                    custom_size: Some(Vec2::new(56.0, 2.5)),
+                                    ..default()
+                                },
+                                Transform::from_xyz(0.0, 28.0, 1.3)
+                                    .with_rotation(Quat::from_rotation_z(angle)),
+                                world_layer.clone(),
+                            ));
+                        }
+                    }
                 }
             });
         } else {
@@ -2853,6 +4572,8 @@ fn decorate_added_enemy_fighters(
                 EnemyArchetype::ShadowAssassin => Color::srgb(0.72, 0.16, 0.48),
                 EnemyArchetype::FoundryBoss => Color::linear_rgb(4.0, 1.2, 0.3),
                 EnemyArchetype::CryoBoss => Color::linear_rgb(0.35, 3.6, 5.2),
+                EnemyArchetype::VoltBoss => Color::linear_rgb(3.6, 1.4, 5.8),
+                EnemyArchetype::ArchitectBoss => Color::linear_rgb(5.4, 1.6, 0.55),
             };
             commands.entity(entity).with_children(|parent| {
                 parent.spawn((
@@ -2997,6 +4718,18 @@ fn decorate_added_breaker_waves(
                 LinearRgba::new(0.35, 0.84, 1.0, 1.0),
                 50.0,
             ),
+            AspectDiamond::Volt => (
+                Vec4::new(3.6, 1.2, 5.8, 0.98),
+                Vec4::new(5.6, 4.8, 6.0, 1.0),
+                LinearRgba::new(0.76, 0.34, 1.0, 1.0),
+                54.0,
+            ),
+            AspectDiamond::Core => (
+                Vec4::new(5.6, 1.45, 0.42, 0.99),
+                Vec4::new(6.0, 4.9, 1.9, 1.0),
+                LinearRgba::new(1.0, 0.42, 0.22, 1.0),
+                62.0,
+            ),
         };
         let wave_mat = vfx_materials.add(VfxEnergyMaterial {
             data: VfxEnergyUniform {
@@ -3034,12 +4767,67 @@ fn decorate_added_breaker_waves(
 fn decorate_added_turret_projectiles(
     mut commands: Commands,
     vfx: Res<VfxArtAssets>,
-    added: Query<(Entity, &TurretProjectile), Added<TurretProjectile>>,
+    mut added: Query<(Entity, &TurretProjectile, &mut Transform), Added<TurretProjectile>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    for (entity, proj) in &added {
+    for (entity, proj, mut tf) in &mut added {
         let flip_x = proj.velocity.x < 0.0;
-        if proj.is_cryo_wave {
+        if proj.is_golden_lance {
+            let ang = proj.velocity.y.atan2(proj.velocity.x);
+            tf.rotation = Quat::from_rotation_z(ang);
+            let sp = if let Some(ref img) = vfx.buster_charged {
+                Sprite {
+                    image: img.clone(),
+                    color: Color::linear_rgb(3.6, 1.45, 0.55),
+                    custom_size: Some(Vec2::new(34.0, 12.0)),
+                    ..default()
+                }
+            } else {
+                Sprite {
+                    color: Color::linear_rgb(5.6, 2.4, 0.55),
+                    custom_size: Some(Vec2::new(28.0, 6.0)),
+                    ..default()
+                }
+            };
+            commands.entity(entity).insert((
+                sp,
+                PointLight2d {
+                    color: LinearRgba::new(1.0, 0.44, 0.20, 1.0),
+                    intensity: 3.1,
+                    radius: 175.0,
+                    height: 22.0,
+                    falloff: 1.4,
+                },
+                world_layer.clone(),
+            ));
+        } else if proj.is_volt_wave {
+            let sp = if let Some(ref img) = vfx.magma_wave {
+                Sprite {
+                    image: img.clone(),
+                    flip_x,
+                    color: Color::linear_rgb(2.6, 0.95, 4.6),
+                    custom_size: Some(Vec2::new(32.0, 24.0)),
+                    ..default()
+                }
+            } else {
+                Sprite {
+                    color: Color::linear_rgb(3.6, 1.4, 5.8),
+                    custom_size: Some(Vec2::new(20.0, 18.0)),
+                    ..default()
+                }
+            };
+            commands.entity(entity).insert((
+                sp,
+                PointLight2d {
+                    color: LinearRgba::new(0.76, 0.34, 1.0, 1.0),
+                    intensity: 2.8,
+                    radius: 165.0,
+                    height: 22.0,
+                    falloff: 1.4,
+                },
+                world_layer.clone(),
+            ));
+        } else if proj.is_cryo_wave {
             let sp = if let Some(ref img) = vfx.magma_wave {
                 Sprite {
                     image: img.clone(),
@@ -3184,11 +4972,13 @@ fn drive_player_visuals_and_animations(
     time: Res<Time>,
     state: Res<State<AppState>>,
     config: Res<PhysicsConfig>,
+    overdrive: Res<OverdriveResonance>,
     mut last_attack: ResMut<LastVisualAttack>,
     players: Query<
         (
             &KinematicBody,
             &AttackState,
+            Option<&SnowmobileRider>,
             Option<&ShieldState>,
             Option<&CounterStance>,
             Option<&MeteorDiveState>,
@@ -3198,13 +4988,18 @@ fn drive_player_visuals_and_animations(
             Option<&Hitstop>,
             Option<&Hitstun>,
             Option<&Invulnerable>,
+            Option<&RiftOvercharge>,
         ),
         With<Player>,
     >,
-    mut pivots: Query<&mut Transform, With<PlayerFeetPivot>>,
+    mut pivots: Query<&mut Transform, (With<PlayerFeetPivot>, Without<PlayerSpriteVisual>)>,
     mut visuals: Query<
-        (&mut SpriteSheetAnimator, &MeshMaterial2d<SpriteLitMaterial>),
-        With<PlayerSpriteVisual>,
+        (
+            &mut SpriteSheetAnimator,
+            &MeshMaterial2d<SpriteLitMaterial>,
+            &mut Transform,
+        ),
+        (With<PlayerSpriteVisual>, Without<PlayerFeetPivot>),
     >,
     mut materials: ResMut<Assets<SpriteLitMaterial>>,
 ) {
@@ -3214,6 +5009,7 @@ fn drive_player_visuals_and_animations(
     let Ok((
         body,
         attack,
+        rider,
         shield,
         counter,
         dive,
@@ -3223,6 +5019,7 @@ fn drive_player_visuals_and_animations(
         hitstop,
         hitstun,
         invuln,
+        overcharge,
     )) = players.single()
     else {
         return;
@@ -3231,6 +5028,7 @@ fn drive_player_visuals_and_animations(
     let dt = time.delta_secs();
     let in_hitstop = hitstop.is_some_and(Hitstop::is_active);
     let in_hitstun = hitstun.is_some_and(Hitstun::is_active);
+    let in_overcharge = overcharge.is_some_and(RiftOvercharge::is_active);
     let in_air_dodge = air_dodge.is_some_and(|a| a.active_timer > 0.0);
     let in_ground_dodge = ground_dodge.is_some_and(GroundDodgeState::is_active);
     let smash_charge_ratio = smash_charge
@@ -3256,28 +5054,51 @@ fn drive_player_visuals_and_animations(
         1.0
     };
 
+    let grav_sign = if body.is_gravity_inverted() {
+        -1.0_f32
+    } else {
+        1.0_f32
+    };
+    let foot_pivot_y = -body.half_extents.y * grav_sign;
+
+    let on_snowmobile = rider.is_some_and(|r| r.mounted);
+    let dismount_flip_t = rider.map_or(0.0, |r| r.dismount_flip_timer);
+
     for mut pivot_tf in &mut pivots {
-        if in_hitstun {
+        pivot_tf.translation.y = foot_pivot_y;
+        if dismount_flip_t > 0.0 && !on_snowmobile {
+            // Heroic 360-degree somersault vault off the Snowmobile cliff kicker!
+            let frac = 1.0 - (dismount_flip_t / 0.65).clamp(0.0, 1.0);
+            pivot_tf.rotation = Quat::from_rotation_z(-frac * std::f32::consts::TAU);
+            pivot_tf.scale = Vec3::new(1.0, grav_sign, 1.0);
+        } else if in_hitstun {
             // Unmistakable electric dazed rattle while stunned/hitstunned!
             let rattle = (time.elapsed_secs() * 68.0).sin() * 0.085;
             pivot_tf.rotation = Quat::from_rotation_z(body.visual_angle + rattle);
-            pivot_tf.scale = Vec3::new(1.04, 0.96, 1.0);
+            pivot_tf.scale = Vec3::new(1.04, 0.96 * grav_sign, 1.0);
         } else if let Some(charge) = spin_charge {
             let vib = ((time.elapsed_secs() * (45.0 + charge * 55.0)).sin()) * 0.14;
             pivot_tf.rotation = Quat::from_rotation_z(body.visual_angle - body.facing * 0.28 + vib);
-            pivot_tf.scale = Vec3::new(1.0 + charge * 0.12, 0.80 - charge * 0.12, 1.0);
+            pivot_tf.scale = Vec3::new(1.0 + charge * 0.12, (0.80 - charge * 0.12) * grav_sign, 1.0);
         } else if let Some(ratio) = smash_charge_ratio {
             // Iconic Smash Bros. weapon charge squash + rapid rumble vibration!
             let vib = ((time.elapsed_secs() * (52.0 + ratio * 48.0)).sin()) * (0.04 + ratio * 0.08);
             pivot_tf.rotation = Quat::from_rotation_z(body.visual_angle + vib);
-            pivot_tf.scale = Vec3::new(1.0 + ratio * 0.10, 0.96 - ratio * 0.08, 1.0);
+            pivot_tf.scale = Vec3::new(1.0 + ratio * 0.10, (0.96 - ratio * 0.08) * grav_sign, 1.0);
         } else {
             pivot_tf.rotation = Quat::from_rotation_z(body.visual_angle);
-            pivot_tf.scale = Vec3::ONE;
+            pivot_tf.scale = Vec3::new(1.0, grav_sign, 1.0);
         }
     }
 
-    for (mut animator, mat_handle) in &mut visuals {
+    for (mut animator, mat_handle, mut sprite_tf) in &mut visuals {
+        if on_snowmobile {
+            sprite_tf.translation.x = -6.0;
+            sprite_tf.translation.y = 34.0;
+        } else {
+            sprite_tf.translation.x = 0.0;
+            sprite_tf.translation.y = 28.0;
+        }
         if let Some(mut mat) = materials.get_mut(&mat_handle.0) {
             if in_hitstun {
                 // High-visibility electric yellow-amber / white pulse so Hitstun & Shield Break
@@ -3315,6 +5136,24 @@ fn drive_player_visuals_and_animations(
                     1.2 + charge * 1.8 * (1.0 - pulse),
                     1.0,
                 );
+            } else if in_overcharge {
+                // Stage 4 Singularity Orb RIFT OVERCHARGE (1.5x damage): blazing crimson-gold / cyan aura!
+                let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 18.0).sin();
+                mat.data.tint = Vec4::new(
+                    1.55 + 0.75 * pulse,
+                    1.10 + 0.45 * pulse,
+                    0.72 + 0.78 * (1.0 - pulse),
+                    blink_alpha,
+                );
+            } else if overdrive.active {
+                // Phase 3 Finale Overdrive Resonance: radiant golden-cyan heroic aura!
+                let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 14.0).sin();
+                mat.data.tint = Vec4::new(
+                    1.05 + 0.35 * pulse,
+                    1.05 + 0.25 * (1.0 - pulse),
+                    1.10 + 0.30 * (1.0 - pulse),
+                    blink_alpha,
+                );
             } else {
                 // Balanced true-color hero lighting preserving Levy's 1700s steel-navy coat
                 // and leather boots without washing them out.
@@ -3349,6 +5188,17 @@ fn drive_player_visuals_and_animations(
         }
 
         animator.flip_x = body.facing < 0.0;
+
+        if on_snowmobile {
+            animator.flip_x = false;
+            if attack.buster_anim_timer > 0.0 {
+                animator.play("buster_shot");
+            } else {
+                animator.play("sprint");
+            }
+            animator.tick(dt * 0.75);
+            continue;
+        }
 
         if hitstun.is_some_and(Hitstun::is_active) {
             animator.play("hitstun");
@@ -3415,7 +5265,7 @@ fn drive_player_visuals_and_animations(
                         animator.play("sprint");
                     }
                     MovementState::Airborne | MovementState::WallSliding { .. } => {
-                        if body.velocity.y > 20.0 {
+                        if body.velocity.y * grav_sign > 20.0 {
                             animator.play("jump");
                         } else {
                             animator.play("fall");
@@ -3437,10 +5287,11 @@ fn spawn_and_fade_speed_afterimages(
     mut commands: Commands,
     time: Res<Time>,
     state: Res<State<AppState>>,
+    campaign: Res<CampaignState>,
     config: Res<PhysicsConfig>,
     cache: Option<Res<HeroSpriteCache>>,
     mut spawner: ResMut<AfterimageSpawner>,
-    players: Query<&KinematicBody, With<Player>>,
+    players: Query<(&KinematicBody, Option<&RiftOvercharge>), With<Player>>,
     hero_visuals: Query<(&GlobalTransform, &SpriteSheetAnimator), With<PlayerSpriteVisual>>,
     mut sprite_materials: ResMut<Assets<SpriteLitMaterial>>,
     mut ghosts: Query<(Entity, &mut AfterimageGhost, &MeshMaterial2d<SpriteLitMaterial>)>,
@@ -3470,16 +5321,18 @@ fn spawn_and_fade_speed_afterimages(
     let Some(cache) = cache else {
         return;
     };
-    let Ok(body) = players.single() else {
+    let Ok((body, overcharge)) = players.single() else {
         return;
     };
     let Ok((global_tf, animator)) = hero_visuals.single() else {
         return;
     };
 
+    let overcharged = overcharge.is_some_and(RiftOvercharge::is_active);
     let speed_threshold = config.sprint_max_speed * 0.80;
-    let fast_enough =
-        body.speed() >= speed_threshold || matches!(body.state, MovementState::LoopLocked { .. });
+    let fast_enough = overcharged
+        || body.speed() >= speed_threshold
+        || matches!(body.state, MovementState::LoopLocked { .. });
 
     if !fast_enough {
         spawner.timer = 0.0;
@@ -3490,14 +5343,36 @@ fn spawn_and_fade_speed_afterimages(
     if spawner.timer > 0.0 {
         return;
     }
-    spawner.timer = AFTERIMAGE_INTERVAL_SECS;
+    spawner.timer = if overcharged && body.speed() < speed_threshold {
+        AFTERIMAGE_INTERVAL_SECS * 1.45
+    } else {
+        AFTERIMAGE_INTERVAL_SECS
+    };
     spawner.alternate = !spawner.alternate;
 
     let (_, rot, trans) = global_tf.to_scale_rotation_translation();
     let (_, _, rot_z) = rot.to_euler(EulerRot::XYZ);
     let (sin_r, cos_r) = rot_z.sin_cos();
 
-    let tint = if spawner.alternate {
+    let tint = if overcharged {
+        if spawner.alternate {
+            Vec4::new(4.4, 1.45, 0.38, 0.66) // blazing Rift Overcharge crimson-gold ghost
+        } else {
+            Vec4::new(0.42, 3.6, 4.6, 0.60) // hyper-charged Rift cyan ghost
+        }
+    } else if campaign.active_diamond == AspectDiamond::Core {
+        if spawner.alternate {
+            Vec4::new(3.8, 1.15, 0.42, 0.62) // blazing crimson-gold Core Diamond ghost
+        } else {
+            Vec4::new(4.2, 2.8, 0.72, 0.56) // sovereign gold ghost
+        }
+    } else if campaign.active_diamond == AspectDiamond::Volt {
+        if spawner.alternate {
+            Vec4::new(2.2, 0.85, 3.8, 0.62) // electric-violet Volt ghost
+        } else {
+            Vec4::new(3.6, 3.0, 4.2, 0.54) // white-hot lightning core ghost
+        }
+    } else if spawner.alternate {
         Vec4::new(0.25, 2.2, 3.6, 0.56) // electric cyan ghost
     } else {
         Vec4::new(3.4, 1.5, 0.25, 0.50) // molten amber ghost
@@ -3524,6 +5399,7 @@ fn spawn_and_fade_speed_afterimages(
         emission: cache.emission.clone(),
     });
 
+    let ghost_scale_y = if body.is_gravity_inverted() { -1.0 } else { 1.0 };
     commands.spawn((
         Name::new("SonicAfterimage"),
         AfterimageGhost {
@@ -3534,16 +5410,18 @@ fn spawn_and_fade_speed_afterimages(
         Mesh2d(cache.mesh.clone()),
         MeshMaterial2d(mat_handle),
         Transform::from_xyz(trans.x.round(), trans.y.round(), 1.2)
-            .with_rotation(Quat::from_rotation_z(rot_z)),
+            .with_rotation(Quat::from_rotation_z(rot_z))
+            .with_scale(Vec3::new(1.0, ghost_scale_y, 1.0)),
         RenderLayers::layer(WORLD_RENDER_LAYER),
     ));
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_buster_charge_aura(
     time: Res<Time>,
     state: Res<State<AppState>>,
     campaign: Res<CampaignState>,
+    overdrive: Res<OverdriveResonance>,
     players: Query<&BusterState, With<Player>>,
     mut vfx_materials: ResMut<Assets<VfxEnergyMaterial>>,
     mut auras: Query<(
@@ -3558,14 +5436,25 @@ fn update_buster_charge_aura(
         return;
     }
     let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 3.2).sin();
-    let (gr, gg, gb) = match campaign.active_diamond {
-        AspectDiamond::Rift => (0.28, 0.95, 1.35),
-        AspectDiamond::Forge => (1.45, 0.72, 0.22),
-        AspectDiamond::Stasis => (0.38, 1.05, 1.50),
+    let (gr, gg, gb) = if overdrive.active {
+        (1.65, 1.28, 0.65) // Overdrive Resonance radiant golden-cyan tracking aura!
+    } else {
+        match campaign.active_diamond {
+            AspectDiamond::Rift => (0.28, 0.95, 1.35),
+            AspectDiamond::Forge => (1.45, 0.72, 0.22),
+            AspectDiamond::Stasis => (0.38, 1.05, 1.50),
+            AspectDiamond::Volt => (0.95, 0.42, 1.55),
+            AspectDiamond::Core => (1.65, 0.55, 0.30),
+        }
+    };
+    let glow_alpha = if overdrive.active {
+        0.18 + 0.08 * pulse
+    } else {
+        0.09 + 0.04 * pulse
     };
     for mut glow in &mut tracking_glows {
-        // Subtle, restrained tracking aura tinted to the active Aspect Diamond (Rift / Forge / Stasis)
-        glow.color = Color::linear_rgba(gr, gg, gb, 0.09 + 0.04 * pulse);
+        // Subtle, restrained tracking aura tinted to the active Aspect Diamond (or Overdrive Resonance!)
+        glow.color = Color::linear_rgba(gr, gg, gb, glow_alpha);
         glow.custom_size = Some(Vec2::new(30.0 + 2.0 * pulse, 38.0 + 2.0 * pulse));
     }
     let Ok(buster) = players.single() else {
@@ -3741,7 +5630,7 @@ fn update_respawn_angel_platform_and_p1_marker(
     }
 }
 
-/// Emits directional Smash Bros. launch smoke trails behind high-speed fighters in `Hitstun`.
+/// Emits thick billowing white/gold Smash Bros. launch smoke trails behind high-speed fighters in `Hitstun`.
 #[allow(clippy::type_complexity)]
 fn spawn_knockback_smoke_trails(
     mut commands: Commands,
@@ -3750,7 +5639,7 @@ fn spawn_knockback_smoke_trails(
     vfx: Res<VfxArtAssets>,
     mut timer: ResMut<SmokeTrailTimer>,
     launched: Query<
-        (&KinematicBody, &DamagePercent),
+        (&KinematicBody, &DamagePercent, Option<&LaunchTumble>),
         (With<Hitstun>, Without<Hitstop>),
     >,
 ) {
@@ -3761,79 +5650,110 @@ fn spawn_knockback_smoke_trails(
     if timer.0 > 0.0 {
         return;
     }
-    timer.0 = 0.032;
+    timer.0 = 0.022;
 
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    for (body, percent) in &launched {
+    for (body, percent, tumble) in &launched {
         let spd = body.velocity.length();
-        if spd < 210.0 {
+        if spd < 195.0 {
             continue;
         }
-        let high_pct = percent.0 >= 70.0 || spd >= 340.0;
+        let high_pct = percent.0 >= 75.0 || tumble.is_some() || spd >= 320.0;
         let back_dir = -body.velocity.normalize_or(Vec2::X);
-        let puff_color = if high_pct {
-            Color::linear_rgba(3.4, 1.7, 0.55, 0.82)
-        } else {
-            Color::srgba(0.84, 0.90, 0.98, 0.72)
-        };
-        let puff_size = if high_pct {
-            Vec2::new(14.0, 14.0)
-        } else {
-            Vec2::new(11.0, 11.0)
-        };
-        let sp = if let Some(ref img) = vfx.smoke_puff {
-            Sprite {
-                image: img.clone(),
-                color: puff_color,
-                custom_size: Some(puff_size),
-                ..default()
-            }
-        } else {
-            Sprite {
-                color: puff_color,
-                custom_size: Some(puff_size * 0.6),
-                ..default()
-            }
-        };
-        commands.spawn((
-            HitSpark {
-                velocity: back_dir * 35.0 + Vec2::new(0.0, 18.0),
-                lifetime: 0.30,
-                max_lifetime: 0.30,
-            },
-            sp,
-            Transform::from_xyz(body.position.x.round(), body.position.y.round(), 5.8),
-            world_layer.clone(),
-        ));
+        let perp = Vec2::new(-back_dir.y, back_dir.x);
+        let puffs = if high_pct { 2 } else { 1 };
+        for i in 0..puffs {
+            let is_gold_core = high_pct && i == 1;
+            let puff_color = if is_gold_core {
+                Color::linear_rgba(4.4, 2.5, 0.72, 0.90)
+            } else if high_pct {
+                Color::srgba(0.98, 0.96, 0.92, 0.92)
+            } else {
+                Color::srgba(0.86, 0.92, 0.98, 0.76)
+            };
+            let puff_size = if is_gold_core {
+                Vec2::new(14.0, 14.0)
+            } else if high_pct {
+                Vec2::new(19.0, 19.0)
+            } else {
+                Vec2::new(12.0, 12.0)
+            };
+            let lateral = if i == 0 { 0.0 } else { 4.0 * ((time.elapsed_secs() * 37.0).sin()) };
+            let spawn_pos = body.position + back_dir * (i as f32 * 7.0) + perp * lateral;
+            let sp = if let Some(ref img) = vfx.smoke_puff {
+                Sprite {
+                    image: img.clone(),
+                    color: puff_color,
+                    custom_size: Some(puff_size),
+                    ..default()
+                }
+            } else {
+                Sprite {
+                    color: puff_color,
+                    custom_size: Some(puff_size * 0.65),
+                    ..default()
+                }
+            };
+            commands.spawn((
+                HitSpark {
+                    velocity: back_dir * (38.0 + i as f32 * 18.0) + Vec2::new(0.0, 20.0),
+                    lifetime: if high_pct { 0.36 } else { 0.28 },
+                    max_lifetime: if high_pct { 0.36 } else { 0.28 },
+                },
+                sp,
+                Transform::from_xyz(
+                    spawn_pos.x.round(),
+                    spawn_pos.y.round(),
+                    if is_gold_core { 5.9 } else { 5.7 },
+                ),
+                world_layer.clone(),
+            ));
+        }
     }
 }
 
 /// Spawns sculpted pixel-art dust clouds, speed streaks, rev sparks, and shield/dodge starbursts.
 fn spawn_movement_particles(
     mut commands: Commands,
+    campaign: Res<CampaignState>,
     vfx: Res<VfxArtAssets>,
     mut move_events: MessageReader<MovementEvent>,
     mut shake: ResMut<CameraShake>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    let is_alpine = campaign.active_stage == StageId::Stage2Cryo;
 
     for ev in move_events.read() {
         match ev.kind {
             MovementFxKind::Jump | MovementFxKind::Land => {
-                let count = if ev.kind == MovementFxKind::Land { 6 } else { 5 };
+                let count = if ev.kind == MovementFxKind::Land {
+                    if is_alpine { 8 } else { 6 }
+                } else if is_alpine {
+                    7
+                } else {
+                    5
+                };
                 for i in 0..count {
                     let frac = (i as f32 / (count - 1).max(1) as f32) * 2.0 - 1.0;
-                    let vel = Vec2::new(frac * 92.0, 22.0 + (1.0 - frac.abs()) * 38.0);
+                    let vel = Vec2::new(
+                        frac * if is_alpine { 105.0 } else { 92.0 },
+                        24.0 + (1.0 - frac.abs()) * if is_alpine { 46.0 } else { 38.0 },
+                    );
+                    let puff_col = if is_alpine {
+                        Color::srgba(0.96, 0.99, 1.0, 0.92)
+                    } else {
+                        Color::srgba(0.80, 0.88, 0.96, 0.74)
+                    };
                     let sp = if let Some(ref img) = vfx.smoke_puff {
                         Sprite {
                             image: img.clone(),
-                            color: Color::srgba(0.80, 0.88, 0.96, 0.74),
-                            custom_size: Some(Vec2::new(9.0, 9.0)),
+                            color: puff_col,
+                            custom_size: Some(Vec2::new(if is_alpine { 10.0 } else { 9.0 }, if is_alpine { 10.0 } else { 9.0 })),
                             ..default()
                         }
                     } else {
                         Sprite {
-                            color: Color::srgba(0.75, 0.85, 0.95, 0.72),
+                            color: puff_col,
                             custom_size: Some(Vec2::new(4.0, 4.0)),
                             ..default()
                         }
@@ -3841,8 +5761,8 @@ fn spawn_movement_particles(
                     commands.spawn((
                         HitSpark {
                             velocity: vel,
-                            lifetime: 0.22,
-                            max_lifetime: 0.22,
+                            lifetime: if is_alpine { 0.28 } else { 0.22 },
+                            max_lifetime: if is_alpine { 0.28 } else { 0.22 },
                         },
                         sp,
                         Transform::from_xyz(ev.pos.x + frac * 6.0, ev.pos.y + 3.0, 6.2),
@@ -3868,6 +5788,34 @@ fn spawn_movement_particles(
                         },
                         Transform::from_xyz(ev.pos.x, ev.pos.y, 6.4)
                             .with_rotation(Quat::from_rotation_z(a)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
+            MovementFxKind::MagRail | MovementFxKind::VoltBlink => {
+                shake.add_impulse(0.22, ev.dir);
+                for i in 0..12 {
+                    let spread = ((i as f32 / 11.0) - 0.5) * 1.1;
+                    let back = (-ev.dir).y.atan2((-ev.dir).x) + spread;
+                    let color = if i % 2 == 0 {
+                        Color::linear_rgb(3.6, 1.2, 5.8)
+                    } else {
+                        Color::linear_rgb(5.4, 4.8, 6.0)
+                    };
+                    commands.spawn((
+                        HitSpark {
+                            velocity: Vec2::new(back.cos(), back.sin())
+                                * (210.0 + (i % 3) as f32 * 65.0),
+                            lifetime: 0.22,
+                            max_lifetime: 0.22,
+                        },
+                        Sprite {
+                            color,
+                            custom_size: Some(Vec2::new(9.0, 2.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(ev.pos.x, ev.pos.y, 6.8)
+                            .with_rotation(Quat::from_rotation_z(back)),
                         world_layer.clone(),
                     ));
                 }
@@ -4148,6 +6096,304 @@ fn spawn_movement_particles(
                     ));
                 }
             }
+            MovementFxKind::EraShift => {
+                // Crisp temporal reality-snap ring of alternating crimson-gold (2085) & amber-cyan (1700s) shards!
+                shake.add_impulse(0.24, Vec2::Y);
+                for i in 0..14 {
+                    let a = (i as f32 / 14.0) * std::f32::consts::TAU;
+                    let col = if i % 2 == 0 {
+                        Color::linear_rgb(5.4, 2.1, 0.55)
+                    } else {
+                        Color::linear_rgb(0.45, 4.4, 5.4)
+                    };
+                    commands.spawn((
+                        HitSpark {
+                            velocity: Vec2::new(a.cos(), a.sin()) * (155.0 + (i % 3) as f32 * 40.0),
+                            lifetime: 0.26,
+                            max_lifetime: 0.26,
+                        },
+                        Sprite {
+                            color: col,
+                            custom_size: Some(Vec2::new(7.0, 2.5)),
+                            ..default()
+                        },
+                        Transform::from_xyz(ev.pos.x, ev.pos.y, 7.8)
+                            .with_rotation(Quat::from_rotation_z(a)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
+            MovementFxKind::GravityFlip => {
+                // Vertical crimson-gold gravimetric inversion burst!
+                shake.add_impulse(0.32, ev.dir);
+                for i in 0..12 {
+                    let spread = ((i as f32 / 11.0) - 0.5) * 1.4;
+                    let base = ev.dir.y.atan2(ev.dir.x);
+                    let a = base + spread;
+                    commands.spawn((
+                        HitSpark {
+                            velocity: Vec2::new(a.cos(), a.sin()) * (165.0 + (i % 3) as f32 * 45.0),
+                            lifetime: 0.26,
+                            max_lifetime: 0.26,
+                        },
+                        Sprite {
+                            color: if i % 2 == 0 {
+                                Color::linear_rgb(5.6, 1.4, 0.45)
+                            } else {
+                                Color::linear_rgb(5.8, 4.4, 1.4)
+                            },
+                            custom_size: Some(Vec2::new(8.0, 2.5)),
+                            ..default()
+                        },
+                        Transform::from_xyz(ev.pos.x, ev.pos.y, 7.6)
+                            .with_rotation(Quat::from_rotation_z(a)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
+            MovementFxKind::SingularityPulse => {
+                for i in 0..10 {
+                    let a = (i as f32 / 10.0) * std::f32::consts::TAU;
+                    commands.spawn((
+                        HitSpark {
+                            velocity: Vec2::new(a.cos(), a.sin()) * 130.0,
+                            lifetime: 0.24,
+                            max_lifetime: 0.24,
+                        },
+                        Sprite {
+                            color: Color::linear_rgb(5.5, 1.5, 0.5),
+                            custom_size: Some(Vec2::new(5.0, 5.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(ev.pos.x, ev.pos.y, 7.5),
+                        world_layer.clone(),
+                    ));
+                }
+            }
+            MovementFxKind::SnowmobileMount | MovementFxKind::SnowmobileDismount => {
+                shake.add_impulse(0.26, Vec2::Y);
+                for i in 0..12 {
+                    let a = (i as f32 / 12.0) * std::f32::consts::TAU;
+                    let col = if i % 2 == 0 {
+                        Color::srgba(0.96, 0.99, 1.0, 0.95)
+                    } else {
+                        Color::linear_rgb(0.45, 4.0, 5.6)
+                    };
+                    commands.spawn((
+                        HitSpark {
+                            velocity: Vec2::new(a.cos() * 135.0, a.sin() * 115.0 + 45.0),
+                            lifetime: 0.30,
+                            max_lifetime: 0.30,
+                        },
+                        Sprite {
+                            color: col,
+                            custom_size: Some(Vec2::new(6.0, 4.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(ev.pos.x, ev.pos.y, 7.4)
+                            .with_rotation(Quat::from_rotation_z(a)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
+            MovementFxKind::SnowmobileBoost => {
+                shake.add_impulse(0.30, Vec2::X);
+                for i in 0..14 {
+                    let spread = ((i as f32 / 13.0) - 0.5) * 0.85;
+                    let back = std::f32::consts::PI + spread;
+                    let col = match i % 3 {
+                        0 => Color::linear_rgb(5.4, 2.6, 0.45),
+                        1 => Color::linear_rgb(0.42, 4.2, 5.8),
+                        _ => Color::srgba(0.96, 0.99, 1.0, 0.95),
+                    };
+                    commands.spawn((
+                        HitSpark {
+                            velocity: Vec2::new(back.cos(), back.sin())
+                                * (220.0 + (i % 3) as f32 * 70.0),
+                            lifetime: 0.26,
+                            max_lifetime: 0.26,
+                        },
+                        Sprite {
+                            color: col,
+                            custom_size: Some(Vec2::new(9.0, 3.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(ev.pos.x, ev.pos.y, 7.3)
+                            .with_rotation(Quat::from_rotation_z(back)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
+            MovementFxKind::WallBounce => {
+                // Crisp Smash Wall-Bounce impact flash, shockwave ring segments & spark spray!
+                shake.add_impulse(0.58, ev.dir);
+                for i in 0..12 {
+                    let a = (i as f32 / 12.0) * std::f32::consts::TAU;
+                    let col = if i % 2 == 0 {
+                        Color::linear_rgb(5.6, 4.4, 1.5)
+                    } else {
+                        Color::linear_rgb(4.6, 2.2, 0.65)
+                    };
+                    let vel = (Vec2::new(a.cos(), a.sin()) * 165.0) + ev.dir * 90.0;
+                    let sp = if let Some(ref img) = vfx.star_spark {
+                        Sprite {
+                            image: img.clone(),
+                            color: col,
+                            custom_size: Some(Vec2::new(11.0, 11.0)),
+                            ..default()
+                        }
+                    } else {
+                        Sprite {
+                            color: col,
+                            custom_size: Some(Vec2::new(8.0, 3.0)),
+                            ..default()
+                        }
+                    };
+                    commands.spawn((
+                        HitSpark {
+                            velocity: vel,
+                            lifetime: 0.26,
+                            max_lifetime: 0.26,
+                        },
+                        sp,
+                        Transform::from_xyz(ev.pos.x, ev.pos.y, 8.2)
+                            .with_rotation(Quat::from_rotation_z(vel.y.atan2(vel.x))),
+                        world_layer.clone(),
+                    ));
+                }
+                for i in 0..12 {
+                    let a = (i as f32 / 12.0) * std::f32::consts::TAU;
+                    commands.spawn((
+                        ShockwaveRingSeg {
+                            center: ev.pos,
+                            angle: a,
+                            max_radius: 44.0,
+                            lifetime: 0.22,
+                            max_lifetime: 0.22,
+                        },
+                        Sprite {
+                            color: Color::linear_rgb(5.5, 4.5, 1.8),
+                            custom_size: Some(Vec2::new(8.0, 3.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(ev.pos.x, ev.pos.y, 8.1)
+                            .with_rotation(Quat::from_rotation_z(a + std::f32::consts::FRAC_PI_2)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
+            MovementFxKind::LightningStrike => {
+                // Stage 3 live platform lightning impact burst + electric ground scorch shockwave!
+                shake.add_impulse(0.46, Vec2::NEG_Y);
+                for i in 0..16 {
+                    let a = (i as f32 / 16.0) * std::f32::consts::TAU;
+                    let col = if i % 2 == 0 {
+                        Color::linear_rgb(5.4, 4.8, 6.2)
+                    } else {
+                        Color::linear_rgb(3.4, 1.4, 6.0)
+                    };
+                    commands.spawn((
+                        HitSpark {
+                            velocity: Vec2::new(
+                                a.cos() * (145.0 + (i % 4) as f32 * 45.0),
+                                a.sin().abs() * 195.0 + 45.0,
+                            ),
+                            lifetime: 0.26,
+                            max_lifetime: 0.26,
+                        },
+                        Sprite {
+                            color: col,
+                            custom_size: Some(Vec2::new(8.0, 2.5)),
+                            ..default()
+                        },
+                        Transform::from_xyz(ev.pos.x, ev.pos.y + 4.0, 8.3)
+                            .with_rotation(Quat::from_rotation_z(a)),
+                        world_layer.clone(),
+                    ));
+                }
+                for i in 0..10 {
+                    let a = (i as f32 / 10.0) * std::f32::consts::TAU;
+                    commands.spawn((
+                        ShockwaveRingSeg {
+                            center: ev.pos + Vec2::new(0.0, 4.0),
+                            angle: a,
+                            max_radius: 42.0,
+                            lifetime: 0.20,
+                            max_lifetime: 0.20,
+                        },
+                        Sprite {
+                            color: Color::linear_rgb(4.4, 2.6, 6.2),
+                            custom_size: Some(Vec2::new(8.0, 2.5)),
+                            ..default()
+                        },
+                        Transform::from_xyz(ev.pos.x, ev.pos.y + 4.0, 8.2)
+                            .with_rotation(Quat::from_rotation_z(a + std::f32::consts::FRAC_PI_2)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
+            MovementFxKind::SingularityOvercharge => {
+                // Stage 4 Singularity Orb hit: blazing crimson-gold & cyan radial RIFT OVERCHARGE surge!
+                shake.add_impulse(0.36, Vec2::Y);
+                for i in 0..18 {
+                    let a = (i as f32 / 18.0) * std::f32::consts::TAU;
+                    let col = match i % 3 {
+                        0 => Color::linear_rgb(5.8, 1.8, 0.45),
+                        1 => Color::linear_rgb(5.8, 4.6, 1.3),
+                        _ => Color::linear_rgb(0.45, 4.6, 5.8),
+                    };
+                    let sp = if let Some(ref img) = vfx.star_spark {
+                        Sprite {
+                            image: img.clone(),
+                            color: col,
+                            custom_size: Some(Vec2::new(11.0, 11.0)),
+                            ..default()
+                        }
+                    } else {
+                        Sprite {
+                            color: col,
+                            custom_size: Some(Vec2::new(7.0, 3.0)),
+                            ..default()
+                        }
+                    };
+                    commands.spawn((
+                        HitSpark {
+                            velocity: Vec2::new(a.cos(), a.sin())
+                                * (165.0 + (i % 4) as f32 * 48.0),
+                            lifetime: 0.34,
+                            max_lifetime: 0.34,
+                        },
+                        sp,
+                        Transform::from_xyz(ev.pos.x, ev.pos.y, 8.4)
+                            .with_rotation(Quat::from_rotation_z(a)),
+                        world_layer.clone(),
+                    ));
+                }
+                for i in 0..14 {
+                    let a = (i as f32 / 14.0) * std::f32::consts::TAU;
+                    commands.spawn((
+                        ShockwaveRingSeg {
+                            center: ev.pos,
+                            angle: a,
+                            max_radius: 68.0,
+                            lifetime: 0.28,
+                            max_lifetime: 0.28,
+                        },
+                        Sprite {
+                            color: if i % 2 == 0 {
+                                Color::linear_rgb(5.8, 2.2, 0.55)
+                            } else {
+                                Color::linear_rgb(0.45, 4.4, 5.6)
+                            },
+                            custom_size: Some(Vec2::new(10.0, 3.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(ev.pos.x, ev.pos.y, 8.3)
+                            .with_rotation(Quat::from_rotation_z(a + std::f32::consts::FRAC_PI_2)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
         }
     }
 }
@@ -4162,6 +6408,7 @@ fn drive_enemy_fighter_visuals(
         Option<&BossState>,
         Option<&Hitstop>,
         Option<&Hitstun>,
+        Option<&LaunchTumble>,
         Option<&Invulnerable>,
     )>,
     mut visuals: Query<(
@@ -4178,7 +6425,7 @@ fn drive_enemy_fighter_visuals(
     let dt = time.delta_secs();
 
     for (mut vis, mut animator, mut tf, mat_handle) in &mut visuals {
-        let Ok((fighter, body, boss, hitstop, hitstun, invuln)) = enemies.get(vis.owner) else {
+        let Ok((fighter, body, boss, hitstop, hitstun, tumble, invuln)) = enemies.get(vis.owner) else {
             continue;
         };
 
@@ -4186,20 +6433,21 @@ fn drive_enemy_fighter_visuals(
         let in_hitstun = hitstun.is_some_and(Hitstun::is_active);
         let telegraph = fighter.is_telegraphing();
         let grounded = body.state == MovementState::Grounded;
+        let g_sign = if body.is_gravity_inverted() { -1.0 } else { 1.0 };
         let base_y = vis.base_y;
 
         // Landing impact squash-and-stretch impulse!
         if grounded && !vis.was_grounded {
             vis.squash = Vec2::new(1.18, 0.82);
-        } else if !grounded && vis.was_grounded && body.velocity.y > 120.0 {
+        } else if !grounded && vis.was_grounded && body.velocity.y * g_sign > 120.0 {
             vis.squash = Vec2::new(0.86, 1.16);
         }
         vis.was_grounded = grounded;
 
         // Target procedural squash & directional body lean so enemies feel weighty, aggressive, and alive!
         let (target_squash, target_lean) = if in_hitstun {
-            let tumble = (-body.velocity.x * 0.0008).clamp(-0.32, 0.32);
-            (Vec2::new(0.92, 1.08), tumble)
+            let tumble_tilt = (-body.velocity.x * 0.0008).clamp(-0.32, 0.32);
+            (Vec2::new(0.92, 1.08), tumble_tilt)
         } else if telegraph {
             // Pull-back anticipation crouch & slight tremble before striking!
             let vib = (time.elapsed_secs() * 52.0).sin() * 0.03;
@@ -4224,20 +6472,27 @@ fn drive_enemy_fighter_visuals(
         if in_hitstop {
             vis.jitter_phase += dt * 115.0;
             tf.translation.x = (vis.jitter_phase.sin() * 3.0).round();
-            tf.translation.y = base_y + ((vis.jitter_phase * 1.6).cos() * 2.0).round();
+            tf.translation.y = base_y * g_sign + ((vis.jitter_phase * 1.6).cos() * 2.0).round();
+            tf.scale = Vec3::new(vis.squash.x, vis.squash.y * g_sign, 1.0);
+        } else if let Some(lt) = tumble {
+            // High-% Smash Launch Tumble: dramatic spinning flight!
+            tf.translation.x = 0.0;
+            tf.translation.y = base_y * g_sign;
+            tf.scale = Vec3::new(0.94, 1.06 * g_sign, 1.0);
+            tf.rotation = Quat::from_rotation_z(lt.angle);
         } else {
-            // Anchor squash cleanly at exact boot-sole pivot so feet never hover or sink!
+            // Anchor squash cleanly at exact boot-sole pivot (upright floor OR inverted ceiling!)
             let foot_comp = (vis.squash.y - 1.0) * vis.foot_dist;
             tf.translation.x = 0.0;
-            tf.translation.y = base_y + foot_comp;
-            tf.scale = Vec3::new(vis.squash.x, vis.squash.y, 1.0);
-            tf.rotation = Quat::from_rotation_z(vis.lean_rad);
+            tf.translation.y = (base_y + foot_comp) * g_sign;
+            tf.scale = Vec3::new(vis.squash.x, vis.squash.y * g_sign, 1.0);
+            tf.rotation = Quat::from_rotation_z(vis.lean_rad * g_sign);
         }
 
         if let Some(mut mat) = materials.get_mut(&mat_handle.0) {
-            let phase2 = boss.is_some_and(|b| b.phase >= 2);
-            // Preserve crisp true-color 2085 baked textures (white Strider, yellow Enforcer,
-            // chrome-violet Arc Weaver, charcoal-magenta Phantom, gunmetal-molten Vulcanus)!
+            let phase = boss.map_or(1, |b| b.phase);
+            let phase2 = phase >= 2;
+            // Preserve crisp true-color 2085 baked textures!
             let base_enemy_tint = match fighter.archetype {
                 EnemyArchetype::FoundryBoss if phase2 => {
                     let rage = 0.5 + 0.5 * (time.elapsed_secs() * 14.0).sin();
@@ -4247,17 +6502,36 @@ fn drive_enemy_fighter_visuals(
                     let rage = 0.5 + 0.5 * (time.elapsed_secs() * 14.0).sin();
                     Vec4::new(0.82 + rage * 0.20, 1.18 + rage * 0.32, 1.42 + rage * 0.42, 1.0)
                 }
+                EnemyArchetype::VoltBoss if phase2 => {
+                    let rage = 0.5 + 0.5 * (time.elapsed_secs() * 18.0).sin();
+                    Vec4::new(1.18 + rage * 0.36, 0.90 + rage * 0.16, 1.48 + rage * 0.45, 1.0)
+                }
+                EnemyArchetype::ArchitectBoss if phase >= 3 => {
+                    let rage = 0.5 + 0.5 * (time.elapsed_secs() * 22.0).sin();
+                    Vec4::new(1.55 + rage * 0.65, 1.10 + rage * 0.35, 0.85 + rage * 0.25, 1.0)
+                }
+                EnemyArchetype::ArchitectBoss if phase >= 2 => {
+                    let rage = 0.5 + 0.5 * (time.elapsed_secs() * 14.0).sin();
+                    Vec4::new(1.30 + rage * 0.35, 1.02 + rage * 0.20, 0.90, 1.0)
+                }
                 _ => Vec4::new(0.86, 0.86, 0.90, 1.0),
             };
+            let breakout_active = boss.is_some_and(|b| b.breakout_flash_timer > 0.0);
             mat.data.fx_params.y = if in_hitstop {
                 1.0
+            } else if breakout_active {
+                let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 44.0).sin();
+                0.55 + pulse * 0.45
             } else if in_hitstun {
                 let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 30.0).sin();
                 0.20 + pulse * 0.24
             } else {
                 0.0
             };
-            mat.data.tint = if in_hitstun {
+            mat.data.tint = if breakout_active {
+                let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 44.0).sin();
+                Vec4::new(2.75 + pulse * 0.95, 2.40 + pulse * 0.85, 1.35 + pulse * 0.95, 1.0)
+            } else if in_hitstun {
                 let pulse = 0.5 + 0.5 * (time.elapsed_secs() * 30.0).sin();
                 Vec4::new(2.0 + pulse * 0.8, 1.7 + pulse * 0.7, 0.65 + pulse * 0.6, 1.0)
             } else if telegraph {
@@ -4267,6 +6541,8 @@ fn drive_enemy_fighter_visuals(
                     EnemyArchetype::ShadowAssassin => Vec4::new(1.70 + pulse * 0.55, 0.95, 1.45 + pulse * 0.45, 1.0),
                     EnemyArchetype::FoundryBoss => Vec4::new(1.90 + pulse * 0.75, 1.25 + pulse * 0.35, 0.72, 1.0),
                     EnemyArchetype::CryoBoss => Vec4::new(0.75 + pulse * 0.35, 1.50 + pulse * 0.55, 1.95 + pulse * 0.65, 1.0),
+                    EnemyArchetype::VoltBoss => Vec4::new(1.55 + pulse * 0.65, 0.95 + pulse * 0.30, 2.05 + pulse * 0.70, 1.0),
+                    EnemyArchetype::ArchitectBoss => Vec4::new(2.05 + pulse * 0.80, 1.30 + pulse * 0.45, 0.62, 1.0),
                     _ => Vec4::new(1.75 + pulse * 0.60, 1.18 + pulse * 0.28, 0.78, 1.0),
                 }
             } else if invuln.is_some_and(Invulnerable::is_active) {
@@ -4401,8 +6677,9 @@ fn update_stage_feature_visuals(
     time: Res<Time>,
     state: Res<State<AppState>>,
     campaign: Res<CampaignState>,
+    world_era: Res<WorldEra>,
     beacons: Query<&CheckpointBeacon>,
-    beams: Query<&TimedHazardBeam>,
+    beams: Query<(&TimedHazardBeam, Option<&PhaseEra>)>,
     walls: Query<&BreakableWall>,
     mut vfx_materials: ResMut<Assets<VfxEnergyMaterial>>,
     mut beacon_vis: Query<
@@ -4428,7 +6705,10 @@ fn update_stage_feature_visuals(
         return;
     }
     let t = time.elapsed_secs();
-    let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
+    let stage = campaign.active_stage;
+    let is_cryo = stage == StageId::Stage2Cryo;
+    let is_spire = stage == StageId::Stage3OrbitalSpire;
+    let is_aegis = stage == StageId::Stage4AegisPrime;
 
     // 1. Checkpoint Beacons: warm amber idle -> blazing pulsing electric cyan when activated!
     for (vis, mut sprite, mut light) in &mut beacon_vis {
@@ -4460,52 +6740,78 @@ fn update_stage_feature_visuals(
     // 3. Timed Hazard Beams: GPU plasma laser shader (Off -> Dashed Targeting Sightline -> Crackling Active Column!)
     let flash = 0.45 + 0.55 * (t * 34.0).sin();
     for (vis, mat_handle, mut tf, mut light) in &mut beam_vis {
-        let Ok(beam) = beams.get(vis.owner) else {
+        let Ok((beam, maybe_era)) = beams.get(vis.owner) else {
             continue;
         };
         let Some(mut mat) = vfx_materials.get_mut(&mat_handle.0) else {
             continue;
         };
+        let era_solid = maybe_era
+            .copied()
+            .unwrap_or(PhaseEra::Both)
+            .is_solid_in(world_era.active);
+        if !era_solid {
+            mat.data.params0.w = 0.16;
+            mat.data.params1.z = 1.0;
+            light.intensity = 0.0;
+            continue;
+        }
         match beam.phase() {
             HazardBeamPhase::Off => {
                 mat.data.params0.w = 0.0;
                 light.intensity = 0.0;
             }
             HazardBeamPhase::Telegraph => {
-                tf.scale = Vec3::new((vis.size.x * 0.9).max(16.0), vis.size.y, 1.0);
-                mat.data.params0.w = 0.95;
+                tf.scale = Vec3::new((vis.size.x * 0.95).max(16.0), vis.size.y, 1.0);
+                mat.data.params0.w = 1.05;
                 mat.data.params1.z = 1.0; // Telegraph dashed sightline mode!
                 if is_cryo {
-                    mat.data.color_a = Vec4::new(0.45, 3.8, 5.6, 0.92);
-                    mat.data.color_b = Vec4::new(4.4, 5.6, 5.8, 1.0);
-                    light.color = LinearRgba::new(0.28, 0.88, 1.0, 1.0);
+                    mat.data.color_a = Vec4::new(0.85, 4.4, 6.0, 0.96);
+                    mat.data.color_b = Vec4::new(5.6, 5.9, 6.0, 1.0);
+                    light.color = LinearRgba::new(0.35, 0.92, 1.0, 1.0);
+                } else if is_spire {
+                    mat.data.color_a = Vec4::new(3.8, 1.4, 6.0, 0.96);
+                    mat.data.color_b = Vec4::new(5.8, 5.2, 6.0, 1.0);
+                    light.color = LinearRgba::new(0.76, 0.34, 1.0, 1.0);
+                } else if is_aegis {
+                    mat.data.color_a = Vec4::new(5.8, 2.2, 0.55, 0.96);
+                    mat.data.color_b = Vec4::new(6.0, 5.0, 2.2, 1.0);
+                    light.color = LinearRgba::new(1.0, 0.42, 0.22, 1.0);
                 } else {
                     mat.data.color_a = Vec4::new(5.4, 3.2, 0.45, 0.92);
                     mat.data.color_b = Vec4::new(5.8, 5.2, 3.0, 1.0);
                     light.color = LinearRgba::new(1.0, 0.65, 0.18, 1.0);
                 }
-                light.intensity = 1.4 * flash;
+                light.intensity = 1.55 * flash;
             }
             HazardBeamPhase::Active => {
-                let w = (vis.size.x * 1.75).max(28.0) * (0.94 + 0.10 * flash);
+                let w = (vis.size.x * 1.85).max(30.0) * (0.94 + 0.10 * flash);
                 tf.scale = Vec3::new(w, vis.size.y, 1.0);
-                mat.data.params0.w = 1.25;
-                mat.data.params1.z = 0.0; // Full roaring plasma / cryo nitrogen jet!
+                mat.data.params0.w = 1.38;
+                mat.data.params1.z = 0.0; // Full roaring plasma / cryo / electric-violet / crimson-gold jet!
                 if is_cryo {
-                    mat.data.color_a = Vec4::new(0.35 + 0.3 * flash, 3.6, 5.6, 0.98);
-                    mat.data.color_b = Vec4::new(4.6, 5.7, 5.8, 1.0);
-                    light.color = LinearRgba::new(0.24, 0.86, 1.0, 1.0);
+                    mat.data.color_a = Vec4::new(0.55 + 0.45 * flash, 3.9, 6.0, 1.0);
+                    mat.data.color_b = Vec4::new(5.8, 5.95, 6.0, 1.0);
+                    light.color = LinearRgba::new(0.32, 0.94, 1.0, 1.0);
+                } else if is_spire {
+                    mat.data.color_a = Vec4::new(3.8 + 0.6 * flash, 1.2 + 0.4 * flash, 6.0, 1.0);
+                    mat.data.color_b = Vec4::new(5.8, 5.4, 6.0, 1.0);
+                    light.color = LinearRgba::new(0.76, 0.34, 1.0, 1.0);
+                } else if is_aegis {
+                    mat.data.color_a = Vec4::new(5.8, 1.45 + 0.4 * flash, 0.42, 1.0);
+                    mat.data.color_b = Vec4::new(6.0, 5.2, 2.2, 1.0);
+                    light.color = LinearRgba::new(1.0, 0.38, 0.22, 1.0);
                 } else {
                     mat.data.color_a = Vec4::new(5.2, 1.15 + 0.4 * flash, 0.30, 0.98);
                     mat.data.color_b = Vec4::new(5.8, 5.0, 2.8, 1.0);
                     light.color = LinearRgba::new(1.0, 0.30, 0.15, 1.0);
                 }
-                light.intensity = 2.9;
+                light.intensity = 3.2;
             }
         }
     }
 
-    // 4. Breakable Walls: fracture cracks glow hotter (or frostier in Cryo) as HP drops!
+    // 4. Breakable Walls: fracture cracks glow hotter (Foundry), frostier (Cryo), electric-violet (Spire), or crimson-gold (Aegis)!
     let pulse = 0.7 + 0.3 * (t * 14.0).sin();
     for (vis, mut sprite) in &mut wall_cracks {
         let Ok(wall) = walls.get(vis.owner) else {
@@ -4518,6 +6824,18 @@ fn update_stage_feature_visuals(
                 (3.4 + dmg * 1.6) * pulse,
                 (5.2 + dmg * 0.6) * pulse,
             )
+        } else if is_spire {
+            Color::linear_rgb(
+                (3.6 + dmg * 1.6) * pulse,
+                (1.4 + dmg * 2.0) * pulse,
+                (5.6 + dmg * 0.4) * pulse,
+            )
+        } else if is_aegis {
+            Color::linear_rgb(
+                (5.2 + dmg * 0.8) * pulse,
+                (1.6 + dmg * 2.2) * pulse,
+                (0.45 + dmg * 1.1) * pulse,
+            )
         } else {
             Color::linear_rgb(
                 (4.4 + dmg * 1.4) * pulse,
@@ -4528,6 +6846,176 @@ fn update_stage_feature_visuals(
     }
 }
 
+/// Animates Stage 3 [`WindZone`] organic curving air-stream ribbons, scrolling translucent mist
+/// wisps, directional rain/spark streaks, feathered edge shimmer, and telegraph-only chevrons!
+#[allow(clippy::type_complexity)]
+fn update_wind_zone_visuals(
+    time: Res<Time>,
+    state: Res<State<AppState>>,
+    wind_zones: Query<&WindZone>,
+    mut streaks: Query<(&WindStreakVisual, &mut Transform, &mut Sprite)>,
+) {
+    if *state.get() == AppState::Paused {
+        return;
+    }
+    let t = time.elapsed_secs();
+
+    for (streak, mut tf, mut sprite) in &mut streaks {
+        let Ok(wz) = wind_zones.get(streak.owner) else {
+            continue;
+        };
+        let phase = wz.phase();
+        let count = streak.count.max(1) as f32;
+        let lane_frac = ((streak.index as f32 + 0.5) / count) - 0.5;
+        let is_updraft = wz.direction.y.abs() >= wz.direction.x.abs();
+        let base_angle = wz.direction.y.atan2(wz.direction.x);
+        let dir_sign = if is_updraft {
+            if wz.direction.y >= 0.0 { 1.0 } else { -1.0 }
+        } else if wz.direction.x >= 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
+
+        match streak.kind {
+            WindParticleKind::StreamRibbon => {
+                let speed = match phase {
+                    WindZonePhase::Active => 1.85 + (streak.index % 3) as f32 * 0.25,
+                    WindZonePhase::Telegraph => 0.65,
+                    WindZonePhase::Off => 0.15,
+                };
+                let progress = (t * speed + streak.phase_seed).fract();
+                let span_pos = (progress - 0.5) * 1.92;
+                let wave_phase = progress * std::f32::consts::TAU * 1.5 + streak.phase_seed * 3.0;
+                let curl = wave_phase.sin() * 8.5;
+                let slope_tilt = wave_phase.cos() * 0.18;
+                if is_updraft {
+                    tf.translation.x = (lane_frac * wz.half_extents.x * 1.65 + curl).round();
+                    tf.translation.y = (span_pos * dir_sign * wz.half_extents.y).round();
+                } else {
+                    tf.translation.x = (span_pos * dir_sign * wz.half_extents.x).round();
+                    tf.translation.y = (lane_frac * wz.half_extents.y * 1.65 + curl).round();
+                }
+                tf.rotation = Quat::from_rotation_z(base_angle + slope_tilt);
+                let fade = (progress * std::f32::consts::PI).sin().clamp(0.0, 1.0);
+                sprite.color = match phase {
+                    WindZonePhase::Active => {
+                        if is_updraft {
+                            Color::linear_rgba(0.95, 1.75, 2.25, 0.42 * fade)
+                        } else {
+                            Color::linear_rgba(1.25, 1.15, 2.25, 0.40 * fade)
+                        }
+                    }
+                    WindZonePhase::Telegraph => {
+                        let blink = 0.4 + 0.6 * (0.5 + 0.5 * (t * 22.0).sin());
+                        Color::linear_rgba(1.9, 1.25, 3.0, 0.30 * blink * fade)
+                    }
+                    WindZonePhase::Off => Color::srgba(0.8, 0.9, 1.0, 0.0),
+                };
+            }
+            WindParticleKind::MistWisp => {
+                let speed = match phase {
+                    WindZonePhase::Active => 0.95 + (streak.index % 2) as f32 * 0.22,
+                    WindZonePhase::Telegraph => 0.45,
+                    WindZonePhase::Off => 0.12,
+                };
+                let progress = (t * speed + streak.phase_seed).fract();
+                let span_pos = (progress - 0.5) * 1.80;
+                let drift = (t * 2.2 + streak.phase_seed * 4.0).sin() * 11.0;
+                if is_updraft {
+                    tf.translation.x = (lane_frac * wz.half_extents.x * 1.45 + drift).round();
+                    tf.translation.y = (span_pos * dir_sign * wz.half_extents.y).round();
+                } else {
+                    tf.translation.x = (span_pos * dir_sign * wz.half_extents.x).round();
+                    tf.translation.y = (lane_frac * wz.half_extents.y * 1.45 + drift).round();
+                }
+                let breath = 0.85 + 0.28 * (progress * std::f32::consts::PI).sin();
+                tf.scale = Vec3::new(breath, breath, 1.0);
+                let fade = (progress * std::f32::consts::PI).sin().powi(2).clamp(0.0, 1.0);
+                sprite.color = match phase {
+                    WindZonePhase::Active => {
+                        if is_updraft {
+                            Color::srgba(0.76, 0.91, 1.0, 0.18 * fade)
+                        } else {
+                            Color::srgba(0.82, 0.78, 0.98, 0.17 * fade)
+                        }
+                    }
+                    WindZonePhase::Telegraph => Color::srgba(0.85, 0.72, 1.0, 0.13 * fade),
+                    WindZonePhase::Off => Color::srgba(0.78, 0.88, 1.0, 0.03 * fade),
+                };
+            }
+            WindParticleKind::RainSpark => {
+                let speed = match phase {
+                    WindZonePhase::Active => 3.05 + (streak.index % 3) as f32 * 0.45,
+                    WindZonePhase::Telegraph => 1.1,
+                    WindZonePhase::Off => 0.0,
+                };
+                let progress = (t * speed + streak.phase_seed).fract();
+                let span_pos = (progress - 0.5) * 1.96;
+                let jitter = ((streak.index as f32 * 2.3 + t * 5.0).sin()) * 4.0;
+                if is_updraft {
+                    tf.translation.x = (lane_frac * wz.half_extents.x * 1.78 + jitter).round();
+                    tf.translation.y = (span_pos * dir_sign * wz.half_extents.y).round();
+                } else {
+                    tf.translation.x = (span_pos * dir_sign * wz.half_extents.x).round();
+                    tf.translation.y = (lane_frac * wz.half_extents.y * 1.78 + jitter).round();
+                }
+                let fade = (progress * std::f32::consts::PI).sin().clamp(0.0, 1.0);
+                sprite.color = match phase {
+                    WindZonePhase::Active => Color::linear_rgba(1.5, 2.2, 2.8, 0.50 * fade),
+                    WindZonePhase::Telegraph => Color::linear_rgba(2.2, 1.5, 3.4, 0.28 * fade),
+                    WindZonePhase::Off => Color::srgba(0.9, 0.96, 1.0, 0.0),
+                };
+            }
+            WindParticleKind::EdgeShimmer => {
+                // Soft feathered entry/exit mist plumes (idx 0,1 = entry margin; idx 2,3 = exit margin)
+                let is_exit = streak.index >= 2;
+                let side_frac = if streak.index % 2 == 0 { -0.45 } else { 0.45 };
+                let end_sign = if is_exit { dir_sign } else { -dir_sign };
+                let shimmer = 0.5 + 0.5 * (t * 4.2 + streak.phase_seed).sin();
+                if is_updraft {
+                    tf.translation.x = (side_frac * wz.half_extents.x).round();
+                    tf.translation.y = (end_sign * wz.half_extents.y * 0.88).round();
+                    tf.rotation = Quat::IDENTITY;
+                } else {
+                    tf.translation.x = (end_sign * wz.half_extents.x * 0.88).round();
+                    tf.translation.y = (side_frac * wz.half_extents.y).round();
+                    tf.rotation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+                }
+                let alpha = match phase {
+                    WindZonePhase::Active => 0.14 + 0.08 * shimmer,
+                    WindZonePhase::Telegraph => 0.10 + 0.10 * shimmer,
+                    WindZonePhase::Off => 0.03,
+                };
+                sprite.color = if is_updraft {
+                    Color::srgba(0.74, 0.92, 1.0, alpha)
+                } else {
+                    Color::srgba(0.84, 0.76, 1.0, alpha)
+                };
+            }
+            WindParticleKind::TelegraphChevron => {
+                // Directional pulsing chevrons shown ONLY during cyclic WindZonePhase::Telegraph!
+                if phase != WindZonePhase::Telegraph {
+                    sprite.color.set_alpha(0.0);
+                    continue;
+                }
+                let progress = (t * 2.4 + streak.phase_seed).fract();
+                let span_pos = (progress - 0.5) * 1.55;
+                if is_updraft {
+                    tf.translation.x = (lane_frac * wz.half_extents.x * 1.15).round();
+                    tf.translation.y = (span_pos * dir_sign * wz.half_extents.y).round();
+                } else {
+                    tf.translation.x = (span_pos * dir_sign * wz.half_extents.x).round();
+                    tf.translation.y = (lane_frac * wz.half_extents.y * 1.15).round();
+                }
+                let blink = 0.35 + 0.65 * (0.5 + 0.5 * (t * 30.0).sin());
+                let fade = (progress * std::f32::consts::PI).sin().clamp(0.0, 1.0);
+                sprite.color = Color::linear_rgba(2.8, 1.6, 4.4, 0.78 * blink * fade);
+            }
+        }
+    }
+}
+
 /// Animates grounded fighter contact shadows (visible when boots touch deck, hidden airborne)
 /// and shimmering molten slag lava horizon + pouring smelter cascades!
 #[allow(clippy::type_complexity)]
@@ -4535,7 +7023,7 @@ fn update_ground_contact_shadows_and_molten_fx(
     time: Res<Time>,
     state: Res<State<AppState>>,
     bodies: Query<&KinematicBody>,
-    mut shadows: Query<(&GroundContactShadow, &mut Sprite), Without<MoltenFlowVisual>>,
+    mut shadows: Query<(&GroundContactShadow, &mut Transform, &mut Sprite), Without<MoltenFlowVisual>>,
     mut flows: Query<(&MoltenFlowVisual, &mut Transform, &mut Sprite), Without<GroundContactShadow>>,
 ) {
     if *state.get() == AppState::Paused {
@@ -4543,10 +7031,12 @@ fn update_ground_contact_shadows_and_molten_fx(
     }
     let t = time.elapsed_secs();
 
-    for (shadow, mut sprite) in &mut shadows {
+    for (shadow, mut tf, mut sprite) in &mut shadows {
         let Ok(body) = bodies.get(shadow.owner) else {
             continue;
         };
+        let sign = if body.is_gravity_inverted() { -1.0 } else { 1.0 };
+        tf.translation.y = (-body.half_extents.y + 1.0) * sign;
         if body.state == MovementState::Grounded {
             let speed_stretch = (body.speed() * 0.018).min(5.0);
             sprite.color.set_alpha(0.72);
@@ -4565,30 +7055,58 @@ fn update_ground_contact_shadows_and_molten_fx(
             let glow = 0.92 + 0.08 * (t * 3.8).sin();
             tf.translation.x = (flow.base_pos.x + wave_x).round();
             tf.translation.y = (flow.base_pos.y + wave_y).round();
-            sprite.color = if flow.is_cryo {
-                Color::srgba(0.56 * glow, 0.76 * glow, 0.92 * glow, 0.86)
-            } else {
-                Color::srgba(0.66 * glow, 0.48 * glow, 0.35 * glow, 0.90)
+            sprite.color = match flow.stage {
+                StageId::Stage2Cryo => Color::srgba(0.56 * glow, 0.76 * glow, 0.92 * glow, 0.86),
+                StageId::Stage3OrbitalSpire => {
+                    Color::srgba(0.44 * glow, 0.40 * glow, 0.64 * glow, 0.88)
+                }
+                StageId::Stage4AegisPrime => {
+                    Color::srgba(0.68 * glow, 0.36 * glow, 0.44 * glow, 0.88)
+                }
+                StageId::Stage1Foundry => Color::srgba(0.66 * glow, 0.48 * glow, 0.35 * glow, 0.90),
             };
         } else {
             let shimmer = 0.90 + 0.10 * (t * 6.5 + flow.phase).sin();
             let sway = (t * 2.2 + flow.phase).sin() * 1.0;
             tf.translation.x = (flow.base_pos.x + sway).round();
-            sprite.color = if flow.is_cryo {
-                Color::srgba(0.52 * shimmer, 0.76 * shimmer, 0.92 * shimmer, 0.52)
-            } else {
-                Color::srgba(0.62 * shimmer, 0.46 * shimmer, 0.34 * shimmer, 0.58)
+            sprite.color = match flow.stage {
+                StageId::Stage2Cryo => {
+                    Color::srgba(0.52 * shimmer, 0.76 * shimmer, 0.92 * shimmer, 0.52)
+                }
+                StageId::Stage3OrbitalSpire => {
+                    // Cranked-up distant sheet-lightning double-flickers in the storm backdrop
+                    // (strictly dimmed behind foreground titanium/gold platforms for razor readability!)
+                    let primary = ((t * 2.85 + flow.phase * 2.1).sin()).max(0.0).powi(6);
+                    let double_flash = ((t * 5.20 + flow.phase * 3.7).sin()).max(0.0).powi(10);
+                    let flash_wave = (primary + double_flash * 0.75).min(1.0);
+                    let alpha = 0.12 + 0.30 * flash_wave;
+                    Color::srgba(
+                        (0.62 + 0.24 * flash_wave) * shimmer,
+                        (0.50 + 0.30 * flash_wave) * shimmer,
+                        (0.96 + 0.04 * flash_wave) * shimmer,
+                        alpha,
+                    )
+                }
+                StageId::Stage4AegisPrime => {
+                    let rift_pulse = 0.14 + 0.16 * (0.5 + 0.5 * (t * 2.4 + flow.phase).sin());
+                    Color::srgba(0.84 * shimmer, 0.36 * shimmer, 0.32 * shimmer, rift_pulse)
+                }
+                StageId::Stage1Foundry => {
+                    Color::srgba(0.62 * shimmer, 0.46 * shimmer, 0.34 * shimmer, 0.58)
+                }
             };
         }
     }
 }
 
-/// Spawns subtle rising Foundry ember motes (Stage 1) OR drifting Cryo frost flakes (Stage 2)!
+/// Spawns rising Foundry embers (Stage 1), Cryo snowflakes (Stage 2), storm mist (Stage 3),
+/// or swirling 1700s autumn leaves bleeding through the Temporal Fracture (Stage 4)!
 fn spawn_ambient_foundry_embers(
     mut commands: Commands,
     time: Res<Time>,
     state: Res<State<AppState>>,
     campaign: Res<CampaignState>,
+    enc_status: Res<EncounterStatus>,
     mut embers: ResMut<AmbientEmberTimer>,
     cameras: Query<&Transform, With<PixelWorldCamera>>,
 ) {
@@ -4599,47 +7117,138 @@ fn spawn_ambient_foundry_embers(
     if embers.timer > 0.0 {
         return;
     }
-    let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
-    embers.timer = if is_cryo { 0.14 } else { 0.18 };
+    let stage = campaign.active_stage;
+    embers.timer = match stage {
+        StageId::Stage2Cryo => 0.042,
+        StageId::Stage3OrbitalSpire => 0.11,
+        StageId::Stage4AegisPrime => {
+            if enc_status.boss_climax_active {
+                0.038
+            } else if enc_status.boss_phase >= 2 {
+                0.055
+            } else {
+                0.10
+            }
+        }
+        StageId::Stage1Foundry => 0.18,
+    };
     embers.seed = embers.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
 
     let Ok(cam_tf) = cameras.single() else {
         return;
     };
-    let rx = ((embers.seed & 0xFFFF) as f32 / 65535.0) * 600.0 - 300.0;
+    let rx = ((embers.seed & 0xFFFF) as f32 / 65535.0) * 640.0 - 320.0;
     let ry_raw = ((embers.seed >> 16) & 0xFFFF) as f32 / 65535.0;
-    let (pos, vel, color) = if is_cryo {
-        // Gentle drifting sub-zero snowflakes & nitrogen vapor crystals descending from ceiling!
-        let pos = Vec2::new(cam_tf.translation.x + rx, cam_tf.translation.y + 165.0 + ry_raw * 30.0);
-        let vel = Vec2::new(-18.0 + (rx * 0.06).clamp(-14.0, 14.0), -26.0 - (embers.seed % 22) as f32);
-        let col = if embers.seed.is_multiple_of(3) {
-            Color::linear_rgba(0.55, 2.8, 4.4, 0.72)
-        } else {
-            Color::srgba(0.84, 0.94, 1.0, 0.75)
-        };
-        (pos, vel, col)
-    } else {
-        let pos = Vec2::new(cam_tf.translation.x + rx, cam_tf.translation.y + ry_raw * 90.0 - 175.0);
-        let vel = Vec2::new((rx * 0.08).clamp(-18.0, 18.0), 34.0 + (embers.seed % 26) as f32);
-        let col = if embers.seed.is_multiple_of(3) {
-            Color::linear_rgba(0.4, 3.2, 4.8, 0.75)
-        } else {
-            Color::linear_rgba(4.8, 1.9, 0.35, 0.80)
-        };
-        (pos, vel, col)
+
+    // Stage 2: Continuous layered alpine snowfall (far subtle drift + bright crisp diagonal foreground snow!)
+    if stage == StageId::Stage2Cryo {
+        // Layer 1: Distant subtle snowfall behind platforms
+        let far_pos = Vec2::new(
+            cam_tf.translation.x + rx + 40.0,
+            cam_tf.translation.y + 185.0 + ry_raw * 24.0,
+        );
+        let far_vel = Vec2::new(-24.0 - (embers.seed % 14) as f32, -34.0 - (embers.seed % 18) as f32);
+        commands.spawn((
+            HitSpark {
+                velocity: far_vel,
+                lifetime: 4.2,
+                max_lifetime: 4.2,
+            },
+            Sprite {
+                color: Color::srgba(0.84, 0.92, 1.0, 0.56),
+                custom_size: Some(Vec2::new(2.0, 2.0)),
+                ..default()
+            },
+            Transform::from_xyz(far_pos.x, far_pos.y, -5.5),
+            RenderLayers::layer(WORLD_RENDER_LAYER),
+        ));
+        // Layer 2: Crisp bright foreground alpine snowflakes drifting diagonally
+        let fg_rx = ((((embers.seed.wrapping_mul(31)) & 0xFFFF) as f32 / 65535.0) * 680.0) - 300.0;
+        let fg_pos = Vec2::new(
+            cam_tf.translation.x + fg_rx,
+            cam_tf.translation.y + 185.0 + ((embers.seed >> 8) & 0x1F) as f32,
+        );
+        let fg_vel = Vec2::new(-42.0 - (embers.seed % 26) as f32, -52.0 - (embers.seed % 28) as f32);
+        let flake_sz = if embers.seed.is_multiple_of(3) { 3.0 } else { 2.0 };
+        commands.spawn((
+            HitSpark {
+                velocity: fg_vel,
+                lifetime: 3.6,
+                max_lifetime: 3.6,
+            },
+            Sprite {
+                color: Color::srgba(0.96, 0.99, 1.0, 0.88),
+                custom_size: Some(Vec2::new(flake_sz, flake_sz)),
+                ..default()
+            },
+            Transform::from_xyz(fg_pos.x, fg_pos.y, 7.1),
+            RenderLayers::layer(WORLD_RENDER_LAYER),
+        ));
+        return;
+    }
+
+    let (pos, vel, color, size, rot) = match stage {
+        StageId::Stage2Cryo => unreachable!(),
+        StageId::Stage3OrbitalSpire => {
+            // High-altitude windswept storm mist & electric-violet ozone sparks streaking diagonally!
+            let pos = Vec2::new(cam_tf.translation.x + rx + 80.0, cam_tf.translation.y + 160.0 + ry_raw * 30.0);
+            let vel = Vec2::new(-95.0 - (embers.seed % 45) as f32, -85.0 - (embers.seed % 35) as f32);
+            let col = if embers.seed.is_multiple_of(4) {
+                Color::linear_rgba(2.8, 1.1, 4.8, 0.75)
+            } else {
+                Color::srgba(0.76, 0.84, 1.0, 0.45)
+            };
+            (pos, vel, col, Vec2::new(2.0, 2.0), 0.0)
+        }
+        StageId::Stage4AegisPrime => {
+            // Swirling 1700s autumn leaves (amber, burnt-orange, crimson) + temporal gold motes!
+            let pos = Vec2::new(
+                cam_tf.translation.x + rx + 60.0,
+                cam_tf.translation.y + 165.0 + ry_raw * 32.0,
+            );
+            let warp_active = enc_status.boss_climax_active || enc_status.boss_phase >= 2;
+            let swirl_x = if warp_active {
+                -135.0 - ((embers.seed % 95) as f32)
+            } else {
+                -34.0 + ((embers.seed % 44) as f32)
+            };
+            let fall_y = if warp_active {
+                -46.0 + ((embers.seed % 64) as f32) - 32.0
+            } else {
+                -24.0 - (embers.seed % 20) as f32
+            };
+            let (col, sz) = match embers.seed % 4 {
+                0 => (Color::srgba(0.95, 0.48, 0.16, 0.88), Vec2::new(5.0, 3.0)), // burnt-orange autumn leaf
+                1 => (Color::srgba(0.86, 0.22, 0.18, 0.86), Vec2::new(4.0, 3.0)), // crimson maple leaf
+                2 => (Color::srgba(0.96, 0.72, 0.22, 0.88), Vec2::new(5.0, 2.5)), // golden oak leaf
+                _ => (Color::linear_rgba(3.4, 2.2, 0.65, 0.78), Vec2::new(2.5, 2.5)), // temporal spark
+            };
+            let tilt = ((embers.seed & 0xFF) as f32 / 255.0) * std::f32::consts::TAU;
+            (pos, Vec2::new(swirl_x, fall_y), col, sz, tilt)
+        }
+        StageId::Stage1Foundry => {
+            let pos = Vec2::new(cam_tf.translation.x + rx, cam_tf.translation.y + ry_raw * 90.0 - 175.0);
+            let vel = Vec2::new((rx * 0.08).clamp(-18.0, 18.0), 34.0 + (embers.seed % 26) as f32);
+            let col = if embers.seed.is_multiple_of(3) {
+                Color::linear_rgba(0.4, 3.2, 4.8, 0.75)
+            } else {
+                Color::linear_rgba(4.8, 1.9, 0.35, 0.80)
+            };
+            (pos, vel, col, Vec2::new(2.0, 2.0), 0.0)
+        }
     };
     commands.spawn((
         HitSpark {
             velocity: vel,
-            lifetime: 1.55,
-            max_lifetime: 1.55,
+            lifetime: 2.2,
+            max_lifetime: 2.2,
         },
         Sprite {
             color,
-            custom_size: Some(Vec2::new(2.0, 2.0)),
+            custom_size: Some(size),
             ..default()
         },
-        Transform::from_xyz(pos.x, pos.y, -2.5),
+        Transform::from_xyz(pos.x, pos.y, -2.5).with_rotation(Quat::from_rotation_z(rot)),
         RenderLayers::layer(WORLD_RENDER_LAYER),
     ));
 }
@@ -5395,6 +8004,229 @@ fn handle_combat_visual_events(
                     ));
                 }
             }
+            CombatVisualEvent::ChainLightningArc { from, to } => {
+                // Multi-segment crackling electric-violet & white-hot Chain-Lightning bolt!
+                let delta = to - from;
+                let dist = delta.length().max(4.0);
+                let dir = delta / dist;
+                let perp = Vec2::new(-dir.y, dir.x);
+                let segs: usize = 6;
+                let mut prev = from;
+                for i in 1..=segs {
+                    let t = i as f32 / segs as f32;
+                    let jitter = if i == segs {
+                        0.0
+                    } else {
+                        let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+                        sign * (7.0 + ((from.x + i as f32 * 13.0).sin().abs() * 7.0))
+                    };
+                    let next = from.lerp(to, t) + perp * jitter;
+                    let seg_delta = next - prev;
+                    let seg_len = seg_delta.length().max(2.0);
+                    let seg_mid = (prev + next) * 0.5;
+                    let seg_ang = seg_delta.y.atan2(seg_delta.x);
+                    // Outer electric-violet plasma bolt + inner white-hot filament
+                    for (thick, col, z) in [
+                        (4.5_f32, Color::linear_rgb(3.6, 1.1, 5.8), 8.2),
+                        (1.8_f32, Color::linear_rgb(5.8, 5.4, 6.0), 8.3),
+                    ] {
+                        commands.spawn((
+                            SlashArcSeg {
+                                velocity: Vec2::ZERO,
+                                lifetime: 0.16,
+                                max_lifetime: 0.16,
+                                base_len: seg_len + 2.0,
+                            },
+                            Sprite {
+                                color: col,
+                                custom_size: Some(Vec2::new(seg_len + 2.0, thick)),
+                                ..default()
+                            },
+                            Transform::from_xyz(seg_mid.x, seg_mid.y, z)
+                                .with_rotation(Quat::from_rotation_z(seg_ang)),
+                            world_layer.clone(),
+                        ));
+                    }
+                    prev = next;
+                }
+                spawn_ring(&mut commands, &mut vfx_materials, to, 26.0, [3.6, 1.4, 5.8]);
+            }
+            CombatVisualEvent::SingularityNovaDetonate { pos } => {
+                // Core Diamond Crimson-Gold Singularity Nova detonation!
+                shake.add_impulse(0.82, Vec2::Y);
+                spawn_ring(&mut commands, &mut vfx_materials, pos, 92.0, [5.8, 1.45, 0.45]);
+                spawn_ring(&mut commands, &mut vfx_materials, pos, 58.0, [6.0, 4.6, 1.4]);
+                for i in 0..16 {
+                    let a = (i as f32 / 16.0) * std::f32::consts::TAU;
+                    let spd = if i % 2 == 0 { 290.0 } else { 190.0 };
+                    let col = if i % 2 == 0 {
+                        Color::linear_rgb(5.8, 1.5, 0.45)
+                    } else {
+                        Color::linear_rgb(6.0, 4.5, 1.2)
+                    };
+                    let sp = if let Some(ref img) = vfx.star_spark {
+                        Sprite {
+                            image: img.clone(),
+                            color: col,
+                            custom_size: Some(Vec2::new(12.0, 12.0)),
+                            ..default()
+                        }
+                    } else {
+                        Sprite {
+                            color: col,
+                            custom_size: Some(Vec2::new(10.0, 3.0)),
+                            ..default()
+                        }
+                    };
+                    commands.spawn((
+                        HitSpark {
+                            velocity: Vec2::new(a.cos(), a.sin()) * spd,
+                            lifetime: 0.34,
+                            max_lifetime: 0.34,
+                        },
+                        sp,
+                        Transform::from_xyz(pos.x, pos.y, 8.6)
+                            .with_rotation(Quat::from_rotation_z(a)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
+            CombatVisualEvent::GravityFlipWave { inverted } => {
+                // Dramatic golden horizontal wave signaling Architect's Phase 2 Gravity Inversion!
+                let dir_y = if inverted { 1.0_f32 } else { -1.0_f32 };
+                shake.add_impulse(0.45, Vec2::new(0.0, dir_y));
+            }
+            CombatVisualEvent::KillSpark { pos, knockback_dir } => {
+                // Iconic Smash Ultimate crimson-gold "Kill-Spark" lightning flash & camera punch!
+                shake.add_impulse(0.95, knockback_dir);
+                spawn_ring(&mut commands, &mut vfx_materials, pos, 76.0, [6.2, 0.65, 0.35]);
+                spawn_ring(&mut commands, &mut vfx_materials, pos, 44.0, [6.5, 4.8, 1.4]);
+                let base_ang = knockback_dir.y.atan2(knockback_dir.x);
+                // 8 jagged crimson-gold lightning bolts radiating from the impact center!
+                for i in 0..8 {
+                    let a = base_ang + (i as f32 / 8.0) * std::f32::consts::TAU;
+                    let dir = Vec2::new(a.cos(), a.sin());
+                    let is_primary = i % 2 == 0;
+                    let ray_len = if is_primary { 46.0 } else { 28.0 };
+                    let col = if is_primary {
+                        Color::linear_rgb(6.4, 0.55, 0.32)
+                    } else {
+                        Color::linear_rgb(6.4, 4.9, 1.3)
+                    };
+                    commands.spawn((
+                        SlashArcSeg {
+                            velocity: dir * (if is_primary { 210.0 } else { 150.0 }),
+                            base_len: ray_len,
+                            lifetime: 0.24,
+                            max_lifetime: 0.24,
+                        },
+                        Sprite {
+                            color: col,
+                            custom_size: Some(Vec2::new(ray_len, if is_primary { 4.5 } else { 3.0 })),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x + dir.x * 10.0, pos.y + dir.y * 10.0, 9.2)
+                            .with_rotation(Quat::from_rotation_z(a)),
+                        world_layer.clone(),
+                    ));
+                }
+                // Crisp diamond crimson-white starburst core!
+                for i in 0..10 {
+                    let a = (i as f32 / 10.0) * std::f32::consts::TAU;
+                    let col = if i % 2 == 0 {
+                        Color::linear_rgb(6.5, 1.2, 0.45)
+                    } else {
+                        Color::linear_rgb(6.5, 6.0, 3.8)
+                    };
+                    let sp = if let Some(ref img) = vfx.star_spark {
+                        Sprite {
+                            image: img.clone(),
+                            color: col,
+                            custom_size: Some(Vec2::new(15.0, 15.0)),
+                            ..default()
+                        }
+                    } else {
+                        Sprite {
+                            color: col,
+                            custom_size: Some(Vec2::new(12.0, 4.0)),
+                            ..default()
+                        }
+                    };
+                    commands.spawn((
+                        HitSpark {
+                            velocity: Vec2::new(a.cos(), a.sin()) * 260.0 + knockback_dir * 85.0,
+                            lifetime: 0.28,
+                            max_lifetime: 0.28,
+                        },
+                        sp,
+                        Transform::from_xyz(pos.x, pos.y, 9.4)
+                            .with_rotation(Quat::from_rotation_z(a)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
+            CombatVisualEvent::BlinkReticle {
+                target,
+                angle_kind,
+                duration,
+            } => {
+                // Crisp 0.28s electric-violet flash + target reticle signaling VEX-9's next blink angle!
+                spawn_ring(&mut commands, &mut vfx_materials, target, 34.0, [4.6, 1.4, 6.4]);
+                let diag = if angle_kind == 1 {
+                    std::f32::consts::FRAC_PI_2
+                } else {
+                    std::f32::consts::FRAC_PI_4
+                };
+                for k in 0..4 {
+                    let a = diag + (k as f32) * std::f32::consts::FRAC_PI_2;
+                    let dir = Vec2::new(a.cos(), a.sin());
+                    commands.spawn((
+                        SlashArcSeg {
+                            velocity: -dir * 32.0,
+                            base_len: 18.0,
+                            lifetime: duration.max(0.18),
+                            max_lifetime: duration.max(0.18),
+                        },
+                        Sprite {
+                            color: Color::linear_rgb(5.2, 2.2, 6.5),
+                            custom_size: Some(Vec2::new(18.0, 2.5)),
+                            ..default()
+                        },
+                        Transform::from_xyz(target.x + dir.x * 16.0, target.y + dir.y * 16.0, 9.1)
+                            .with_rotation(Quat::from_rotation_z(a)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
+            CombatVisualEvent::FrostShatter { pos } => {
+                // Crystalline glacial frost-shard burst when Borealis's Ice Walls or Icicles shatter!
+                shake.add_impulse(0.32, Vec2::Y);
+                spawn_ring(&mut commands, &mut vfx_materials, pos, 46.0, [0.55, 4.4, 6.2]);
+                for i in 0..12 {
+                    let a = (i as f32 / 12.0) * std::f32::consts::TAU + 0.17;
+                    let spd = 120.0 + ((i % 3) as f32) * 58.0;
+                    let col = if i % 2 == 0 {
+                        Color::linear_rgb(0.65, 4.6, 6.4)
+                    } else {
+                        Color::linear_rgb(4.4, 5.4, 6.2)
+                    };
+                    commands.spawn((
+                        HitSpark {
+                            velocity: Vec2::new(a.cos() * spd, a.sin() * spd + 45.0),
+                            lifetime: 0.34,
+                            max_lifetime: 0.34,
+                        },
+                        Sprite {
+                            color: col,
+                            custom_size: Some(Vec2::new(6.0, 3.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, 8.8)
+                            .with_rotation(Quat::from_rotation_z(a)),
+                        world_layer.clone(),
+                    ));
+                }
+            }
         }
     }
 }
@@ -5516,16 +8348,34 @@ fn update_hit_sparks_and_ko_beams(
 fn update_follow_camera(
     time: Res<Time>,
     state: Res<State<AppState>>,
+    campaign: Res<CampaignState>,
     spawn_point: Res<PlayerSpawnPoint>,
+    checkpoint: Res<crate::enemies::PlayerCheckpoint>,
     enc_status: Res<EncounterStatus>,
     mut restarts: MessageReader<StageRestartEvent>,
+    mut retries: MessageReader<CheckpointRetryEvent>,
     mut switches: MessageReader<StageSwitchEvent>,
     mut shake: ResMut<CameraShake>,
     players: Query<&KinematicBody, With<Player>>,
     mut cameras: Query<(&mut PixelWorldCamera, &mut Transform)>,
 ) {
-    if restarts.read().next().is_some() || switches.read().next().is_some() {
-        let snap = spawn_point.0 + Vec2::new(50.0, 26.0);
+    let switched_stage = switches.read().last().map(|ev| ev.0);
+    let restarted = restarts.read().next().is_some();
+    let retried_checkpoint = retries.read().next().is_some();
+    if switched_stage.is_some() || restarted || retried_checkpoint {
+        let base_spawn = if let Some(st) = switched_stage {
+            st.default_spawn()
+        } else if retried_checkpoint
+            && checkpoint.0 != crate::player::DEFAULT_PLAYER_SPAWN
+            && checkpoint.0.distance_squared(spawn_point.0) > 1.0
+        {
+            checkpoint.0
+        } else if spawn_point.0 == crate::player::DEFAULT_PLAYER_SPAWN {
+            campaign.active_stage.default_spawn()
+        } else {
+            spawn_point.0
+        };
+        let snap = base_spawn + Vec2::new(50.0, 26.0);
         shake.trauma = 0.0;
         for (mut cam, mut transform) in &mut cameras {
             cam.smooth_pos = snap;
@@ -5535,7 +8385,7 @@ fn update_follow_camera(
         }
         return;
     }
-    if *state.get() == AppState::Paused {
+    if matches!(*state.get(), AppState::Paused | AppState::GameOver) {
         return;
     }
     let Ok(body) = players.single() else {
@@ -5618,5 +8468,1864 @@ fn animate_hero_companion_light(
         let y = anchor.y + orbit.angle.sin() * orbit.orbit_radius_y;
         transform.translation.x = x.round();
         transform.translation.y = y.round();
+    }
+}
+
+// ============================================================================
+// Stage 4: AEGIS PRIME (*THE TEMPORAL FRACTURE*) Decorators & Live Visualizers
+// ============================================================================
+
+fn decorate_added_chrono_bells(
+    mut commands: Commands,
+    aegis: Res<AegisArtAssets>,
+    added: Query<(Entity, &ChronoBell), Added<ChronoBell>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    for (entity, bell) in &added {
+        let sp = if let Some(ref img) = aegis.chrono_bell {
+            Sprite {
+                image: img.clone(),
+                color: Color::linear_rgb(1.45, 1.45, 1.45),
+                custom_size: Some(Vec2::new(28.0, 28.0)),
+                ..default()
+            }
+        } else {
+            Sprite {
+                color: Color::linear_rgb(4.6, 3.6, 1.2),
+                custom_size: Some(Vec2::new(20.0, 22.0)),
+                ..default()
+            }
+        };
+        commands
+            .entity(entity)
+            .insert((
+                Transform::from_xyz(bell.center.x, bell.center.y, 1.4),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    ChronoBellVisual { owner: entity },
+                    sp,
+                    PointLight2d {
+                        color: LinearRgba::new(1.0, 0.76, 0.30, 1.0),
+                        intensity: 2.2,
+                        radius: 155.0,
+                        height: 24.0,
+                        falloff: 1.4,
+                    },
+                    Transform::from_xyz(0.0, 0.0, 0.1),
+                    world_layer.clone(),
+                ));
+            });
+    }
+}
+
+fn decorate_added_gravity_flip_gates(
+    mut commands: Commands,
+    added: Query<(Entity, &GravityFlipGate), Added<GravityFlipGate>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    for (entity, gate) in &added {
+        let size = gate.half_extents * 2.0;
+        let is_invert = gate.target_sign < 0.0;
+        let base_col = if is_invert {
+            Color::linear_rgba(4.8, 1.25, 0.45, 0.30)
+        } else {
+            Color::linear_rgba(0.45, 3.6, 4.8, 0.30)
+        };
+        commands
+            .entity(entity)
+            .insert((
+                Sprite {
+                    color: base_col,
+                    custom_size: Some(size),
+                    ..default()
+                },
+                PointLight2d {
+                    color: if is_invert {
+                        LinearRgba::new(1.0, 0.38, 0.22, 1.0)
+                    } else {
+                        LinearRgba::new(0.28, 0.90, 1.0, 1.0)
+                    },
+                    intensity: 1.9,
+                    radius: size.x.max(size.y).clamp(110.0, 220.0),
+                    height: 24.0,
+                    falloff: 1.5,
+                },
+                Transform::from_xyz(gate.center.x, gate.center.y, -2.2),
+                world_layer.clone(),
+            ))
+            .with_children(|parent| {
+                // Crisp crimson-gold energy border bars + animated directional chevrons!
+                for sy in [-1.0_f32, 1.0_f32] {
+                    parent.spawn((
+                        Sprite {
+                            color: if is_invert {
+                                Color::linear_rgb(5.4, 1.6, 0.55)
+                            } else {
+                                Color::linear_rgb(0.45, 4.2, 5.4)
+                            },
+                            custom_size: Some(Vec2::new(size.x, 2.5)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, sy * (gate.half_extents.y - 1.5), 0.2),
+                        world_layer.clone(),
+                    ));
+                }
+                for i in 0..5u32 {
+                    parent.spawn((
+                        GravityFlipGateChevron {
+                            owner: entity,
+                            index: i,
+                        },
+                        Sprite {
+                            color: Color::linear_rgba(5.6, 4.2, 1.2, 0.85),
+                            custom_size: Some(Vec2::new(12.0, 2.5)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 0.0, 0.3),
+                        world_layer.clone(),
+                    ));
+                }
+            });
+    }
+}
+
+fn decorate_added_low_g_zones(
+    mut commands: Commands,
+    added: Query<(Entity, &LowGZone), Added<LowGZone>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    for (entity, zone) in &added {
+        let size = zone.half_extents * 2.0;
+        commands
+            .entity(entity)
+            .insert((
+                Sprite {
+                    color: Color::srgba(0.68, 0.42, 0.92, 0.07),
+                    custom_size: Some(size),
+                    ..default()
+                },
+                Transform::from_xyz(zone.center.x, zone.center.y, -3.4),
+                world_layer.clone(),
+            ))
+            .with_children(|parent| {
+                for sy in [-1.0_f32, 1.0_f32] {
+                    parent.spawn((
+                        Sprite {
+                            color: Color::linear_rgba(3.6, 2.6, 0.85, 0.55),
+                            custom_size: Some(Vec2::new(size.x, 2.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, sy * zone.half_extents.y, 0.1),
+                        world_layer.clone(),
+                    ));
+                }
+            });
+    }
+}
+
+fn decorate_added_singularity_wells(
+    mut commands: Commands,
+    shared_quad: Res<SharedVfxQuadMesh>,
+    mut vfx_materials: ResMut<Assets<VfxEnergyMaterial>>,
+    added: Query<(Entity, &SingularityWell), Added<SingularityWell>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    for (entity, well) in &added {
+        let vortex_mat = vfx_materials.add(VfxEnergyMaterial {
+            data: VfxEnergyUniform {
+                params0: Vec4::new(vfx_mode::CHARGE_VORTEX, 0.0, 1.0, 1.25),
+                params1: Vec4::new(1.0, 1.0, 0.0, 1.0),
+                color_a: Vec4::new(5.2, 1.2, 0.45, 0.85),
+                color_b: Vec4::new(6.0, 4.4, 1.4, 1.0),
+            },
+        });
+        let diam = (well.radius * 0.78).clamp(52.0, 128.0);
+        commands
+            .entity(entity)
+            .insert((
+                Transform::from_xyz(well.center.x, well.center.y, -1.5),
+                Visibility::default(),
+                PointLight2d {
+                    color: LinearRgba::new(1.0, 0.34, 0.22, 1.0),
+                    intensity: 2.5,
+                    radius: well.radius.clamp(120.0, 260.0),
+                    height: 26.0,
+                    falloff: 1.4,
+                },
+            ))
+            .with_children(|parent| {
+                // Dark singularity event-horizon core
+                parent.spawn((
+                    Sprite {
+                        color: Color::srgba(0.04, 0.01, 0.07, 0.96),
+                        custom_size: Some(Vec2::splat(18.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 0.0, 0.3)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
+                    world_layer.clone(),
+                ));
+                // GPU-shader swirling crimson-gold accretion vortex!
+                parent.spawn((
+                    AnimatedVfxEnergy {
+                        phase_offset: well.center.x * 0.02,
+                    },
+                    Mesh2d(shared_quad.0.clone()),
+                    MeshMaterial2d(vortex_mat),
+                    Transform::from_xyz(0.0, 0.0, 0.1).with_scale(Vec3::new(diam, diam, 1.0)),
+                    world_layer.clone(),
+                ));
+                for r in 0..3u32 {
+                    parent.spawn((
+                        SingularityWellVisual {
+                            owner: entity,
+                            ring_idx: r,
+                        },
+                        Sprite {
+                            color: if r == 0 {
+                                Color::linear_rgba(5.6, 1.4, 0.45, 0.72)
+                            } else {
+                                Color::linear_rgba(5.8, 3.8, 0.95, 0.55)
+                            },
+                            custom_size: Some(Vec2::new(26.0 + r as f32 * 12.0, 2.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, 0.0, 0.25),
+                        world_layer.clone(),
+                    ));
+                }
+            });
+    }
+}
+
+fn decorate_added_singularity_nova_orbs(
+    mut commands: Commands,
+    shared_quad: Res<SharedVfxQuadMesh>,
+    mut vfx_materials: ResMut<Assets<VfxEnergyMaterial>>,
+    added: Query<(Entity, &SingularityNovaOrb), Added<SingularityNovaOrb>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    for (entity, _orb) in &added {
+        let orb_mat = vfx_materials.add(VfxEnergyMaterial {
+            data: VfxEnergyUniform {
+                params0: Vec4::new(vfx_mode::CHARGE_VORTEX, 0.0, 1.0, 1.45),
+                params1: Vec4::new(1.0, 1.0, 0.0, 1.0),
+                color_a: Vec4::new(5.8, 1.35, 0.42, 0.96),
+                color_b: Vec4::new(6.0, 4.8, 1.8, 1.0),
+            },
+        });
+        commands
+            .entity(entity)
+            .insert((
+                PointLight2d {
+                    color: LinearRgba::new(1.0, 0.40, 0.20, 1.0),
+                    intensity: 3.4,
+                    radius: 195.0,
+                    height: 24.0,
+                    falloff: 1.35,
+                },
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    SingularityNovaVisual { owner: entity },
+                    AnimatedVfxEnergy { phase_offset: 0.0 },
+                    Mesh2d(shared_quad.0.clone()),
+                    MeshMaterial2d(orb_mat),
+                    Transform::from_xyz(0.0, 0.0, 0.2).with_scale(Vec3::new(44.0, 44.0, 1.0)),
+                    world_layer.clone(),
+                ));
+                parent.spawn((
+                    Sprite {
+                        color: Color::srgba(0.06, 0.01, 0.08, 0.95),
+                        custom_size: Some(Vec2::splat(12.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 0.0, 0.35)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
+                    world_layer.clone(),
+                ));
+            });
+    }
+}
+
+fn decorate_added_boss_hologram_echoes(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut sprite_materials: ResMut<Assets<SpriteLitMaterial>>,
+    added: Query<(Entity, &BossHologramEcho), Added<BossHologramEcho>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    for (entity, echo) in &added {
+        let (pack, foot_offset_y) = match echo.source {
+            EnemyArchetype::FoundryBoss => ("boss", 14.0_f32),
+            EnemyArchetype::CryoBoss => ("borealis", 15.0_f32),
+            EnemyArchetype::VoltBoss => ("vex9", 18.0_f32),
+            _ => ("boss", 14.0_f32),
+        };
+        if let Some(baked) = load_baked_sprite_handles(
+            &asset_server,
+            &mut meshes,
+            &mut sprite_materials,
+            pack,
+            "telegraph",
+        ) {
+            commands
+                .entity(entity)
+                .insert((
+                    PointLight2d {
+                        color: LinearRgba::new(1.0, 0.42, 0.24, 1.0),
+                        intensity: 2.2,
+                        radius: 170.0,
+                        height: 30.0,
+                        falloff: 1.4,
+                    },
+                    Visibility::default(),
+                ))
+                .with_children(|parent| {
+                    parent.spawn((
+                        Name::new(format!("BossHologramVisual_{pack}")),
+                        BossHologramVisual {
+                            owner: entity,
+                            foot_offset_y,
+                        },
+                        baked.animator,
+                        Mesh2d(baked.mesh),
+                        MeshMaterial2d(baked.material),
+                        Transform::from_xyz(0.0, foot_offset_y, 2.2),
+                        world_layer.clone(),
+                    ));
+                });
+        }
+    }
+}
+
+/// Live Two-Eras Platform & Wireframe Renderer (`STAGE4_SPEC.md` Section 1):
+/// Active-era platforms render at `100%` opacity; inactive-era platforms drop to `22%` ghost
+/// opacity with a crisp dashed wireframe outline so the player always reads both eras cleanly!
+#[allow(clippy::type_complexity)]
+fn update_temporal_phase_visuals(
+    time: Res<Time>,
+    world_era: Res<WorldEra>,
+    mut phase_sprites: Query<
+        (&PhaseEraVisual, &mut Sprite),
+        (Without<PhaseEraWireframe>, Without<EraShiftFlashOverlay>),
+    >,
+    mut wireframes: Query<
+        (&PhaseEraWireframe, &mut Sprite),
+        (Without<PhaseEraVisual>, Without<EraShiftFlashOverlay>),
+    >,
+    mut flashes: Query<
+        &mut Sprite,
+        (
+            With<EraShiftFlashOverlay>,
+            Without<PhaseEraVisual>,
+            Without<PhaseEraWireframe>,
+        ),
+    >,
+) {
+    let active = world_era.active;
+    let ghost_pulse = 0.20 + 0.04 * (time.elapsed_secs() * 5.0).sin();
+
+    for (vis, mut sprite) in &mut phase_sprites {
+        if vis.era.is_solid_in(active) {
+            sprite.color = vis.active_color;
+        } else {
+            let mut ghost = vis.active_color;
+            ghost.set_alpha(ghost_pulse);
+            sprite.color = ghost;
+        }
+    }
+
+    let dash_pulse = 0.65 + 0.22 * (time.elapsed_secs() * 6.5).sin();
+    for (wire, mut sprite) in &mut wireframes {
+        if wire.era.is_solid_in(active) {
+            sprite.color.set_alpha(0.0);
+        } else {
+            let mut c = wire.dash_color;
+            c.set_alpha(dash_pulse);
+            sprite.color = c;
+        }
+    }
+
+    // Crisp 3-frame chromatic era-shift screen flash!
+    for mut flash_sp in &mut flashes {
+        if world_era.shift_flash_timer > 0.0 {
+            let frac = (world_era.shift_flash_timer / 0.06).clamp(0.0, 1.0);
+            flash_sp.color = match active {
+                WorldEraKind::Era2085 => Color::srgba(0.98, 0.34, 0.22, 0.28 * frac),
+                WorldEraKind::Era1700 => Color::srgba(0.32, 0.90, 0.96, 0.28 * frac),
+            };
+        } else {
+            flash_sp.color.set_alpha(0.0);
+        }
+    }
+}
+
+/// Animates Stage 4 Chrono Bells, Gravity Flip Gates, Singularity Wells, Singularity Nova orbs,
+/// and THE ARCHITECT's floating crimson-gold halo!
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn update_stage4_mechanic_visuals(
+    time: Res<Time>,
+    state: Res<State<AppState>>,
+    world_era: Res<WorldEra>,
+    bells: Query<&ChronoBell>,
+    gates: Query<&GravityFlipGate>,
+    mut wells: Query<(&SingularityWell, Option<&mut PointLight2d>), Without<ChronoBellVisual>>,
+    novas: Query<&SingularityNovaOrb>,
+    mut bell_vis: Query<
+        (&ChronoBellVisual, &mut Transform, &mut PointLight2d),
+        (
+            Without<SingularityWell>,
+            Without<GravityFlipGateChevron>,
+            Without<SingularityWellVisual>,
+            Without<SingularityNovaVisual>,
+            Without<ArchitectHaloVisual>,
+        ),
+    >,
+    mut gate_chevrons: Query<
+        (&GravityFlipGateChevron, &mut Transform, &mut Sprite),
+        (
+            Without<ChronoBellVisual>,
+            Without<SingularityWellVisual>,
+            Without<SingularityNovaVisual>,
+            Without<ArchitectHaloVisual>,
+        ),
+    >,
+    mut well_vis: Query<
+        (&SingularityWellVisual, &mut Transform, &mut Sprite),
+        (
+            Without<ChronoBellVisual>,
+            Without<GravityFlipGateChevron>,
+            Without<SingularityNovaVisual>,
+            Without<ArchitectHaloVisual>,
+        ),
+    >,
+    mut nova_vis: Query<
+        (&SingularityNovaVisual, &mut Transform),
+        (
+            Without<ChronoBellVisual>,
+            Without<GravityFlipGateChevron>,
+            Without<SingularityWellVisual>,
+            Without<ArchitectHaloVisual>,
+        ),
+    >,
+    mut halos: Query<
+        &mut Transform,
+        (
+            With<ArchitectHaloVisual>,
+            Without<ChronoBellVisual>,
+            Without<GravityFlipGateChevron>,
+            Without<SingularityWellVisual>,
+            Without<SingularityNovaVisual>,
+        ),
+    >,
+) {
+    if *state.get() == AppState::Paused {
+        return;
+    }
+    let t = time.elapsed_secs();
+
+    for (vis, mut tf, mut light) in &mut bell_vis {
+        let Ok(bell) = bells.get(vis.owner) else {
+            continue;
+        };
+        let bob = (t * 3.8 + bell.center.x * 0.02).sin() * 3.0;
+        let ring_sway = if bell.ring_anim_timer > 0.0 {
+            (t * 48.0).sin() * 0.42 * (bell.ring_anim_timer / 0.45).clamp(0.0, 1.0)
+        } else {
+            (t * 2.1).sin() * 0.06
+        };
+        tf.translation.y = bob.round();
+        tf.rotation = Quat::from_rotation_z(ring_sway);
+        light.color = match world_era.active {
+            WorldEraKind::Era2085 => LinearRgba::new(1.0, 0.46, 0.25, 1.0),
+            WorldEraKind::Era1700 => LinearRgba::new(0.32, 0.92, 1.0, 1.0),
+        };
+        light.intensity = if bell.ring_anim_timer > 0.0 { 4.2 } else { 2.0 };
+    }
+
+    for (chev, mut tf, mut sp) in &mut gate_chevrons {
+        let Ok(gate) = gates.get(chev.owner) else {
+            continue;
+        };
+        let lane = ((chev.index as f32 + 0.5) / 5.0) - 0.5;
+        let progress = (t * 1.9 + chev.index as f32 * 0.25).fract();
+        let dir = if gate.target_sign < 0.0 { 1.0 } else { -1.0 };
+        tf.translation.x = (lane * gate.half_extents.x * 1.6).round();
+        tf.translation.y = ((progress - 0.5) * 1.7 * gate.half_extents.y * dir).round();
+        let fade = (1.0 - (progress - 0.5).abs() * 2.0).clamp(0.0, 1.0);
+        sp.color.set_alpha(fade * 0.9);
+    }
+
+    for (well, light_opt) in &mut wells {
+        if let Some(mut light) = light_opt {
+            if well.flare_timer > 0.0 {
+                let flare = (well.flare_timer / 0.55).clamp(0.0, 1.0);
+                light.color = LinearRgba::new(1.0, 0.62 + 0.30 * flare, 0.25 + 0.25 * flare, 1.0);
+                light.intensity = 2.8 + 3.2 * flare;
+            } else if well.surge_timer > 0.0 {
+                let pulse = 0.5 + 0.5 * (t * 20.0).sin();
+                light.color = LinearRgba::new(1.0, 0.45 + 0.30 * pulse, 0.25, 1.0);
+                light.intensity = 3.2 + 1.2 * pulse;
+            } else {
+                light.color = LinearRgba::new(1.0, 0.34, 0.22, 1.0);
+                light.intensity = 2.5;
+            }
+        }
+    }
+
+    for (vis, mut tf, mut sp) in &mut well_vis {
+        let Ok((well, _)) = wells.get(vis.owner) else {
+            continue;
+        };
+        let surge_boost = if well.flare_timer > 0.0 {
+            2.8
+        } else if well.surge_timer > 0.0 {
+            1.85
+        } else {
+            1.0
+        };
+        let speed = (2.6 + vis.ring_idx as f32 * 1.4) * surge_boost;
+        let dir = if vis.ring_idx % 2 == 0 { 1.0 } else { -1.0 };
+        tf.rotation = Quat::from_rotation_z(t * speed * dir);
+        let scale_mult = if well.flare_timer > 0.0 {
+            1.0 + 0.48 * (well.flare_timer / 0.55).clamp(0.0, 1.0)
+        } else if well.surge_timer > 0.0 {
+            1.18 + 0.08 * (t * 22.0).sin()
+        } else {
+            1.0
+        };
+        tf.scale = Vec3::new(scale_mult, scale_mult, 1.0);
+        sp.color = if well.flare_timer > 0.0 {
+            if vis.ring_idx == 0 {
+                Color::linear_rgba(6.2, 4.4, 1.2, 0.96)
+            } else {
+                Color::linear_rgba(0.85, 5.2, 6.0, 0.88)
+            }
+        } else if well.surge_timer > 0.0 {
+            Color::linear_rgba(6.0, 2.8, 0.75, 0.84)
+        } else if vis.ring_idx == 0 {
+            Color::linear_rgba(5.6, 1.4, 0.45, 0.72)
+        } else {
+            Color::linear_rgba(5.8, 3.8, 0.95, 0.55)
+        };
+    }
+
+    for (vis, mut tf) in &mut nova_vis {
+        let Ok(orb) = novas.get(vis.owner) else {
+            continue;
+        };
+        let progress = 1.0 - (orb.pull_timer / 0.65).clamp(0.0, 1.0);
+        let pulse = (t * 24.0).sin() * 3.5;
+        let sz = 44.0 + progress * 34.0 + pulse;
+        tf.scale = Vec3::new(sz, sz, 1.0);
+        tf.rotation = Quat::from_rotation_z(t * 8.5);
+    }
+
+    for mut halo_tf in &mut halos {
+        halo_tf.rotation *= Quat::from_rotation_z(time.delta_secs() * 1.15);
+    }
+}
+
+/// Drives translucent crimson-gold animations on Architect Phase 2 [`BossHologramEcho`] cameos!
+fn update_boss_hologram_visuals(
+    time: Res<Time>,
+    state: Res<State<AppState>>,
+    echoes: Query<&BossHologramEcho>,
+    mut visuals: Query<(
+        &BossHologramVisual,
+        &mut SpriteSheetAnimator,
+        &mut Transform,
+        &MeshMaterial2d<SpriteLitMaterial>,
+    )>,
+    mut materials: ResMut<Assets<SpriteLitMaterial>>,
+) {
+    if *state.get() == AppState::Paused {
+        return;
+    }
+    let dt = time.delta_secs();
+    let shimmer = 0.5 + 0.5 * (time.elapsed_secs() * 26.0).sin();
+
+    for (vis, mut animator, mut tf, mat_handle) in &mut visuals {
+        let Ok(echo) = echoes.get(vis.owner) else {
+            continue;
+        };
+        animator.flip_x = echo.facing < 0.0;
+        let clip = if !echo.attack_fired {
+            "telegraph"
+        } else {
+            match echo.source {
+                EnemyArchetype::FoundryBoss => "down_special",
+                EnemyArchetype::CryoBoss => "neutral_special",
+                EnemyArchetype::VoltBoss => "side_special",
+                _ => "f_smash",
+            }
+        };
+        animator.play(clip);
+        animator.tick(dt);
+        tf.translation.y = vis.foot_offset_y;
+
+        if let Some(mut mat) = materials.get_mut(&mat_handle.0) {
+            let fade = (echo.lifetime / 0.35).clamp(0.0, 1.0);
+            mat.data.tint = Vec4::new(
+                1.85 + 0.45 * shimmer,
+                0.76 + 0.22 * shimmer,
+                0.42 + 0.14 * shimmer,
+                0.66 * fade,
+            );
+            mat.data.fx_params.y = if echo.telegraph_timer > 0.0 {
+                0.15 + 0.20 * shimmer
+            } else {
+                0.35
+            };
+        }
+    }
+}
+
+#[derive(Component)]
+struct ArchitectWarpVeil;
+
+#[derive(Component, Debug, Clone, Copy)]
+struct WarpStarStreak {
+    lane_y: f32,
+    base_speed: f32,
+    phase: f32,
+    length: f32,
+}
+
+#[derive(Component, Debug, Clone, Copy)]
+struct WarpDebrisPiece {
+    lane_y: f32,
+    speed: f32,
+    rot_speed: f32,
+    phase: f32,
+}
+
+#[derive(Component)]
+struct TransitLaneWarningVisual {
+    owner: Entity,
+}
+
+#[derive(Component)]
+struct TransitShuttleVisual {
+    owner: Entity,
+}
+
+#[derive(Component)]
+struct IcicleGlintVisual {
+    owner: Entity,
+}
+
+#[derive(Component)]
+struct IcicleSpearVisual;
+
+#[derive(Component)]
+struct Vex9DecoyVisual {
+    owner: Entity,
+}
+
+/// Attaches the flashing amber telegraph lane strip + sleek high-speed Sky-Shuttle chassis
+/// to every Stage 3 [`ArenaTransitHazard`]!
+fn decorate_added_transit_hazards(
+    mut commands: Commands,
+    added: Query<(Entity, &ArenaTransitHazard), Added<ArenaTransitHazard>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    for (entity, hazard) in &added {
+        let span_w = (hazard.max_x - hazard.min_x).max(120.0);
+        let mid_x = (hazard.min_x + hazard.max_x) * 0.5;
+        commands.spawn((
+            Name::new("TransitLaneWarningBeam"),
+            StageWorldEntity,
+            TransitLaneWarningVisual { owner: entity },
+            Sprite {
+                color: Color::srgba(1.0, 0.68, 0.12, 0.0),
+                custom_size: Some(Vec2::new(span_w, 16.0)),
+                ..default()
+            },
+            Transform::from_xyz(mid_x, hazard.lane_y, -2.0),
+            world_layer.clone(),
+        ));
+        let sw = hazard.shuttle_half_size.x * 2.0;
+        let sh = hazard.shuttle_half_size.y * 2.0;
+        commands
+            .spawn((
+                Name::new("TransitSkyShuttleChassis"),
+                StageWorldEntity,
+                TransitShuttleVisual { owner: entity },
+                Sprite {
+                    color: Color::srgb(0.24, 0.28, 0.38),
+                    custom_size: Some(Vec2::new(sw, sh)),
+                    ..default()
+                },
+                Transform::from_xyz(hazard.min_x - 140.0, hazard.lane_y, 2.6),
+                Visibility::Hidden,
+                world_layer.clone(),
+            ))
+            .with_children(|p| {
+                // Bright golden safety roof rail (clearly signals ridable top!)
+                p.spawn((
+                    Sprite {
+                        color: Color::linear_rgb(4.4, 3.3, 0.7),
+                        custom_size: Some(Vec2::new(sw - 6.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, sh * 0.5 - 1.5, 0.2),
+                    world_layer.clone(),
+                ));
+                // Glowing electric-amber nose & thruster streak
+                p.spawn((
+                    Sprite {
+                        color: Color::linear_rgb(5.2, 2.2, 0.45),
+                        custom_size: Some(Vec2::new(sw + 14.0, 5.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, -2.0, -0.1),
+                    world_layer.clone(),
+                ));
+            });
+    }
+}
+
+/// Decorates Pass B Boss Arena Hazards: Borealis's [`BreakableIceWall`], [`FreezingFloorZone`],
+/// [`FallingIcicle`], and VEX-9's translucent electric-violet [`Vex9DecoyClone`]!
+#[allow(clippy::too_many_arguments)]
+fn decorate_added_boss_arena_hazards(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut sprite_materials: ResMut<Assets<SpriteLitMaterial>>,
+    added_ice_walls: Query<(Entity, &BreakableIceWall), Added<BreakableIceWall>>,
+    added_frost_zones: Query<(Entity, &FreezingFloorZone), Added<FreezingFloorZone>>,
+    added_icicles: Query<(Entity, &FallingIcicle), Added<FallingIcicle>>,
+    added_decoys: Query<(Entity, &Vex9DecoyClone), Added<Vex9DecoyClone>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+
+    for (entity, wall) in &added_ice_walls {
+        let size = wall.half_extents * 2.0;
+        commands
+            .entity(entity)
+            .insert((
+                Sprite {
+                    color: Color::srgba(0.55, 0.88, 1.0, 0.92),
+                    custom_size: Some(size),
+                    ..default()
+                },
+                PointLight2d {
+                    color: LinearRgba::new(0.32, 0.86, 1.0, 1.0),
+                    intensity: 1.9,
+                    radius: 115.0,
+                    height: 24.0,
+                    falloff: 1.5,
+                },
+                world_layer.clone(),
+            ))
+            .with_children(|p| {
+                // Crystalline bright cyan inner ridge & jagged ice crown
+                p.spawn((
+                    Sprite {
+                        color: Color::linear_rgba(0.85, 4.4, 6.0, 0.82),
+                        custom_size: Some(Vec2::new(6.0, size.y - 8.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(-3.0, 0.0, 0.2),
+                    world_layer.clone(),
+                ));
+                p.spawn((
+                    Sprite {
+                        color: Color::linear_rgba(2.2, 5.0, 6.2, 0.90),
+                        custom_size: Some(Vec2::new(size.x + 2.0, 4.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, wall.half_extents.y - 2.0, 0.3),
+                    world_layer.clone(),
+                ));
+            });
+    }
+
+    for (entity, zone) in &added_frost_zones {
+        let w = (zone.max_x - zone.min_x).max(40.0);
+        commands
+            .entity(entity)
+            .insert((
+                Sprite {
+                    color: Color::linear_rgba(0.45, 3.6, 5.6, 0.52),
+                    custom_size: Some(Vec2::new(w, 8.0)),
+                    ..default()
+                },
+                world_layer.clone(),
+            ))
+            .with_children(|p| {
+                p.spawn((
+                    Sprite {
+                        color: Color::linear_rgba(1.8, 5.0, 6.4, 0.82),
+                        custom_size: Some(Vec2::new(w, 2.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 3.0, 0.1),
+                    world_layer.clone(),
+                ));
+            });
+    }
+
+    for (entity, _icicle) in &added_icicles {
+        commands.entity(entity).with_children(|p| {
+            // Glinting diamond ceiling telegraph marker
+            p.spawn((
+                IcicleGlintVisual { owner: entity },
+                Sprite {
+                    color: Color::linear_rgba(1.2, 5.2, 6.6, 0.95),
+                    custom_size: Some(Vec2::new(14.0, 14.0)),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 0.0, 0.2)
+                    .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
+                world_layer.clone(),
+            ));
+            // Razor-sharp descending ice spear
+            p.spawn((
+                IcicleSpearVisual,
+                Sprite {
+                    color: Color::linear_rgba(0.75, 4.4, 6.2, 0.96),
+                    custom_size: Some(Vec2::new(10.0, 26.0)),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, -8.0, 0.1),
+                world_layer.clone(),
+            ));
+        });
+    }
+
+    for (entity, _decoy) in &added_decoys {
+        if let Some(baked) = load_baked_sprite_handles(
+            &asset_server,
+            &mut meshes,
+            &mut sprite_materials,
+            "vex9",
+            "telegraph",
+        ) {
+            commands
+                .entity(entity)
+                .insert(PointLight2d {
+                    color: LinearRgba::new(0.76, 0.34, 1.0, 1.0),
+                    intensity: 1.7,
+                    radius: 120.0,
+                    height: 24.0,
+                    falloff: 1.5,
+                })
+                .with_children(|p| {
+                    p.spawn((
+                        Name::new("Vex9DecoySprite"),
+                        Vex9DecoyVisual { owner: entity },
+                        baked.animator,
+                        Mesh2d(baked.mesh),
+                        MeshMaterial2d(baked.material),
+                        Transform::from_xyz(0.0, 18.0, 1.8),
+                        world_layer.clone(),
+                    ));
+                });
+        }
+    }
+}
+
+/// Animates Pass B dynamic arena platforms (`CollapsingPlatform`, `DynamicBossPlatform`),
+/// Stage 3 `ArenaTransitHazard` warning beams/shuttles, Borealis `FallingIcicle`s, and VEX-9 `Vex9DecoyClone`s!
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn update_pass_b_arena_and_boss_visuals(
+    mut commands: Commands,
+    time: Res<Time>,
+    state: Res<State<AppState>>,
+    collapsing_q: Query<(&CollapsingPlatform, &Children)>,
+    dynamic_q: Query<(&DynamicBossPlatform, &Children)>,
+    hazards_q: Query<&ArenaTransitHazard>,
+    icicles_q: Query<&FallingIcicle>,
+    decoys_q: Query<&Vex9DecoyClone>,
+    mut child_sprites: Query<
+        (&mut Sprite, &mut Transform),
+        (
+            Without<TransitLaneWarningVisual>,
+            Without<TransitShuttleVisual>,
+            Without<IcicleGlintVisual>,
+            Without<IcicleSpearVisual>,
+            Without<Vex9DecoyVisual>,
+        ),
+    >,
+    mut transit_lanes: Query<
+        (Entity, &TransitLaneWarningVisual, &mut Sprite),
+        (
+            Without<TransitShuttleVisual>,
+            Without<IcicleGlintVisual>,
+            Without<IcicleSpearVisual>,
+        ),
+    >,
+    mut transit_shuttles: Query<
+        (Entity, &TransitShuttleVisual, &mut Transform, &mut Visibility),
+        (
+            Without<TransitLaneWarningVisual>,
+            Without<IcicleGlintVisual>,
+            Without<IcicleSpearVisual>,
+        ),
+    >,
+    mut icicle_glints: Query<
+        (&IcicleGlintVisual, &mut Sprite, &mut Transform),
+        (
+            Without<TransitLaneWarningVisual>,
+            Without<TransitShuttleVisual>,
+            Without<IcicleSpearVisual>,
+        ),
+    >,
+    mut decoy_visuals: Query<(
+        &Vex9DecoyVisual,
+        &mut SpriteSheetAnimator,
+        &MeshMaterial2d<SpriteLitMaterial>,
+    )>,
+    mut materials: ResMut<Assets<SpriteLitMaterial>>,
+) {
+    if *state.get() == AppState::Paused {
+        return;
+    }
+    let dt = time.delta_secs();
+    let t = time.elapsed_secs();
+
+    // 1. Stage 2 Collapsing Ice Ledges: jitter & white-cyan crack flash -> ghost fade when broken!
+    for (ledge, children) in &collapsing_q {
+        let shake_x = if ledge.is_cracking() {
+            (t * 95.0).sin() * (1.2 + ledge.crack_progress() * 2.2)
+        } else {
+            0.0
+        };
+        let flash = 0.5 + 0.5 * (t * 36.0).sin();
+        for child in children.iter() {
+            if let Ok((mut sp, mut tf)) = child_sprites.get_mut(child) {
+                match ledge.state {
+                    CollapsingPlatformState::Intact => {
+                        sp.color = Color::srgba(0.84, 0.96, 1.0, 1.0);
+                        if tf.translation.x.abs() < 8.0 {
+                            tf.translation.x = 0.0;
+                        }
+                    }
+                    CollapsingPlatformState::Cracking { .. } => {
+                        sp.color = Color::linear_rgba(
+                            1.2 + flash * 3.0,
+                            2.4 + flash * 2.8,
+                            3.6 + flash * 2.6,
+                            1.0,
+                        );
+                        if tf.translation.x.abs() < 8.0 {
+                            tf.translation.x = shake_x;
+                        }
+                    }
+                    CollapsingPlatformState::Broken { .. } => {
+                        sp.color = Color::srgba(0.50, 0.84, 1.0, 0.14);
+                        if tf.translation.x.abs() < 8.0 {
+                            tf.translation.x = 0.0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Stage 4 Architect Dynamic Shifting Platforms: crisp 0.75s flickering wireframe warning!
+    let flicker_on = ((t * 24.0) as u32).is_multiple_of(2);
+    for (dyn_plat, children) in &dynamic_q {
+        for child in children.iter() {
+            if let Ok((mut sp, _)) = child_sprites.get_mut(child) {
+                match dyn_plat.state {
+                    DynamicPlatformPhase::Solid => {
+                        sp.color = Color::srgba(0.98, 0.95, 0.88, 1.0);
+                    }
+                    DynamicPlatformPhase::TelegraphDespawn { .. } => {
+                        sp.color = if flicker_on {
+                            Color::linear_rgba(5.6, 1.6, 0.45, 0.95)
+                        } else {
+                            Color::srgba(0.95, 0.72, 0.25, 0.30)
+                        };
+                    }
+                    DynamicPlatformPhase::PhasedOut { .. } => {
+                        sp.color = Color::srgba(0.95, 0.42, 0.25, 0.14);
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Stage 3 ArenaTransitHazard lane warning & streaking Sky-Shuttle chassis
+    let warn_pulse = 0.35 + 0.55 * (t * 22.0).sin().abs();
+    for (vis_e, lane, mut sp) in &mut transit_lanes {
+        let Ok(hazard) = hazards_q.get(lane.owner) else {
+            commands.entity(vis_e).despawn();
+            continue;
+        };
+        match hazard.phase {
+            TransitHazardPhase::Telegraph { .. } => {
+                sp.color = Color::linear_rgba(5.4, 2.6, 0.35, warn_pulse);
+            }
+            TransitHazardPhase::Sweeping { .. } => {
+                sp.color = Color::linear_rgba(4.2, 1.6, 0.25, 0.22);
+            }
+            TransitHazardPhase::Idle { .. } => {
+                sp.color = Color::srgba(1.0, 0.65, 0.12, 0.0);
+            }
+        }
+    }
+    for (vis_e, shuttle, mut tf, mut vis) in &mut transit_shuttles {
+        let Ok(hazard) = hazards_q.get(shuttle.owner) else {
+            commands.entity(vis_e).despawn();
+            continue;
+        };
+        if let Some(sx) = hazard.shuttle_x() {
+            *vis = Visibility::Visible;
+            tf.translation.x = sx.round();
+            tf.translation.y = hazard.lane_y.round();
+            tf.scale.x = if hazard.dir < 0.0 { -1.0 } else { 1.0 };
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+
+    // 4. Borealis Ceiling Icicle glinting telegraph marker pulse
+    let glint_pulse = 0.65 + 0.55 * (t * 32.0).sin().abs();
+    for (glint, mut sp, mut tf) in &mut icicle_glints {
+        if let Ok(icicle) = icicles_q.get(glint.owner) {
+            if icicle.falling {
+                sp.color.set_alpha(0.0);
+            } else {
+                sp.color = Color::linear_rgba(1.8, 5.4, 6.8, 0.92);
+                tf.scale = Vec3::splat(glint_pulse);
+            }
+        }
+    }
+
+    // 5. VEX-9 translucent electric-violet Holographic Decoy Clones
+    let shimmer = 0.5 + 0.5 * (t * 30.0).sin();
+    for (vis, mut animator, mat_handle) in &mut decoy_visuals {
+        let Ok(decoy) = decoys_q.get(vis.owner) else {
+            continue;
+        };
+        animator.flip_x = decoy.facing < 0.0;
+        animator.play(if decoy.slashed { "side_special" } else { "telegraph" });
+        animator.tick(dt);
+        if let Some(mut mat) = materials.get_mut(&mat_handle.0) {
+            let fade = (decoy.lifetime / 0.30).clamp(0.0, 1.0);
+            mat.data.tint = Vec4::new(
+                1.55 + 0.45 * shimmer,
+                0.68 + 0.25 * shimmer,
+                2.85 + 0.60 * shimmer,
+                0.58 * fade,
+            );
+            mat.data.fx_params.y = 0.35 + 0.20 * shimmer;
+        }
+    }
+}
+
+/// Transitions Stage 4's Architect boss backdrop into a high-speed warping space-time starfield
+/// & crimson-gold temporal tunnel with hurtling 1700s debris during Phases 2 (`< 65%`) & 3 (`< 25%`)!
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn update_architect_warp_backdrop(
+    time: Res<Time>,
+    state: Res<State<AppState>>,
+    campaign: Res<CampaignState>,
+    bosses: Query<(&EnemyFighter, &BossState)>,
+    cameras: Query<&Transform, With<PixelWorldCamera>>,
+    mut veils: Query<
+        (&mut Transform, &mut Sprite, &mut Visibility),
+        (
+            With<ArchitectWarpVeil>,
+            Without<PixelWorldCamera>,
+            Without<WarpStarStreak>,
+            Without<WarpDebrisPiece>,
+        ),
+    >,
+    mut stars: Query<
+        (&WarpStarStreak, &mut Transform, &mut Sprite, &mut Visibility),
+        (
+            Without<PixelWorldCamera>,
+            Without<ArchitectWarpVeil>,
+            Without<WarpDebrisPiece>,
+        ),
+    >,
+    mut debris: Query<
+        (&WarpDebrisPiece, &mut Transform, &mut Visibility),
+        (
+            Without<PixelWorldCamera>,
+            Without<ArchitectWarpVeil>,
+            Without<WarpStarStreak>,
+        ),
+    >,
+) {
+    if *state.get() == AppState::Paused || campaign.active_stage != StageId::Stage4AegisPrime {
+        return;
+    }
+    let arch_phase = bosses
+        .iter()
+        .find(|(f, _)| f.archetype == EnemyArchetype::ArchitectBoss)
+        .map_or(0, |(_, b)| b.phase);
+    let warp_active = arch_phase >= 2;
+    let Ok(cam_tf) = cameras.single() else {
+        return;
+    };
+    let cam_x = cam_tf.translation.x;
+    let cam_y = cam_tf.translation.y;
+    let t = time.elapsed_secs();
+    let speed_mult = if arch_phase >= 3 { 1.75 } else { 1.0 };
+
+    for (mut tf, mut sp, mut vis) in &mut veils {
+        if warp_active {
+            *vis = Visibility::Visible;
+            tf.translation.x = cam_x;
+            tf.translation.y = cam_y;
+            let pulse = 0.5 + 0.5 * (t * 4.5).sin();
+            sp.color = if arch_phase >= 3 {
+                Color::srgba(0.18 + 0.06 * pulse, 0.04, 0.08, 0.72)
+            } else {
+                Color::srgba(0.08, 0.03, 0.14 + 0.05 * pulse, 0.62)
+            };
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+
+    for (star, mut tf, mut sp, mut vis) in &mut stars {
+        if warp_active {
+            *vis = Visibility::Visible;
+            let span = 760.0_f32;
+            let sx = ((star.phase - t * star.base_speed * speed_mult).rem_euclid(span)) - span * 0.5;
+            tf.translation.x = (cam_x + sx).round();
+            tf.translation.y = (cam_y + star.lane_y).round();
+            sp.custom_size = Some(Vec2::new(star.length * speed_mult, 2.0));
+            sp.color = if arch_phase >= 3 {
+                Color::linear_rgba(5.6, 2.2, 0.85, 0.90)
+            } else {
+                Color::linear_rgba(4.4, 3.6, 1.8, 0.80)
+            };
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+
+    for (piece, mut tf, mut vis) in &mut debris {
+        if warp_active {
+            *vis = Visibility::Visible;
+            let span = 780.0_f32;
+            let dx = ((piece.phase - t * piece.speed * speed_mult).rem_euclid(span)) - span * 0.5;
+            let bob = (t * 2.4 + piece.phase).sin() * 14.0;
+            tf.translation.x = (cam_x + dx).round();
+            tf.translation.y = (cam_y + piece.lane_y + bob).round();
+            tf.rotation = Quat::from_rotation_z(t * piece.rot_speed * speed_mult + piece.phase);
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+}
+
+/// Decorates Stage 2 parked [`SnowmobileSpawn`] staging pads, [`SnowmobileDismountZone`]
+/// cliff-kicker jump markers, and flying unmanned [`RunawaySnowmobile`] projectiles.
+#[allow(clippy::type_complexity)]
+fn decorate_added_snowmobile_entities(
+    mut commands: Commands,
+    cryo: Res<CryoArtAssets>,
+    added_spawns: Query<(Entity, &SnowmobileSpawn), Added<SnowmobileSpawn>>,
+    added_dismounts: Query<(Entity, &SnowmobileDismountZone), Added<SnowmobileDismountZone>>,
+    added_runaways: Query<(Entity, &RunawaySnowmobile), Added<RunawaySnowmobile>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+
+    for (entity, spawn) in &added_spawns {
+        let sled_sp = if let Some(ref img) = cryo.snowmobile {
+            Sprite {
+                image: img.clone(),
+                custom_size: Some(Vec2::new(72.0, 34.0)),
+                ..default()
+            }
+        } else {
+            Sprite {
+                color: Color::srgb(0.86, 0.94, 1.0),
+                custom_size: Some(Vec2::new(64.0, 24.0)),
+                ..default()
+            }
+        };
+        commands
+            .entity(entity)
+            .insert((
+                SnowmobileSpawnVisual { owner: entity },
+                sled_sp,
+                Transform::from_xyz(spawn.pos.x, spawn.pos.y + 17.0, 1.8),
+                world_layer.clone(),
+            ))
+            .with_children(|parent| {
+                // Staging pad glowing cyan/amber beacon strip beneath parked Snowmobile
+                parent.spawn((
+                    Sprite {
+                        color: Color::linear_rgba(0.45, 4.0, 5.4, 0.85),
+                        custom_size: Some(Vec2::new(78.0, 4.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, -16.0, -0.2),
+                    world_layer.clone(),
+                ));
+                parent.spawn((
+                    PointLight2d {
+                        color: LinearRgba::new(0.45, 0.92, 1.0, 1.0),
+                        intensity: 1.85,
+                        radius: 145.0,
+                        height: 22.0,
+                        falloff: 1.4,
+                    },
+                    Transform::from_xyz(8.0, 6.0, 0.1),
+                ));
+            });
+    }
+
+    for (entity, zone) in &added_dismounts {
+        // Dramatic alpine cliff-kicker amber/cyan jump chevron signposts!
+        commands
+            .entity(entity)
+            .insert((
+                Transform::from_xyz(zone.center.x, zone.center.y, 0.4),
+                Visibility::default(),
+            ))
+            .with_children(|parent| {
+                for i in 0..3 {
+                    let off_y = -24.0 + i as f32 * 22.0;
+                    parent.spawn((
+                        Sprite {
+                            color: Color::linear_rgba(5.2, 2.8, 0.45, 0.88),
+                            custom_size: Some(Vec2::new(22.0, 4.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, off_y, 0.1)
+                            .with_rotation(Quat::from_rotation_z(0.55)),
+                        world_layer.clone(),
+                    ));
+                }
+            });
+    }
+
+    for (entity, sled) in &added_runaways {
+        let sled_sp = if let Some(ref img) = cryo.snowmobile {
+            Sprite {
+                image: img.clone(),
+                custom_size: Some(Vec2::new(72.0, 34.0)),
+                ..default()
+            }
+        } else {
+            Sprite {
+                color: Color::linear_rgb(5.2, 2.4, 0.45),
+                custom_size: Some(Vec2::new(64.0, 24.0)),
+                ..default()
+            }
+        };
+        commands
+            .entity(entity)
+            .insert((
+                sled_sp,
+                Transform::from_xyz(sled.pos.x, sled.pos.y, 2.5),
+                world_layer.clone(),
+            ))
+            .with_children(|parent| {
+                parent.spawn((
+                    Sprite {
+                        color: Color::linear_rgba(5.6, 2.4, 0.35, 0.96),
+                        custom_size: Some(Vec2::new(34.0, 11.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(-44.0, 0.0, -0.1),
+                    world_layer.clone(),
+                ));
+                parent.spawn((
+                    PointLight2d {
+                        color: LinearRgba::new(1.0, 0.56, 0.18, 1.0),
+                        intensity: 2.6,
+                        radius: 170.0,
+                        height: 24.0,
+                        falloff: 1.3,
+                    },
+                    Transform::from_xyz(12.0, 2.0, 0.1),
+                ));
+            });
+    }
+}
+
+/// Drives mounted 2085 Snowmobile sprite, active forward 2D headlight cone/light, Turbo Boost
+/// exhaust flame, parked staging visibility, continuous snow-spray roostertail particles, and
+/// crisp white alpine snow-kick puffs whenever Levy dashes/slides on Stage 2 snow!
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn update_snowmobile_and_alpine_visuals(
+    mut commands: Commands,
+    time: Res<Time>,
+    state: Res<State<AppState>>,
+    campaign: Res<CampaignState>,
+    vfx: Res<VfxArtAssets>,
+    mut spray: ResMut<SnowSprayTimer>,
+    players: Query<(&KinematicBody, &SnowmobileRider), With<Player>>,
+    spawns: Query<&SnowmobileSpawn>,
+    mut spawn_vis: Query<
+        (&SnowmobileSpawnVisual, &mut Visibility),
+        (
+            Without<SnowmobileRiderVisual>,
+            Without<SnowmobileHeadlightCone>,
+            Without<SnowmobileTurboFlame>,
+        ),
+    >,
+    mut sled_vis: Query<
+        &mut Visibility,
+        (
+            With<SnowmobileRiderVisual>,
+            Without<SnowmobileSpawnVisual>,
+            Without<SnowmobileHeadlightCone>,
+            Without<SnowmobileTurboFlame>,
+        ),
+    >,
+    mut cone_vis: Query<
+        (&mut Visibility, &mut Sprite),
+        (
+            With<SnowmobileHeadlightCone>,
+            Without<SnowmobileSpawnVisual>,
+            Without<SnowmobileRiderVisual>,
+            Without<SnowmobileTurboFlame>,
+        ),
+    >,
+    mut headlight_lights: Query<&mut PointLight2d, With<SnowmobileHeadlightLight>>,
+    mut flame_vis: Query<
+        (&mut Visibility, &mut Sprite, &mut Transform),
+        (
+            With<SnowmobileTurboFlame>,
+            Without<SnowmobileSpawnVisual>,
+            Without<SnowmobileRiderVisual>,
+            Without<SnowmobileHeadlightCone>,
+        ),
+    >,
+) {
+    if *state.get() == AppState::Paused {
+        return;
+    }
+
+    // Hide parked SnowmobileSpawn sprite once Levy has mounted it
+    for (marker, mut vis) in &mut spawn_vis {
+        if let Ok(sp) = spawns.get(marker.owner) {
+            *vis = if sp.mounted {
+                Visibility::Hidden
+            } else {
+                Visibility::Visible
+            };
+        }
+    }
+
+    let Ok((body, rider)) = players.single() else {
+        return;
+    };
+
+    let t = time.elapsed_secs();
+    let mounted = rider.mounted;
+    let boosting = rider.is_boosting();
+
+    for mut vis in &mut sled_vis {
+        *vis = if mounted {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+    }
+    for (mut vis, mut sp) in &mut cone_vis {
+        *vis = if mounted {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+        if mounted {
+            let flicker = 0.94 + 0.06 * (t * 28.0).sin();
+            sp.color = Color::linear_rgba(
+                1.9 * flicker,
+                2.2 * flicker,
+                2.7 * flicker,
+                if boosting { 0.30 } else { 0.22 },
+            );
+        }
+    }
+    for mut light in &mut headlight_lights {
+        light.intensity = if mounted {
+            if boosting { 2.85 } else { 2.35 }
+        } else {
+            0.0
+        };
+    }
+    for (mut vis, mut sp, mut tf) in &mut flame_vis {
+        if mounted {
+            *vis = Visibility::Visible;
+            let pulse = 0.78 + 0.22 * (t * 42.0).sin();
+            if boosting {
+                sp.color = if ((t * 32.0) as u32).is_multiple_of(2) {
+                    Color::linear_rgba(5.6, 2.6, 0.45, 0.96)
+                } else {
+                    Color::linear_rgba(0.48, 4.4, 5.8, 0.96)
+                };
+                sp.custom_size = Some(Vec2::new(34.0 * pulse, 11.0));
+                tf.translation.x = -48.0;
+            } else {
+                sp.color = Color::linear_rgba(0.45, 3.4, 5.2, 0.72);
+                sp.custom_size = Some(Vec2::new(14.0 * pulse, 6.0));
+                tf.translation.x = -39.0;
+            }
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+
+    if *state.get() != AppState::Playing {
+        return;
+    }
+
+    spray.timer -= time.delta_secs();
+    if spray.timer > 0.0 {
+        return;
+    }
+
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    let speed = body.speed();
+    let is_alpine = campaign.active_stage == StageId::Stage2Cryo;
+
+    if mounted && body.state == MovementState::Grounded && speed >= 110.0 {
+        // Continuous Snowmobile rear snow-spray roostertail + turbo exhaust sparks!
+        spray.timer = if boosting { 0.028 } else { 0.042 };
+        spray.seed = spray.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let jitter_y = ((spray.seed & 0xFF) as f32 / 255.0) * 60.0;
+        let rear_pos = Vec2::new(body.position.x - 24.0, body.feet_y() + 4.0);
+        for i in 0..2 {
+            let puff_sz = if i == 0 { 11.0 } else { 7.0 };
+            let sp = if let Some(ref img) = vfx.smoke_puff {
+                Sprite {
+                    image: img.clone(),
+                    color: Color::srgba(0.96, 0.99, 1.0, 0.90),
+                    custom_size: Some(Vec2::new(puff_sz, puff_sz)),
+                    ..default()
+                }
+            } else {
+                Sprite {
+                    color: Color::srgba(0.96, 0.99, 1.0, 0.90),
+                    custom_size: Some(Vec2::new(5.0, 5.0)),
+                    ..default()
+                }
+            };
+            commands.spawn((
+                HitSpark {
+                    velocity: Vec2::new(
+                        -120.0 - speed * 0.25 - i as f32 * 45.0,
+                        75.0 + jitter_y + i as f32 * 28.0,
+                    ),
+                    lifetime: 0.30,
+                    max_lifetime: 0.30,
+                },
+                sp,
+                Transform::from_xyz(rear_pos.x, rear_pos.y, 6.8),
+                world_layer.clone(),
+            ));
+        }
+        if boosting {
+            commands.spawn((
+                HitSpark {
+                    velocity: Vec2::new(-240.0, 22.0 + (jitter_y - 30.0)),
+                    lifetime: 0.18,
+                    max_lifetime: 0.18,
+                },
+                Sprite {
+                    color: Color::linear_rgb(5.2, 2.4, 0.4),
+                    custom_size: Some(Vec2::new(7.0, 2.5)),
+                    ..default()
+                },
+                Transform::from_xyz(body.position.x - 30.0, body.position.y - 2.0, 6.9),
+                world_layer.clone(),
+            ));
+        }
+    } else if !mounted && is_alpine && body.state == MovementState::Grounded && speed >= 155.0 {
+        // Crisp white alpine snow-kick puffs whenever Levy dashes or slides across Stage 2 snow!
+        spray.timer = 0.075;
+        spray.seed = spray.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let back_dir = -body.facing;
+        let kick_pos = Vec2::new(body.position.x + back_dir * 8.0, body.feet_y() + 3.0);
+        let sp = if let Some(ref img) = vfx.smoke_puff {
+            Sprite {
+                image: img.clone(),
+                color: Color::srgba(0.96, 0.99, 1.0, 0.88),
+                custom_size: Some(Vec2::new(9.0, 9.0)),
+                ..default()
+            }
+        } else {
+            Sprite {
+                color: Color::srgba(0.96, 0.99, 1.0, 0.88),
+                custom_size: Some(Vec2::new(4.0, 4.0)),
+                ..default()
+            }
+        };
+        commands.spawn((
+            HitSpark {
+                velocity: Vec2::new(
+                    back_dir * (65.0 + (spray.seed % 40) as f32),
+                    38.0 + ((spray.seed >> 8) % 30) as f32,
+                ),
+                lifetime: 0.24,
+                max_lifetime: 0.24,
+            },
+            sp,
+            Transform::from_xyz(kick_pos.x, kick_pos.y, 6.5),
+            world_layer,
+        ));
+    }
+}
+
+/// Decorates Stage 3 live platform [`LightningStrikeHazard`] columns with crackling electric-violet
+/// telegraph sightlines, ground scorch spark rings, jagged sky-to-platform bolt segments, and HDR
+/// flash lighting!
+fn decorate_added_lightning_strikes(
+    mut commands: Commands,
+    added: Query<(Entity, &LightningStrikeHazard), Added<LightningStrikeHazard>>,
+) {
+    let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+    for (entity, hazard) in &added {
+        commands
+            .entity(entity)
+            .insert((
+                Transform::from_xyz(hazard.strike_pos.x, hazard.strike_pos.y, 6.2),
+                Visibility::default(),
+                PointLight2d {
+                    color: LinearRgba::new(0.78, 0.56, 1.0, 1.0),
+                    intensity: 0.0,
+                    radius: 210.0,
+                    height: 36.0,
+                    falloff: 1.35,
+                },
+            ))
+            .with_children(|parent| {
+                // 1. Vertical crackling electric-violet/white telegraph sightline
+                parent.spawn((
+                    LightningStrikeVisual {
+                        owner: entity,
+                        role: LightningVisualRole::Sightline,
+                    },
+                    Sprite {
+                        color: Color::linear_rgba(3.2, 1.8, 5.8, 0.0),
+                        custom_size: Some(Vec2::new(6.0, hazard.column_height)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, hazard.column_height * 0.5, 0.1),
+                    world_layer.clone(),
+                ));
+                // 2. Ground scorch spark ring right on the platform deck
+                parent.spawn((
+                    LightningStrikeVisual {
+                        owner: entity,
+                        role: LightningVisualRole::GroundRing,
+                    },
+                    Sprite {
+                        color: Color::linear_rgba(4.4, 2.2, 6.0, 0.0),
+                        custom_size: Some(Vec2::new(hazard.column_half_width * 2.0, 6.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 3.0, 0.2),
+                    world_layer.clone(),
+                ));
+                // 3. 8 jagged sky-to-platform lightning bolt segments active during 0.18s strike!
+                let seg_h = hazard.column_height / 8.0;
+                for seg in 0..8u32 {
+                    parent.spawn((
+                        LightningStrikeVisual {
+                            owner: entity,
+                            role: LightningVisualRole::BoltSegment(seg),
+                        },
+                        Sprite {
+                            color: Color::linear_rgba(5.6, 4.8, 6.4, 0.0),
+                            custom_size: Some(Vec2::new(7.5, seg_h + 6.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, (seg as f32 + 0.5) * seg_h, 0.35),
+                        world_layer.clone(),
+                    ));
+                }
+            });
+    }
+}
+
+/// Animates Stage 3 live platform [`LightningStrikeHazard`] telegraphs (`0.65s`) and jagged bolts (`0.18s`).
+#[allow(clippy::type_complexity)]
+fn update_lightning_strike_visuals(
+    time: Res<Time>,
+    state: Res<State<AppState>>,
+    mut hazards: Query<
+        (&LightningStrikeHazard, Option<&mut PointLight2d>),
+        Without<LightningStrikeVisual>,
+    >,
+    mut visuals: Query<
+        (&LightningStrikeVisual, &mut Transform, &mut Sprite),
+        Without<LightningStrikeHazard>,
+    >,
+) {
+    if *state.get() == AppState::Paused {
+        return;
+    }
+    let t = time.elapsed_secs();
+
+    for (hazard, light_opt) in &mut hazards {
+        if let Some(mut light) = light_opt {
+            match hazard.phase() {
+                LightningStrikePhase::Idle => {
+                    light.intensity = 0.0;
+                }
+                LightningStrikePhase::Telegraph => {
+                    let p = hazard.telegraph_progress();
+                    let flicker = 0.55 + 0.45 * (t * 44.0).sin().abs();
+                    light.color = LinearRgba::new(0.76, 0.44, 1.0, 1.0);
+                    light.intensity = (0.7 + 1.8 * p) * flicker;
+                }
+                LightningStrikePhase::Striking => {
+                    light.color = LinearRgba::new(0.95, 0.88, 1.0, 1.0);
+                    light.intensity = 5.4;
+                }
+            }
+        }
+    }
+
+    for (vis, mut tf, mut sp) in &mut visuals {
+        let Ok((hazard, _)) = hazards.get(vis.owner) else {
+            continue;
+        };
+        match (hazard.phase(), vis.role) {
+            (LightningStrikePhase::Idle, _) => {
+                sp.color.set_alpha(0.0);
+            }
+            (LightningStrikePhase::Telegraph, LightningVisualRole::Sightline) => {
+                let p = hazard.telegraph_progress();
+                let blink = 0.45 + 0.55 * (0.5 + 0.5 * (t * (26.0 + p * 36.0)).sin());
+                let width = (14.0 - 10.5 * p).max(2.5);
+                sp.custom_size = Some(Vec2::new(width, hazard.column_height));
+                sp.color = if p > 0.72 {
+                    Color::linear_rgba(5.2, 4.4, 6.2, (0.35 + 0.55 * p) * blink)
+                } else {
+                    Color::linear_rgba(3.4, 1.6, 5.8, (0.24 + 0.46 * p) * blink)
+                };
+                tf.translation.x = ((t * 58.0).sin() * (2.5 * (1.0 - p * 0.5))).round();
+            }
+            (LightningStrikePhase::Telegraph, LightningVisualRole::GroundRing) => {
+                let p = hazard.telegraph_progress();
+                let pulse = 0.75 + 0.25 * (t * 36.0).sin();
+                let ring_w = hazard.column_half_width * (2.1 - 0.65 * p) * pulse;
+                sp.custom_size = Some(Vec2::new(ring_w, 5.0 + 3.0 * p));
+                sp.color = Color::linear_rgba(4.8, 2.6 + 2.2 * p, 6.2, 0.55 + 0.40 * p);
+            }
+            (LightningStrikePhase::Telegraph, LightningVisualRole::BoltSegment(_)) => {
+                sp.color.set_alpha(0.0);
+            }
+            (LightningStrikePhase::Striking, LightningVisualRole::Sightline) => {
+                sp.custom_size = Some(Vec2::new(hazard.column_half_width * 1.45, hazard.column_height));
+                sp.color = Color::linear_rgba(4.2, 2.8, 6.0, 0.36);
+                tf.translation.x = 0.0;
+            }
+            (LightningStrikePhase::Striking, LightningVisualRole::GroundRing) => {
+                sp.custom_size = Some(Vec2::new(hazard.column_half_width * 2.5, 11.0));
+                sp.color = Color::linear_rgba(6.0, 5.4, 6.4, 0.96);
+            }
+            (LightningStrikePhase::Striking, LightningVisualRole::BoltSegment(seg)) => {
+                let seg_h = hazard.column_height / 8.0;
+                let frame_seed = (t * 60.0).floor() + seg as f32 * 3.7 + hazard.strike_pos.x * 0.03;
+                let jag_x = (frame_seed * 4.3).sin() * 11.0;
+                let tilt = (frame_seed * 6.1).cos() * 0.28;
+                tf.translation.x = jag_x.round();
+                tf.translation.y = ((seg as f32 + 0.5) * seg_h).round();
+                tf.rotation = Quat::from_rotation_z(tilt);
+                let width = if seg % 2 == 0 { 8.5 } else { 6.0 };
+                sp.custom_size = Some(Vec2::new(width, seg_h + 7.0));
+                sp.color = if seg % 2 == 0 {
+                    Color::linear_rgba(6.2, 5.8, 6.6, 0.98)
+                } else {
+                    Color::linear_rgba(3.8, 2.0, 6.4, 0.94)
+                };
+            }
+        }
+    }
+}
+
+/// Tracks Stage 3 distant forked sky-lightning silhouettes in deep parallax (`z = -18.5`, dimmed
+/// behind foreground platforms) and flickers Stage 4's 1700s colonial opening streetlamp flame!
+#[allow(clippy::type_complexity)]
+fn update_stage3_sky_lightning_and_stage4_lamp(
+    time: Res<Time>,
+    state: Res<State<AppState>>,
+    cameras: Query<&Transform, With<PixelWorldCamera>>,
+    mut sky_bolts: Query<
+        (&Stage3SkyLightningBolt, &mut Transform, &mut Sprite),
+        (Without<PixelWorldCamera>, Without<Stage4OpeningLampFlame>),
+    >,
+    mut lamp_flames: Query<
+        (&mut Sprite, &mut PointLight2d),
+        (With<Stage4OpeningLampFlame>, Without<Stage3SkyLightningBolt>),
+    >,
+) {
+    if *state.get() == AppState::Paused {
+        return;
+    }
+    let t = time.elapsed_secs();
+
+    if let Ok(cam_tf) = cameras.single() {
+        let cam_x = cam_tf.translation.x;
+        let cam_y = cam_tf.translation.y;
+        for (bolt, mut tf, mut sp) in &mut sky_bolts {
+            // Slight 0.08x parallax drift wrapped cleanly around camera view
+            let parallax_x = (bolt.screen_offset_x - cam_x * 0.08 + 320.0).rem_euclid(640.0) - 320.0;
+            tf.translation.x = (cam_x + parallax_x).round();
+            tf.translation.y = (cam_y + bolt.y_offset).round();
+
+            let cycle_t = (t + bolt.phase).rem_euclid(bolt.period);
+            // Crisp double-flicker distant sky-lightning silhouette (dimmed max alpha <= 0.42)
+            let flash = if cycle_t < 0.09 {
+                1.0 - (cycle_t / 0.09)
+            } else if (0.14..0.24).contains(&cycle_t) {
+                (1.0 - (cycle_t - 0.14) / 0.10) * 0.85
+            } else {
+                0.0
+            };
+            let max_alpha = if bolt.is_branch { 0.28 } else { 0.42 };
+            sp.color = Color::srgba(0.84, 0.76, 1.0, flash * max_alpha);
+        }
+    }
+
+    for (mut sp, mut light) in &mut lamp_flames {
+        let flicker = 0.84 + 0.16 * (t * 17.5).sin() * (t * 7.3).cos();
+        sp.color = Color::linear_rgb(5.2 * flicker, 3.2 * flicker, 0.85 * flicker);
+        light.intensity = 2.85 * flicker;
+    }
+}
+
+/// Drives Stage 3 Lockdown Arena #2 (*High-Voltage Sky-Barge*, `x = 7340..8100`):
+/// whips storm clouds, towering steel spire pylons, and electric speed-lines right-to-left across
+/// the entire backdrop, roars rear afterburner jet thrusters, applies subtle engine deck vibration,
+/// and streams wind/exhaust particles off the moving hull!
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn update_stage3_sky_barge_fx(
+    mut commands: Commands,
+    time: Res<Time>,
+    state: Res<State<AppState>>,
+    campaign: Res<CampaignState>,
+    enc_status: Res<EncounterStatus>,
+    mut exhaust_timer: ResMut<SkyBargeExhaustTimer>,
+    mut shake: ResMut<CameraShake>,
+    cameras: Query<&Transform, With<PixelWorldCamera>>,
+    players: Query<&KinematicBody, With<Player>>,
+    mut bg_items: Query<
+        (&Stage3SkyBargeBackdrop, &mut Transform, &mut Sprite, &mut Visibility),
+        (Without<PixelWorldCamera>, Without<Stage3SkyBargeThruster>),
+    >,
+    mut thrusters: Query<
+        (&Stage3SkyBargeThruster, &mut Sprite, &mut PointLight2d),
+        (Without<PixelWorldCamera>, Without<Stage3SkyBargeBackdrop>),
+    >,
+) {
+    if *state.get() == AppState::Paused || campaign.active_stage != StageId::Stage3OrbitalSpire {
+        return;
+    }
+    let Ok(cam_tf) = cameras.single() else {
+        return;
+    };
+    let cam_x = cam_tf.translation.x;
+    let cam_y = cam_tf.translation.y;
+    let player_x = players.single().map_or(cam_x, |b| b.position.x);
+    let on_barge = (7160.0..=8240.0).contains(&cam_x) || (7260.0..=8160.0).contains(&player_x);
+    let lockdown_burn = on_barge && enc_status.active_title.is_some();
+    let speed_mult = if lockdown_burn { 1.75 } else { 1.0 };
+    let t = time.elapsed_secs();
+
+    for (item, mut tf, mut sp, mut vis) in &mut bg_items {
+        if on_barge {
+            *vis = Visibility::Visible;
+            let span = 820.0_f32 + item.width;
+            let dx = ((item.phase - t * item.speed * speed_mult).rem_euclid(span)) - span * 0.5;
+            tf.translation.x = (cam_x + dx).round();
+            tf.translation.y = (cam_y + item.lane_y).round();
+            match item.kind {
+                SkyBargeLayerKind::SpeedStreak => {
+                    if let Some(ref mut sz) = sp.custom_size {
+                        sz.x = item.width * speed_mult;
+                    }
+                }
+                SkyBargeLayerKind::StormCloud => {
+                    let drift_y = (t * 1.8 + item.phase).sin() * 4.0;
+                    tf.translation.y = (cam_y + item.lane_y + drift_y).round();
+                }
+                SkyBargeLayerKind::SpirePylon => {}
+            }
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+
+    for (thruster, mut sp, mut light) in &mut thrusters {
+        let flicker = 0.82 + 0.18 * (t * 42.0 + thruster.phase).sin().abs();
+        let burn = if lockdown_burn { 1.38 } else { 1.0 };
+        let len = thruster.base_len * burn * flicker;
+        if thruster.horizontal {
+            sp.custom_size = Some(Vec2::new(len, if lockdown_burn { 14.0 } else { 11.0 }));
+            light.intensity = (if lockdown_burn { 4.8 } else { 3.1 }) * flicker;
+        } else {
+            sp.custom_size = Some(Vec2::new(22.0, len));
+            light.intensity = (if lockdown_burn { 3.2 } else { 2.0 }) * flicker;
+        }
+    }
+
+    if !on_barge || *state.get() != AppState::Playing {
+        return;
+    }
+
+    // Subtle continuous jet-engine deck vibration while fighting aboard the speeding Sky-Barge!
+    if (7320.0..=8120.0).contains(&player_x) {
+        let min_tremor = if lockdown_burn { 0.085 } else { 0.042 };
+        if shake.trauma < min_tremor {
+            shake.trauma = min_tremor;
+            shake.direction = Vec2::Y;
+        }
+    }
+
+    // Stream glowing thruster exhaust & storm wind-trail particles leftward off the barge!
+    exhaust_timer.0 -= time.delta_secs();
+    if exhaust_timer.0 <= 0.0 {
+        exhaust_timer.0 = if lockdown_burn { 0.045 } else { 0.08 };
+        let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+        let jitter = (t * 31.0).sin() * 10.0;
+        commands.spawn((
+            HitSpark {
+                velocity: Vec2::new(-460.0 * speed_mult, jitter * 2.5),
+                lifetime: 0.24,
+                max_lifetime: 0.24,
+            },
+            Sprite {
+                color: if ((t * 20.0) as u32).is_multiple_of(2) {
+                    Color::linear_rgba(0.65, 4.4, 6.0, 0.90)
+                } else {
+                    Color::linear_rgba(5.6, 2.8, 0.55, 0.88)
+                },
+                custom_size: Some(Vec2::new(16.0 * speed_mult, 3.0)),
+                ..default()
+            },
+            Transform::from_xyz(7290.0, 314.0 + jitter, 2.2),
+            world_layer.clone(),
+        ));
+        // Whipping storm-wind streak across the fighting deck
+        let deck_y = 352.0 + ((t * 17.0).sin() * 0.5 + 0.5) * 165.0;
+        commands.spawn((
+            HitSpark {
+                velocity: Vec2::new(-640.0 * speed_mult, -12.0),
+                lifetime: 0.28,
+                max_lifetime: 0.28,
+            },
+            Sprite {
+                color: Color::srgba(0.84, 0.92, 1.0, 0.34),
+                custom_size: Some(Vec2::new(28.0, 1.5)),
+                ..default()
+            },
+            Transform::from_xyz(cam_x + 330.0, deck_y, 5.2),
+            world_layer,
+        ));
     }
 }

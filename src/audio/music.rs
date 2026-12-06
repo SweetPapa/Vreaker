@@ -23,8 +23,8 @@ pub struct AudioSettings {
 impl Default for AudioSettings {
     fn default() -> Self {
         Self {
-            music_volume: 0.55,
-            sfx_volume: 0.80,
+            music_volume: 0.75,
+            sfx_volume: 0.45,
         }
     }
 }
@@ -49,7 +49,13 @@ pub enum MusicTrackId {
     Boss,
     Stage2,
     BossBorealis,
+    Stage3,
+    BossVex9,
+    Stage4,
+    BossArchitect,
+    BossArchitectClimax,
     StageClear,
+    Ending,
 }
 
 /// Optional BGM asset handles loaded gracefully from `assets/audio/music/`.
@@ -60,7 +66,13 @@ pub struct MusicTracks {
     pub boss: Option<Handle<AudioSource>>,
     pub stage2: Option<Handle<AudioSource>>,
     pub boss_borealis: Option<Handle<AudioSource>>,
+    pub stage3: Option<Handle<AudioSource>>,
+    pub boss_vex9: Option<Handle<AudioSource>>,
+    pub stage4: Option<Handle<AudioSource>>,
+    pub boss_architect: Option<Handle<AudioSource>>,
+    pub boss_architect_climax: Option<Handle<AudioSource>>,
     pub stage_clear: Option<Handle<AudioSource>>,
+    pub ending: Option<Handle<AudioSource>>,
 }
 
 impl MusicTracks {
@@ -71,7 +83,18 @@ impl MusicTracks {
             MusicTrackId::Boss => self.boss.clone(),
             MusicTrackId::Stage2 => self.stage2.clone(),
             MusicTrackId::BossBorealis => self.boss_borealis.clone(),
+            MusicTrackId::Stage3 => self.stage3.clone().or_else(|| self.stage2.clone()),
+            MusicTrackId::BossVex9 => self.boss_vex9.clone().or_else(|| self.boss_borealis.clone()),
+            MusicTrackId::Stage4 => self.stage4.clone().or_else(|| self.stage3.clone()),
+            MusicTrackId::BossArchitect => {
+                self.boss_architect.clone().or_else(|| self.boss_vex9.clone())
+            }
+            MusicTrackId::BossArchitectClimax => self
+                .boss_architect_climax
+                .clone()
+                .or_else(|| self.boss_architect.clone()),
             MusicTrackId::StageClear => self.stage_clear.clone(),
+            MusicTrackId::Ending => self.ending.clone().or_else(|| self.title.clone()),
         }
     }
 }
@@ -119,7 +142,13 @@ fn load_music_tracks_gracefully(asset_server: Res<AssetServer>, mut tracks: ResM
     tracks.boss = load_track_if_exists(&asset_server, "boss_theme");
     tracks.stage2 = load_track_if_exists(&asset_server, "stage2_theme");
     tracks.boss_borealis = load_track_if_exists(&asset_server, "boss_borealis");
+    tracks.stage3 = load_track_if_exists(&asset_server, "stage3_theme");
+    tracks.boss_vex9 = load_track_if_exists(&asset_server, "boss3_theme");
+    tracks.stage4 = load_track_if_exists(&asset_server, "stage4_theme");
+    tracks.boss_architect = load_track_if_exists(&asset_server, "boss4_theme");
+    tracks.boss_architect_climax = load_track_if_exists(&asset_server, "boss4_climax_theme");
     tracks.stage_clear = load_track_if_exists(&asset_server, "stage_clear");
+    tracks.ending = load_track_if_exists(&asset_server, "ending_theme");
 
     if tracks.stage1.is_none() && tracks.boss.is_none() {
         info!(
@@ -153,19 +182,31 @@ pub fn resolve_desired_track_for_stage(
     let stage_track = match stage {
         StageId::Stage1Foundry => MusicTrackId::Stage1,
         StageId::Stage2Cryo => MusicTrackId::Stage2,
+        StageId::Stage3OrbitalSpire => MusicTrackId::Stage3,
+        StageId::Stage4AegisPrime => MusicTrackId::Stage4,
     };
     let boss_track = match stage {
         StageId::Stage1Foundry => MusicTrackId::Boss,
         StageId::Stage2Cryo => MusicTrackId::BossBorealis,
+        StageId::Stage3OrbitalSpire => MusicTrackId::BossVex9,
+        StageId::Stage4AegisPrime => {
+            if enc_status.boss_climax_active {
+                MusicTrackId::BossArchitectClimax
+            } else {
+                MusicTrackId::BossArchitect
+            }
+        }
     };
 
     match app_state {
         AppState::Title => Some(MusicTrackId::Title),
         AppState::Victory => Some(MusicTrackId::StageClear),
+        AppState::Ending => Some(MusicTrackId::Ending),
+        AppState::GameOver => None,
         AppState::Paused => current_desired.or(Some(stage_track)),
         AppState::Playing => {
             if enc_status.victory_delay_timer.is_some() {
-                // Boss just exploded — fade down Boss theme cleanly right before Stage Clear fanfare!
+                // Boss just exploded — fade down Boss theme cleanly right before Stage Clear / Ending!
                 None
             } else if enc_status.is_boss && enc_status.active_title.is_some() {
                 Some(boss_track)

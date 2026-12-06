@@ -11,21 +11,26 @@ use bevy::prelude::*;
 
 use crate::combat::{
     AttachedHitbox, CombatHitEvent, CombatPostPhysicsSystems, CombatPrePhysicsSystems,
-    CombatVisualEvent, DamagePercent, DualSidedHitbox, Hitbox, Hitstop, Hitstun, Hurtbox,
-    Invulnerable, KnockbackWeight, Team,
+    CombatVisualEvent, ComboTracker, DamagePercent, DualSidedHitbox, Hitbox, Hitstop, Hitstun,
+    Hurtbox, Invulnerable, KnockbackWeight, LaunchTumble, OverdriveResonance, StageRunTimer,
+    StunImmunity, Team,
 };
 use crate::physics::{
-    BreakableWall, CheckpointBeacon, CollectibleItem, CollectibleKind, HazardBeamPhase,
-    KinematicBody, MovementEvent, MovementFxKind, MovementState, OneWayPlatform, SlopeSegment,
-    SolidRect, SpikeHazard, TimedHazardBeam,
+    ArenaTransitHazard, BossGravityOverride, BreakableWall, CheckpointBeacon, CollectibleItem,
+    CollectibleKind, DynamicBossPlatform, ElevatorShaft, HazardBeamPhase, KinematicBody,
+    LightningStrikeHazard, LightningStrikePhase, LockdownBarrier, MovementEvent, MovementFxKind,
+    MovementState, OneWayPlatform, PhaseEra, PlayerIntent, RunawaySnowmobile, SingularityWell,
+    SlopeSegment, SnowmobileCheckpointState, SnowmobileDismountZone, SnowmobileRider,
+    SnowmobileSpawn, SolidRect, SpikeHazard, TimedHazardBeam, WallSlamKillEvent, WorldEra,
 };
 use crate::player::{DEFAULT_PLAYER_SPAWN, Player};
 use crate::state::{
-    AppState, AspectDiamond, CampaignState, GameStateCommand, StageId, StageRestartEvent,
-    StageSwitchEvent,
+    AppState, AspectDiamond, CampaignState, CheckpointRetryEvent, GameStateCommand, PlayerStocks,
+    StageId, StageRestartEvent, StageSwitchEvent,
 };
 use crate::story::{
-    StoryBeat, StoryTriggerEvent, relic_beat_for_stage, stage_relic_names, stage1_relic_index_for_x,
+    StoryBeat, StoryCommsState, StoryTriggerEvent, relic_beat_for_stage, stage_relic_index_for_x,
+    stage_relic_names,
 };
 
 /// Respawn delay in seconds after knocking an endless arena fighter into a Smash blast zone.
@@ -46,11 +51,21 @@ pub enum EnemyArchetype {
     FoundryBoss,
     /// Towering 144px Stage 2 Boss (*SUB-ZERO WARDEN: BOREALIS*) guarding the Stasis Diamond.
     CryoBoss,
+    /// Sleek hyper-agile Stage 3 Rival Boss (*DIRECTORATE ACE: VEX-9*) guarding the Volt Diamond.
+    VoltBoss,
+    /// Towering 144px Final Campaign Boss (*THE ARCHITECT*) commanding 3 phases & Boss Echoes!
+    ArchitectBoss,
 }
 
 impl EnemyArchetype {
     pub fn is_boss(self) -> bool {
-        matches!(self, EnemyArchetype::FoundryBoss | EnemyArchetype::CryoBoss)
+        matches!(
+            self,
+            EnemyArchetype::FoundryBoss
+                | EnemyArchetype::CryoBoss
+                | EnemyArchetype::VoltBoss
+                | EnemyArchetype::ArchitectBoss
+        )
     }
 
     pub fn display_name(self) -> &'static str {
@@ -61,6 +76,8 @@ impl EnemyArchetype {
             EnemyArchetype::ShadowAssassin => "PHANTOM INTERCEPTOR",
             EnemyArchetype::FoundryBoss => "IRON TITAN: VULCANUS",
             EnemyArchetype::CryoBoss => "SUB-ZERO WARDEN: BOREALIS",
+            EnemyArchetype::VoltBoss => "DIRECTORATE ACE: VEX-9",
+            EnemyArchetype::ArchitectBoss => "THE ARCHITECT",
         }
     }
 
@@ -72,6 +89,8 @@ impl EnemyArchetype {
             EnemyArchetype::ShadowAssassin => 215.0,
             EnemyArchetype::FoundryBoss => 126.0,
             EnemyArchetype::CryoBoss => 148.0,
+            EnemyArchetype::VoltBoss => 235.0,
+            EnemyArchetype::ArchitectBoss => 165.0,
         }
     }
 
@@ -83,6 +102,8 @@ impl EnemyArchetype {
             EnemyArchetype::ShadowAssassin => 165.0,
             EnemyArchetype::FoundryBoss => 78.0,
             EnemyArchetype::CryoBoss => 86.0,
+            EnemyArchetype::VoltBoss => 92.0,
+            EnemyArchetype::ArchitectBoss => 104.0,
         }
     }
 
@@ -94,6 +115,8 @@ impl EnemyArchetype {
             EnemyArchetype::ShadowAssassin => 0.30,
             EnemyArchetype::FoundryBoss => 0.48,
             EnemyArchetype::CryoBoss => 0.44,
+            EnemyArchetype::VoltBoss => 0.40,
+            EnemyArchetype::ArchitectBoss => 0.45,
         }
     }
 
@@ -104,6 +127,8 @@ impl EnemyArchetype {
             EnemyArchetype::ArcaneZoner => Vec2::new(10.0, 18.0),
             EnemyArchetype::ShadowAssassin => Vec2::new(10.0, 18.0),
             EnemyArchetype::FoundryBoss | EnemyArchetype::CryoBoss => Vec2::new(20.0, 30.0),
+            EnemyArchetype::ArchitectBoss => Vec2::new(20.0, 32.0),
+            EnemyArchetype::VoltBoss => Vec2::new(12.0, 20.0),
         }
     }
 
@@ -114,7 +139,9 @@ impl EnemyArchetype {
             EnemyArchetype::ArcaneZoner => 38.0,
             EnemyArchetype::ShadowAssassin => 44.0,
             EnemyArchetype::FoundryBoss => 240.0,
-            EnemyArchetype::CryoBoss => 280.0,
+            EnemyArchetype::CryoBoss => 320.0,
+            EnemyArchetype::VoltBoss => 300.0,
+            EnemyArchetype::ArchitectBoss => 420.0,
         }
     }
 }
@@ -153,17 +180,50 @@ impl EnemyHealth {
     }
 }
 
-/// End-of-Level Boss state tracking 2-phase progression, locked laser aim & arena containment.
+/// End-of-Level Boss state tracking 2-phase (Stages 1–3) & 3-phase (Stage 4 Architect)
+/// progression, locked laser aim, arena containment, gravity cycles, and Boss Echoes!
 #[derive(Component, Debug, Clone, Copy)]
 pub struct BossState {
     pub phase: u8,
     pub enraged_triggered: bool,
+    pub phase3_triggered: bool,
     pub pattern_step: u8,
     pub arena_min_x: f32,
     pub arena_max_x: f32,
     pub slam_pending: bool,
     /// Aiming vector locked when Phase 2 laser/volley telegraph begins so dodging warning lines is 100% fair!
     pub locked_aim_dir: Vec2,
+    /// Remaining hits in VEX-9's Phase 2 Triple Blink-Strike sequence (`3 -> 0`).
+    pub blink_combo_remaining: u8,
+    /// Architect Phase 1 periodic arena era-shift timer (`6.0s` -> `0.6s` warning chime -> flip!).
+    pub era_snap_timer: f32,
+    pub era_warn_timer: f32,
+    /// Architect Phase 2 periodic Gravity Inversion cycle (`10.0s` interval + `0.7s` golden wave warning).
+    pub gravity_cycle_timer: f32,
+    pub gravity_warn_timer: f32,
+    pub gravity_inverted_active: bool,
+    /// Architect Phase 2 Boss Hologram Echo rotation index (`0=Vulcanus, 1=Borealis, 2=Vex-9`).
+    pub echo_index: u8,
+    /// Count of Boss Hologram Echoes summoned during this encounter.
+    pub echoes_spawned: u32,
+    /// Rapid combo hit counter within `< 1.2s` continuous hit window (triggers breakout at `>= 7`).
+    pub combo_hits: u32,
+    /// Accumulated combo damage within `< 1.2s` continuous hit window (triggers breakout at `>= 45%`).
+    pub combo_damage: f32,
+    /// Remaining continuous combo window (`1.2s` refreshed on each hit; resets counters on expiry).
+    pub combo_window_timer: f32,
+    /// Visual gleaming white-gold Super-Armor Breakout flash timer.
+    pub breakout_flash_timer: f32,
+    /// Cooldown preventing back-to-back Super-Armor Breakouts.
+    pub breakout_cooldown: f32,
+    /// VEX-9 multi-angle blink selector (`0=Back-Slash`, `1=Overhead Dive-Kick`, `2=Cross-Arena Dash`).
+    pub blink_angle_mode: u8,
+    /// Locked target position flashed by VEX-9's `0.28s` BlinkReticle before teleporting.
+    pub blink_target_pos: Vec2,
+    /// Continuous levitation weave phase for Stage 4 Boss *THE ARCHITECT*.
+    pub hover_phase: f32,
+    /// Interval timer spawning [`FreezingFloorZone`] trails during *BOREALIS*'s Frost-Dash.
+    pub frost_trail_timer: f32,
 }
 
 impl BossState {
@@ -171,22 +231,105 @@ impl BossState {
         Self {
             phase: 1,
             enraged_triggered: false,
+            phase3_triggered: false,
             pattern_step: 0,
             arena_min_x,
             arena_max_x,
             slam_pending: false,
             locked_aim_dir: -Vec2::X,
+            blink_combo_remaining: 0,
+            era_snap_timer: 5.5,
+            era_warn_timer: 0.0,
+            gravity_cycle_timer: 10.0,
+            gravity_warn_timer: 0.0,
+            gravity_inverted_active: false,
+            echo_index: 0,
+            echoes_spawned: 0,
+            combo_hits: 0,
+            combo_damage: 0.0,
+            combo_window_timer: 0.0,
+            breakout_flash_timer: 0.0,
+            breakout_cooldown: 0.0,
+            blink_angle_mode: 0,
+            blink_target_pos: Vec2::ZERO,
+            hover_phase: 0.0,
+            frost_trail_timer: 0.0,
         }
     }
 }
 
-/// Delayed ground-rune Arcane / Stasis Cryo Pillar Eruption.
+/// Tall crystalline ice wall summoned by Stage 2 Boss *BOREALIS*.
+/// Blocks movement & uncharged Buster shots (real [`SolidRect`] & Smash wall-bounce surface);
+/// shatters explosively into frost shards on Charged Buster, heavy Smash attacks, or Forge Diamond!
+#[derive(Component, Debug, Clone, Copy)]
+pub struct BreakableIceWall {
+    pub owner: Entity,
+    pub center: Vec2,
+    pub half_extents: Vec2,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub lifetime: f32,
+}
+
+/// Temporary (`3.5s`) freezing ice floor trail left behind by *BOREALIS*'s Sliding Frost-Dash.
+/// Enforces low-traction frost physics and deals light frost-tick damage if Levy lingers grounded.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct FreezingFloorZone {
+    pub min_x: f32,
+    pub max_x: f32,
+    pub floor_y: f32,
+    pub lifetime: f32,
+    pub tick_timer: f32,
+}
+
+/// Telegraphed ceiling icicle spawned by *BOREALIS*'s Ceiling Icicle Barrage (`0.55s` glint
+/// telegraph at ceiling before plunging downward to shatter on impact!).
+#[derive(Component, Debug, Clone, Copy)]
+pub struct FallingIcicle {
+    pub owner: Entity,
+    pub pos: Vec2,
+    pub floor_y: f32,
+    pub telegraph_timer: f32,
+    pub falling: bool,
+    pub velocity_y: f32,
+}
+
+/// Translucent electric-violet Holographic Decoy Clone spawned by Stage 3 Boss *VEX-9*.
+/// Executes a delayed diagonal slash before dissipating into electric sparks on hit or after `1.4s`.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Vex9DecoyClone {
+    pub owner: Entity,
+    pub pos: Vec2,
+    pub facing: f32,
+    pub slash_delay: f32,
+    pub slashed: bool,
+    pub lifetime: f32,
+}
+
+/// Translucent crimson-gold Boss Hologram Echo summoned by THE ARCHITECT in Phase 2,
+/// reusing existing baked boss sprite sheets (`Vulcanus`, `Borealis`, `Vex-9`) for one signature cameo attack!
+#[derive(Component, Debug, Clone, Copy)]
+pub struct BossHologramEcho {
+    pub source: EnemyArchetype,
+    pub owner: Entity,
+    pub pos: Vec2,
+    pub velocity: Vec2,
+    pub facing: f32,
+    pub telegraph_timer: f32,
+    pub attack_fired: bool,
+    pub lifetime: f32,
+    pub arena_min_x: f32,
+    pub arena_max_x: f32,
+}
+
+/// Delayed ground-rune Arcane / Stasis Cryo / Volt Storm-Call Pillar Eruption.
 #[derive(Component, Debug, Clone)]
 pub struct PendingArcanePillar {
     pub owner: Entity,
     pub pos: Vec2,
     pub timer: f32,
     pub is_cryo: bool,
+    pub is_volt: bool,
 }
 
 /// Arena / stage AI fighter component.
@@ -282,13 +425,16 @@ pub struct LockdownGate {
 pub struct EncounterStatus {
     pub active_title: Option<String>,
     pub is_boss: bool,
+    pub boss_phase: u8,
+    pub boss_climax_active: bool,
+    pub finale_ko_slowmo_timer: f32,
     pub current_wave: usize,
     pub total_waves: usize,
     pub enemies_remaining: usize,
     pub camera_lock_center: Option<Vec2>,
     pub banner_text: String,
     pub banner_timer: f32,
-    /// Brief dramatic delay (`1.15s`) after defeating the Boss before transitioning to `AppState::Victory`.
+    /// Brief dramatic delay (`1.15s` / `1.65s` finale) after defeating the Boss before Victory/Ending.
     pub victory_delay_timer: Option<f32>,
 }
 
@@ -349,6 +495,10 @@ pub struct TurretProjectile {
     pub is_magma_wave: bool,
     /// True when fired by Sub-Zero Warden Borealis (renders glacial frost-blue energy).
     pub is_cryo_wave: bool,
+    /// True when fired by Directorate Ace VEX-9 (renders electric-violet Twin Arc Waves).
+    pub is_volt_wave: bool,
+    /// True when fired by Final Boss THE ARCHITECT (renders blazing crimson-gold Orbital Prism beams).
+    pub is_golden_lance: bool,
 }
 
 /// Smash Arena blast-zone volume (`min..=max`); leaving triggers a KO flash, SFX, and respawn.
@@ -430,8 +580,22 @@ pub struct ArenaScore {
 }
 
 impl ArenaScore {
-    /// Computes classic Mega Man X / Sonic stage clear grade (`S`, `A`, `B`, or `C`).
+    /// Computes classic Mega Man X / Sonic stage clear grade (`S`, `A`, `B`, or `C`),
+    /// assuming a full 3-stock no-continue run (see [`Self::compute_stage_rank_with_stocks`]).
     pub fn compute_stage_rank(&self, clear_secs: f32, best_combo: u32) -> &'static str {
+        self.compute_stage_rank_with_stocks(clear_secs, best_combo, 3, 0)
+    }
+
+    /// Computes stage clear grade (`S`, `A`, `B`, or `C`) factoring in remaining Smash Stocks
+    /// and checkpoint continues (retaining all 3 Stocks is required for `S`, and using a
+    /// checkpoint continue caps max rank at `A`).
+    pub fn compute_stage_rank_with_stocks(
+        &self,
+        clear_secs: f32,
+        best_combo: u32,
+        stocks_remaining: u32,
+        continues_used: u32,
+    ) -> &'static str {
         let mut pts: u32 = 0;
         if clear_secs <= 185.0 {
             pts += 3;
@@ -451,11 +615,17 @@ impl ArenaScore {
         } else if best_combo >= 3 {
             pts += 1;
         }
-        if pts >= 10 {
+        if stocks_remaining >= 3 {
+            pts += 3;
+        } else if stocks_remaining == 2 {
+            pts += 1;
+        }
+
+        if continues_used == 0 && stocks_remaining >= 3 && pts >= 12 {
             "S"
-        } else if pts >= 7 {
+        } else if pts >= 9 {
             "A"
-        } else if pts >= 4 {
+        } else if pts >= 5 {
             "B"
         } else {
             "C"
@@ -508,7 +678,39 @@ pub fn spawn_stage_enemy(
     spawn_invuln: bool,
     leash_bounds: Option<(f32, f32)>,
 ) -> Entity {
-    spawn_enemy_internal(commands, archetype, home_pos, spawn_invuln, false, leash_bounds)
+    spawn_stage_enemy_with_gravity(
+        commands,
+        archetype,
+        home_pos,
+        spawn_invuln,
+        leash_bounds,
+        1.0,
+    )
+}
+
+/// Spawns a non-respawning stage [`EnemyFighter`] with explicit gravity polarity (`-1.0` for
+/// Stage 4 ceiling-walking inverted fighters!).
+pub fn spawn_stage_enemy_with_gravity(
+    commands: &mut Commands,
+    archetype: EnemyArchetype,
+    home_pos: Vec2,
+    spawn_invuln: bool,
+    leash_bounds: Option<(f32, f32)>,
+    gravity_sign: f32,
+) -> Entity {
+    let e = spawn_enemy_internal(commands, archetype, home_pos, spawn_invuln, false, leash_bounds);
+    if gravity_sign < 0.0 {
+        let half = archetype.half_extents();
+        commands.entity(e).insert(KinematicBody {
+            position: home_pos,
+            half_extents: half,
+            facing: -1.0,
+            gravity_sign: -1.0,
+            levitating: archetype == EnemyArchetype::ArchitectBoss,
+            ..default()
+        });
+    }
+    e
 }
 
 /// Spawns the towering Stage 1 Boss (*IRON TITAN: VULCANUS*).
@@ -553,6 +755,130 @@ pub fn spawn_cryo_boss(
     e
 }
 
+/// Spawns the hyper-agile Stage 3 Rival Boss (*DIRECTORATE ACE: VEX-9*).
+pub fn spawn_volt_boss(
+    commands: &mut Commands,
+    home_pos: Vec2,
+    arena_min_x: f32,
+    arena_max_x: f32,
+) -> Entity {
+    let e = spawn_enemy_internal(
+        commands,
+        EnemyArchetype::VoltBoss,
+        home_pos,
+        true,
+        false,
+        Some((arena_min_x + 48.0, arena_max_x - 48.0)),
+    );
+    commands
+        .entity(e)
+        .insert(BossState::new(arena_min_x + 48.0, arena_max_x - 48.0));
+    e
+}
+
+/// Helper spawning a summoned crystalline [`BreakableIceWall`] for Stage 2 Boss *BOREALIS*.
+pub fn spawn_breakable_ice_wall(
+    commands: &mut Commands,
+    owner: Entity,
+    base_x: f32,
+    floor_y: f32,
+) -> Entity {
+    let size = Vec2::new(28.0, 108.0);
+    let center = Vec2::new(base_x, floor_y + size.y * 0.5);
+    commands
+        .spawn((
+            Name::new("BorealisIceWall"),
+            BreakableIceWall {
+                owner,
+                center,
+                half_extents: size * 0.5,
+                hp: 24.0,
+                max_hp: 24.0,
+                lifetime: 10.5,
+            },
+            SolidRect::new(center, size),
+            Team::Enemy,
+            Hurtbox {
+                offset: Vec2::ZERO,
+                radius: 36.0,
+            },
+            DamagePercent(0.0),
+            KnockbackWeight(0.0),
+            KinematicBody {
+                position: center,
+                half_extents: size * 0.5,
+                state: MovementState::Airborne,
+                facing: -1.0,
+                levitating: true,
+                ..default()
+            },
+            Transform::from_xyz(center.x, center.y, -1.2),
+            Visibility::default(),
+        ))
+        .id()
+}
+
+/// Helper spawning a translucent electric-violet [`Vex9DecoyClone`] for Stage 3 Boss *VEX-9*.
+pub fn spawn_vex9_decoy_clone(
+    commands: &mut Commands,
+    owner: Entity,
+    pos: Vec2,
+    facing: f32,
+    slash_delay: f32,
+) -> Entity {
+    commands
+        .spawn((
+            Name::new("Vex9DecoyClone"),
+            Vex9DecoyClone {
+                owner,
+                pos,
+                facing,
+                slash_delay,
+                slashed: false,
+                lifetime: 1.4,
+            },
+            Team::Enemy,
+            Hurtbox {
+                offset: Vec2::ZERO,
+                radius: 18.0,
+            },
+            DamagePercent(0.0),
+            KnockbackWeight(0.0),
+            KinematicBody {
+                position: pos,
+                half_extents: Vec2::new(10.0, 18.0),
+                state: MovementState::Airborne,
+                facing,
+                levitating: true,
+                ..default()
+            },
+            Transform::from_xyz(pos.x, pos.y, 1.8),
+            Visibility::default(),
+        ))
+        .id()
+}
+
+/// Spawns the towering 144px 3-Phase Final Boss (*THE ARCHITECT*).
+pub fn spawn_architect_boss(
+    commands: &mut Commands,
+    home_pos: Vec2,
+    arena_min_x: f32,
+    arena_max_x: f32,
+) -> Entity {
+    let e = spawn_enemy_internal(
+        commands,
+        EnemyArchetype::ArchitectBoss,
+        home_pos,
+        true,
+        false,
+        Some((arena_min_x + 36.0, arena_max_x - 36.0)),
+    );
+    commands
+        .entity(e)
+        .insert(BossState::new(arena_min_x + 36.0, arena_max_x - 36.0));
+    e
+}
+
 fn spawn_enemy_internal(
     commands: &mut Commands,
     archetype: EnemyArchetype,
@@ -567,8 +893,9 @@ fn spawn_enemy_internal(
     fighter.leash_bounds = leash_bounds;
 
     let hurt_radius = match archetype {
-        EnemyArchetype::FoundryBoss | EnemyArchetype::CryoBoss => 26.0,
+        EnemyArchetype::FoundryBoss | EnemyArchetype::CryoBoss | EnemyArchetype::ArchitectBoss => 26.0,
         EnemyArchetype::HeavyBrawler => 19.0,
+        EnemyArchetype::VoltBoss => 18.0,
         _ => 16.0,
     };
     let kb_weight = match archetype {
@@ -578,6 +905,8 @@ fn spawn_enemy_internal(
         EnemyArchetype::ShadowAssassin => 1.12,
         EnemyArchetype::FoundryBoss => 0.38,
         EnemyArchetype::CryoBoss => 0.42,
+        EnemyArchetype::ArchitectBoss => 0.42,
+        EnemyArchetype::VoltBoss => 0.85,
     };
 
     let mut ec = commands.spawn((
@@ -595,6 +924,7 @@ fn spawn_enemy_internal(
             position: home_pos,
             half_extents: half,
             facing: -1.0,
+            levitating: archetype == EnemyArchetype::ArchitectBoss,
             ..default()
         },
         Transform::from_xyz(home_pos.x, home_pos.y, 0.0),
@@ -645,10 +975,17 @@ impl Plugin for EnemiesPlugin {
                 (
                     update_player_checkpoint,
                     update_checkpoint_beacons,
+                    update_snowmobile_lifecycle_and_ram,
                     update_collectible_items,
                     update_lockdown_encounters,
+                    update_elevator_ambushes,
                     update_enemy_fighter_ai,
                     update_boss_ai,
+                    sync_dynamic_boss_platforms_phase,
+                    update_boss_hologram_echoes,
+                    update_vex9_decoy_clones,
+                    update_falling_icicles,
+                    update_freezing_floor_zones,
                     tick_pending_arcane_pillars,
                     update_wall_turrets,
                     advance_turret_projectiles,
@@ -661,8 +998,12 @@ impl Plugin for EnemiesPlugin {
                 (
                     resolve_spike_hazards,
                     update_timed_hazard_beams,
+                    update_lightning_strike_hazards,
+                    update_arena_transit_hazards,
                     update_breakable_walls,
+                    update_breakable_ice_walls,
                     apply_enemy_hp_damage_and_kos,
+                    handle_lockdown_wall_slam_kos,
                     check_blast_zone_kos,
                     tick_pending_enemy_respawns,
                 )
@@ -675,6 +1016,7 @@ impl Plugin for EnemiesPlugin {
 }
 
 fn reset_encounter_state_on_title(
+    campaign: Res<CampaignState>,
     mut score: ResMut<ArenaScore>,
     mut enc_status: ResMut<EncounterStatus>,
     mut checkpoint: ResMut<PlayerCheckpoint>,
@@ -687,22 +1029,25 @@ fn reset_encounter_state_on_title(
         ..default()
     };
     *enc_status = EncounterStatus::default();
-    *checkpoint = PlayerCheckpoint::default();
+    checkpoint.0 = campaign.active_stage.default_spawn();
 }
 
 fn reset_arena_score_on_restart(
     mut restarts: MessageReader<StageRestartEvent>,
+    mut retries: MessageReader<CheckpointRetryEvent>,
     mut switches: MessageReader<StageSwitchEvent>,
+    campaign: Res<CampaignState>,
     mut score: ResMut<ArenaScore>,
     mut enc_status: ResMut<EncounterStatus>,
     mut checkpoint: ResMut<PlayerCheckpoint>,
 ) {
-    let switched = switches.read().next().is_some();
+    let switched_stage = switches.read().last().map(|ev| ev.0);
     let restarted = restarts.read().next().is_some();
-    if switched {
+    let retried_checkpoint = retries.read().next().is_some();
+    if let Some(target_stage) = switched_stage {
         *score = ArenaScore::default();
         *enc_status = EncounterStatus::default();
-        *checkpoint = PlayerCheckpoint::default();
+        checkpoint.0 = target_stage.default_spawn();
     } else if restarted {
         let cores_total = score.cores_total;
         let relics_total = score.relics_total;
@@ -712,16 +1057,19 @@ fn reset_arena_score_on_restart(
             ..default()
         };
         *enc_status = EncounterStatus::default();
-        *checkpoint = PlayerCheckpoint::default();
+        checkpoint.0 = campaign.active_stage.default_spawn();
+    } else if retried_checkpoint {
+        *enc_status = EncounterStatus::default();
     }
 }
 
-/// Advances fallback progression checkpoints on grounded landings across all 8 Sectors
+/// Advances fallback progression checkpoints on grounded landings across all Sectors
 /// (complemented by explicit glowing [`CheckpointBeacon`] pylons!).
 fn update_player_checkpoint(
     campaign: Res<CampaignState>,
     players: Query<&KinematicBody, With<Player>>,
     mut checkpoint: ResMut<PlayerCheckpoint>,
+    mut snow_cp: ResMut<SnowmobileCheckpointState>,
 ) {
     let Ok(body) = players.single() else {
         return;
@@ -729,40 +1077,58 @@ fn update_player_checkpoint(
     if body.state != MovementState::Grounded {
         return;
     }
-    let stage_cps: &[(f32, Vec2)] = match campaign.active_stage {
+    let stage_cps: &[(f32, Vec2, bool)] = match campaign.active_stage {
         StageId::Stage1Foundry => &[
-            (335.0, Vec2::new(380.0, 56.0)),
-            (680.0, Vec2::new(720.0, 248.0)),
-            (1780.0, Vec2::new(1810.0, 248.0)),
-            (3490.0, Vec2::new(3530.0, 248.0)),
-            (4860.0, Vec2::new(4940.0, 368.0)),
-            (6630.0, Vec2::new(6680.0, 248.0)),
-            (7480.0, Vec2::new(7540.0, 248.0)),
-            (8300.0, Vec2::new(8360.0, 248.0)),
+            (335.0, Vec2::new(380.0, 56.0), false),
+            (680.0, Vec2::new(720.0, 248.0), false),
+            (1780.0, Vec2::new(1810.0, 248.0), false),
+            (3490.0, Vec2::new(3530.0, 248.0), false),
+            (4860.0, Vec2::new(4940.0, 368.0), false),
+            (6630.0, Vec2::new(6680.0, 248.0), false),
+            (7480.0, Vec2::new(7540.0, 248.0), false),
+            (8300.0, Vec2::new(8360.0, 248.0), false),
         ],
         StageId::Stage2Cryo => &[
-            (340.0, Vec2::new(390.0, 48.0)),
-            (840.0, Vec2::new(890.0, 248.0)),
-            (1820.0, Vec2::new(1870.0, 248.0)),
-            (3500.0, Vec2::new(3560.0, 248.0)),
-            (5320.0, Vec2::new(5380.0, 348.0)),
-            (6700.0, Vec2::new(6750.0, 248.0)),
-            (7500.0, Vec2::new(7560.0, 248.0)),
-            (8300.0, Vec2::new(8360.0, 248.0)),
+            (1160.0, Vec2::new(1205.0, 68.0), false),
+            (3380.0, Vec2::new(3425.0, 68.0), false),
+            (3580.0, Vec2::new(3610.0, 68.0), true),
+            (7580.0, Vec2::new(7620.0, 128.0), true),
+            (11460.0, Vec2::new(11500.0, 288.0), false),
+            (12330.0, Vec2::new(12370.0, 288.0), false),
+            (14620.0, Vec2::new(14670.0, 228.0), false),
+            (16400.0, Vec2::new(16445.0, 148.0), false),
+            (18840.0, Vec2::new(18880.0, 288.0), false),
+        ],
+        StageId::Stage3OrbitalSpire => &[
+            (2120.0, Vec2::new(2165.0, 166.0), false),
+            (3030.0, Vec2::new(3070.0, 166.0), false),
+            (4775.0, Vec2::new(4815.0, 166.0), false),
+            (6065.0, Vec2::new(6105.0, 166.0), false),
+            (8150.0, Vec2::new(8190.0, 366.0), false),
+            (8895.0, Vec2::new(8935.0, 366.0), false),
+        ],
+        StageId::Stage4AegisPrime => &[
+            (1020.0, Vec2::new(1055.0, 46.0), false),
+            (4390.0, Vec2::new(4430.0, 166.0), false),
+            (6700.0, Vec2::new(6740.0, 166.0), false),
+            (9115.0, Vec2::new(9155.0, 326.0), false),
+            (10575.0, Vec2::new(10615.0, 326.0), false),
         ],
     };
-    for &(threshold_x, cp_pos) in stage_cps {
+    for &(threshold_x, cp_pos, is_snowmobile) in stage_cps {
         if body.position.x >= threshold_x && checkpoint.0.x < cp_pos.x {
             checkpoint.0 = cp_pos;
+            snow_cp.respawn_mounted = is_snowmobile;
         }
     }
 }
 
 /// Activates glowing [`CheckpointBeacon`] pylons when the player passes them,
 /// updating respawn point, healing `-25%`, and flashing a crisp checkpoint banner!
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_checkpoint_beacons(
     mut checkpoint: ResMut<PlayerCheckpoint>,
+    mut snow_cp: ResMut<SnowmobileCheckpointState>,
     mut status: ResMut<EncounterStatus>,
     mut players: Query<(Entity, &KinematicBody, &mut DamagePercent), With<Player>>,
     mut beacons: Query<&mut CheckpointBeacon>,
@@ -778,14 +1144,19 @@ fn update_checkpoint_beacons(
         }
         let dx = (body.position.x - beacon.pos.x).abs();
         let dy = (body.position.y - (beacon.pos.y + 22.0)).abs();
-        if dx <= 28.0 && dy <= 42.0 {
+        if dx <= 32.0 && dy <= 44.0 {
             beacon.activated = true;
             let safe_spawn = beacon.pos + Vec2::new(0.0, 26.0);
             if safe_spawn.x >= checkpoint.0.x {
                 checkpoint.0 = safe_spawn;
+                snow_cp.respawn_mounted = beacon.snowmobile_checkpoint;
             }
-            pct.0 = (pct.0 - 25.0).max(0.0);
-            status.banner_text = format!("CHECKPOINT {} ACTIVATED  •  -25% REPAIRED!", beacon.id);
+            pct.0 = (pct.0 - 40.0).max(0.0);
+            status.banner_text = if beacon.snowmobile_checkpoint {
+                format!("SNOWMOBILE CHECKPOINT {}  •  -40% REPAIRED!", beacon.id)
+            } else {
+                format!("CHECKPOINT {} ACTIVATED  •  -40% REPAIRED!", beacon.id)
+            };
             status.banner_timer = 2.4;
             move_events.write(MovementEvent {
                 entity: player_entity,
@@ -798,6 +1169,301 @@ fn update_checkpoint_beacons(
                 max_radius: 48.0,
                 color_rgb: [0.35, 4.2, 5.4],
             });
+        }
+    }
+}
+
+/// Deterministic 60 Hz Stage 2 **Snowmobile Set-Piece** lifecycle:
+/// 1. Mounts Levy on touching/interacting with [`SnowmobileSpawn`] (+ Mina comms quip & checkpoint safety).
+/// 2. Armored front prow shatters [`BreakableWall`] ice barricades pre-physics (preserving full speed)
+///    and blasts standard patrol bots with crunchy Smash hitstop and launch arcs!
+/// 3. Triggers heroic airborne vault & unmanned [`RunawaySnowmobile`] at [`SnowmobileDismountZone`],
+///    exploding dramatically through the climax glacier barricade!
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn update_snowmobile_lifecycle_and_ram(
+    mut commands: Commands,
+    fixed_time: Res<Time<Fixed>>,
+    mut checkpoint: ResMut<PlayerCheckpoint>,
+    mut snow_cp: ResMut<SnowmobileCheckpointState>,
+    mut score: ResMut<ArenaScore>,
+    mut status: ResMut<EncounterStatus>,
+    mut players: Query<
+        (
+            Entity,
+            &PlayerIntent,
+            &mut KinematicBody,
+            &mut SnowmobileRider,
+            Option<&Hitstop>,
+        ),
+        (With<Player>, Without<EnemyFighter>, Without<BreakableWall>),
+    >,
+    mut spawns: Query<&mut SnowmobileSpawn>,
+    mut dismounts: Query<&mut SnowmobileDismountZone>,
+    mut runaways: Query<(Entity, &mut RunawaySnowmobile, Option<&mut Transform>)>,
+    walls: Query<(Entity, &BreakableWall)>,
+    mut enemies: Query<
+        (
+            Entity,
+            &EnemyFighter,
+            &mut KinematicBody,
+            &mut DamagePercent,
+            Option<&BossState>,
+            Option<&Invulnerable>,
+        ),
+        (Without<Player>, Without<BreakableWall>),
+    >,
+    mut hit_events: MessageWriter<CombatHitEvent>,
+    mut move_events: MessageWriter<MovementEvent>,
+    mut vis_events: MessageWriter<CombatVisualEvent>,
+    mut story_events: MessageWriter<StoryTriggerEvent>,
+) {
+    let dt = fixed_time.delta_secs();
+    if dt <= 0.0 {
+        return;
+    }
+
+    let mut shattered_walls: HashSet<Entity> = HashSet::new();
+
+    if let Ok((player_entity, intent, mut body, mut rider, hitstop)) = players.single_mut() {
+        // 1. Auto-mount on touching SnowmobileSpawn (or pressing interact nearby)
+        if !rider.mounted {
+            let interact_pressed = intent.special_just_pressed
+                || intent.melee_just_pressed
+                || intent.jump_just_pressed
+                || intent.boost_just_pressed;
+            for mut spawn in &mut spawns {
+                if spawn.mounted {
+                    continue;
+                }
+                let direct_touch = spawn.overlaps(body.position, body.half_extents);
+                let near_interact = interact_pressed
+                    && (body.position.x - spawn.pos.x).abs() <= 54.0
+                    && (body.position.y - (spawn.pos.y + 18.0)).abs() <= 44.0;
+                if direct_touch || near_interact {
+                    spawn.mounted = true;
+                    rider.mount(&mut body);
+                    snow_cp.respawn_mounted = true;
+                    let pad_cp = spawn.pos + Vec2::new(-32.0, 26.0);
+                    if checkpoint.0.x < pad_cp.x {
+                        checkpoint.0 = pad_cp;
+                    }
+                    status.banner_text =
+                        "2085 SNOWMOBILE ENGAGED  •  RT: TURBO BOOST  •  A: RAMP JUMP!".to_string();
+                    status.banner_timer = 3.0;
+                    story_events.write(StoryTriggerEvent(StoryBeat::Stage2SnowmobileMount));
+                    move_events.write(MovementEvent {
+                        entity: player_entity,
+                        kind: MovementFxKind::SnowmobileMount,
+                        pos: body.position,
+                        dir: Vec2::X,
+                    });
+                    vis_events.write(CombatVisualEvent::ShockwaveRing {
+                        pos: body.position,
+                        max_radius: 56.0,
+                        color_rgb: [0.45, 4.2, 5.8],
+                    });
+                    break;
+                }
+            }
+        }
+
+        // 2. While mounted: Armored Front Prow Ram & Cliff Dismount Zone
+        if rider.mounted && !hitstop.is_some_and(Hitstop::is_active) {
+            let ram_speed = body.speed().max(body.ground_speed.abs()).max(body.velocity.x.abs());
+            let ramming = ram_speed >= 245.0 || rider.is_boosting();
+            if ramming {
+                let lookahead = body.velocity.x.max(body.ground_speed).max(0.0) * dt + 26.0;
+                let prow_min_x = body.position.x - 4.0;
+                let prow_max_x = body.position.x + body.half_extents.x + lookahead;
+                let prow_min_y = body.position.y - body.half_extents.y - 2.0;
+                let prow_max_y = body.position.y + body.half_extents.y + 10.0;
+
+                // 2a. Pre-physics smash straight through BreakableWall ice barricades!
+                for (wall_e, wall) in &walls {
+                    if shattered_walls.contains(&wall_e) {
+                        continue;
+                    }
+                    let wh = wall.size * 0.5;
+                    let overlap_x = prow_max_x >= wall.center.x - wh.x
+                        && prow_min_x <= wall.center.x + wh.x;
+                    let overlap_y = prow_max_y >= wall.center.y - wh.y
+                        && prow_min_y <= wall.center.y + wh.y;
+                    if overlap_x && overlap_y {
+                        shattered_walls.insert(wall_e);
+                        score.walls_broken += 1;
+                        commands.entity(wall_e).despawn();
+                        commands.entity(player_entity).insert(Hitstop::from_frames(3));
+                        move_events.write(MovementEvent {
+                            entity: player_entity,
+                            kind: MovementFxKind::WallBreak,
+                            pos: wall.center,
+                            dir: Vec2::X,
+                        });
+                        vis_events.write(CombatVisualEvent::FrostShatter { pos: wall.center });
+                        vis_events.write(CombatVisualEvent::GroundSlam { pos: wall.center });
+                        vis_events.write(CombatVisualEvent::ShockwaveRing {
+                            pos: wall.center,
+                            max_radius: 68.0,
+                            color_rgb: [0.48, 4.2, 5.8],
+                        });
+                    }
+                }
+
+                // 2b. Plow through standard enemies with crunchy Smash hitstop & launch arcs!
+                let ram_damage = if rider.is_boosting() { 26.0 } else { 18.0 };
+                let ram_kb = if rider.is_boosting() {
+                    Vec2::new(485.0, 320.0)
+                } else {
+                    Vec2::new(415.0, 275.0)
+                };
+                for (enemy_e, fighter, mut e_body, mut e_pct, maybe_boss, e_invuln) in &mut enemies
+                {
+                    if maybe_boss.is_some()
+                        || fighter.archetype.is_boss()
+                        || e_invuln.is_some_and(Invulnerable::is_active)
+                    {
+                        continue;
+                    }
+                    let overlap_x = prow_max_x >= e_body.position.x - e_body.half_extents.x
+                        && prow_min_x <= e_body.position.x + e_body.half_extents.x;
+                    let overlap_y = prow_max_y >= e_body.position.y - e_body.half_extents.y
+                        && prow_min_y <= e_body.position.y + e_body.half_extents.y;
+                    if overlap_x && overlap_y {
+                        e_pct.0 += ram_damage;
+                        e_body.velocity = ram_kb;
+                        e_body.ground_speed = ram_kb.x;
+                        e_body.state = MovementState::Airborne;
+                        e_body.on_one_way = false;
+                        e_body.coyote_timer = 0.0;
+                        commands.entity(enemy_e).insert((
+                            Hitstun::new(0.45),
+                            Hitstop::from_frames(4),
+                            Invulnerable::new(0.30),
+                            LaunchTumble {
+                                spin_speed: 14.0,
+                                angle: 0.0,
+                            },
+                        ));
+                        commands.entity(player_entity).insert(Hitstop::from_frames(4));
+                        let hit_pos = (body.position + e_body.position) * 0.5;
+                        hit_events.write(CombatHitEvent {
+                            attacker: player_entity,
+                            target: enemy_e,
+                            hit_pos,
+                            damage: ram_damage,
+                            target_percent_after: e_pct.0,
+                            knockback_mag: ram_kb.length(),
+                            knockback_vec: ram_kb,
+                            hitstop_frames: 4,
+                            is_charged: rider.is_boosting(),
+                        });
+                        vis_events.write(CombatVisualEvent::GroundSlam { pos: hit_pos });
+                    }
+                }
+            }
+
+            // 3. Dramatic Cliff Kicker Dismount Zone -> Heroic Vault + Unmanned Runaway Snowmobile!
+            for mut zone in &mut dismounts {
+                if zone.triggered {
+                    continue;
+                }
+                if zone.overlaps(body.position, body.half_extents) {
+                    zone.triggered = true;
+                    let sled_pos = body.position + Vec2::new(14.0, -4.0);
+                    rider.dismount(&mut body, 0.65);
+                    body.velocity = zone.eject_velocity;
+                    body.ground_speed = zone.eject_velocity.x;
+                    body.state = MovementState::Airborne;
+                    body.on_one_way = false;
+                    body.coyote_timer = 0.0;
+                    body.air_jumps_remaining = 1;
+                    commands
+                        .entity(player_entity)
+                        .insert((Invulnerable::new(0.95), Hitstop::from_frames(4)));
+
+                    // Launch the unmanned snowmobile straight ahead to explode through the climax ice barricade!
+                    commands.spawn((
+                        Name::new("RunawaySnowmobile"),
+                        RunawaySnowmobile {
+                            pos: sled_pos,
+                            velocity: Vec2::new(560.0, 95.0),
+                            lifetime: 1.6,
+                        },
+                        Transform::from_xyz(sled_pos.x, sled_pos.y, 2.2),
+                        Visibility::default(),
+                    ));
+
+                    status.banner_text = "HEROIC VAULT! BACK ON FOOT!".to_string();
+                    status.banner_timer = 2.6;
+                    move_events.write(MovementEvent {
+                        entity: player_entity,
+                        kind: MovementFxKind::SnowmobileDismount,
+                        pos: sled_pos,
+                        dir: Vec2::Y,
+                    });
+                    vis_events.write(CombatVisualEvent::ShockwaveRing {
+                        pos: sled_pos,
+                        max_radius: 64.0,
+                        color_rgb: [5.4, 2.8, 0.55],
+                    });
+                    break;
+                }
+            }
+        }
+    }
+
+    // 4. Advance unmanned RunawaySnowmobile projectiles -> explosive barricade crash!
+    for (runaway_e, mut sled, maybe_tf) in &mut runaways {
+        sled.lifetime -= dt;
+        sled.velocity.y -= 240.0 * dt;
+        let vel = sled.velocity;
+        sled.pos += vel * dt;
+        if let Some(mut tf) = maybe_tf {
+            tf.translation.x = sled.pos.x;
+            tf.translation.y = sled.pos.y;
+            let pitch = (sled.velocity.y / 540.0).clamp(-0.35, 0.35);
+            tf.rotation = Quat::from_rotation_z(pitch);
+        }
+
+        let mut hit_barricade = false;
+        for (wall_e, wall) in &walls {
+            if shattered_walls.contains(&wall_e) {
+                continue;
+            }
+            let wh = wall.size * 0.5;
+            if (sled.pos.x - wall.center.x).abs() <= wh.x + 34.0
+                && (sled.pos.y - wall.center.y).abs() <= wh.y + 32.0
+            {
+                hit_barricade = true;
+                break;
+            }
+        }
+
+        if hit_barricade || sled.lifetime <= 0.0 {
+            for (wall_e, wall) in &walls {
+                if !shattered_walls.contains(&wall_e)
+                    && sled.pos.distance(wall.center) <= 110.0
+                {
+                    shattered_walls.insert(wall_e);
+                    score.walls_broken += 1;
+                    commands.entity(wall_e).despawn();
+                    vis_events.write(CombatVisualEvent::FrostShatter { pos: wall.center });
+                }
+            }
+            move_events.write(MovementEvent {
+                entity: runaway_e,
+                kind: MovementFxKind::WallBreak,
+                pos: sled.pos,
+                dir: Vec2::Y,
+            });
+            vis_events.write(CombatVisualEvent::CounterTrigger { pos: sled.pos });
+            vis_events.write(CombatVisualEvent::GroundSlam { pos: sled.pos });
+            vis_events.write(CombatVisualEvent::ShockwaveRing {
+                pos: sled.pos,
+                max_radius: 112.0,
+                color_rgb: [5.6, 2.4, 0.45],
+            });
+            commands.entity(runaway_e).despawn();
         }
     }
 }
@@ -837,7 +1503,7 @@ fn update_collectible_items(
             CollectibleKind::SecretRelic => {
                 score.relics_collected += 1;
                 pct.0 = (pct.0 - 20.0).max(0.0);
-                let idx = stage1_relic_index_for_x(item.pos.x);
+                let idx = stage_relic_index_for_x(campaign.active_stage, item.pos.x);
                 let keepsake = stage_relic_names(campaign.active_stage)[idx];
                 let beat = relic_beat_for_stage(campaign.active_stage, idx);
                 story_events.write(StoryTriggerEvent(beat));
@@ -857,8 +1523,13 @@ fn update_collectible_items(
                 vis_events.write(CombatVisualEvent::CounterTrigger { pos: item.pos });
             }
             CollectibleKind::HealCanister => {
-                pct.0 = (pct.0 - 40.0).max(0.0);
-                status.banner_text = "NANO-REPAIR CANISTER  •  -40% DAMAGE!".to_string();
+                if item.full_reset {
+                    pct.0 = 0.0;
+                    status.banner_text = "PRE-BOSS FULL REPAIR  •  0% DAMAGE!".to_string();
+                } else {
+                    pct.0 = (pct.0 - 40.0).max(0.0);
+                    status.banner_text = "NANO-REPAIR CANISTER  •  -40% DAMAGE!".to_string();
+                }
                 status.banner_timer = 2.0;
                 move_events.write(MovementEvent {
                     entity: player_entity,
@@ -947,34 +1618,177 @@ fn update_breakable_walls(
     }
 }
 
+/// Advances Stage 3 (*The Orbital Spire*) live platform [`LightningStrikeHazard`] strikes
+/// (`Idle -> 0.65s Telegraph -> 0.18s Striking`) deterministically in 60 Hz `FixedUpdate`.
+/// Active bolts deal heavy `%` damage + upward Smash knockback to BOTH Levy AND any enemies
+/// caught in (or knocked into!) the lightning column!
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn update_lightning_strike_hazards(
+    mut commands: Commands,
+    fixed_time: Res<Time<Fixed>>,
+    mut strikes: Query<&mut LightningStrikeHazard>,
+    mut fighters: Query<
+        (
+            Entity,
+            &Team,
+            &mut KinematicBody,
+            &mut DamagePercent,
+            Option<&Invulnerable>,
+            Option<&StunImmunity>,
+        ),
+        (Or<(With<Player>, With<EnemyFighter>)>, Without<BreakableWall>),
+    >,
+    mut hit_events: MessageWriter<CombatHitEvent>,
+    mut move_events: MessageWriter<MovementEvent>,
+    mut vis_events: MessageWriter<CombatVisualEvent>,
+) {
+    let dt = fixed_time.delta_secs();
+    if dt <= 0.0 {
+        return;
+    }
+
+    let player_pos = fighters
+        .iter()
+        .find(|(_, team, ..)| **team == Team::Player)
+        .map(|(_, _, body, ..)| body.position);
+
+    let mut active_bolts: Vec<(Vec2, f32, f32, LightningStrikeHazard)> = Vec::new();
+    for mut strike in &mut strikes {
+        let prev_phase = strike.phase();
+        if strike.zone_triggered && !strike.armed {
+            if let Some(ppos) = player_pos
+                && (ppos.x - strike.strike_pos.x).abs() <= strike.trigger_radius
+                && (ppos.y - strike.strike_pos.y).abs() <= 240.0
+            {
+                strike.armed = true;
+                // Jump immediately to the start of the 0.65s crackling Telegraph!
+                strike.timer = strike.idle_secs;
+            }
+        } else {
+            strike.timer += dt;
+            if strike.zone_triggered && strike.timer >= strike.cycle_secs() {
+                strike.timer = 0.0;
+                // Keep armed only if player remains inside trigger radius; otherwise disarm cleanly
+                let still_near = player_pos.is_some_and(|ppos| {
+                    (ppos.x - strike.strike_pos.x).abs() <= strike.trigger_radius
+                });
+                strike.armed = still_near;
+            }
+        }
+        let next_phase = strike.phase();
+        if prev_phase != LightningStrikePhase::Striking
+            && next_phase == LightningStrikePhase::Striking
+        {
+            strike.strike_seq = strike.strike_seq.wrapping_add(1);
+            move_events.write(MovementEvent {
+                entity: Entity::PLACEHOLDER,
+                kind: MovementFxKind::LightningStrike,
+                pos: strike.strike_pos,
+                dir: Vec2::Y,
+            });
+            vis_events.write(CombatVisualEvent::GroundSlam {
+                pos: strike.strike_pos,
+            });
+            vis_events.write(CombatVisualEvent::ShockwaveRing {
+                pos: strike.strike_pos,
+                max_radius: 74.0,
+                color_rgb: [3.8, 1.3, 6.0],
+            });
+        }
+        if next_phase == LightningStrikePhase::Striking {
+            active_bolts.push((strike.strike_pos, strike.damage, strike.knockback_vy, *strike));
+        }
+    }
+
+    if active_bolts.is_empty() {
+        return;
+    }
+
+    for (entity, team, mut body, mut percent, invuln, stun_immunity) in &mut fighters {
+        if invuln.is_some_and(Invulnerable::is_active) {
+            continue;
+        }
+        for &(strike_pos, damage, kb_vy, strike) in &active_bolts {
+            if !strike.overlaps(body.position, body.half_extents) {
+                continue;
+            }
+            percent.0 += damage;
+            let push_dir = if (body.position.x - strike_pos.x).abs() > 2.0 {
+                (body.position.x - strike_pos.x).signum()
+            } else {
+                -body.facing
+            };
+            let kb_vec = Vec2::new(push_dir * 135.0, kb_vy);
+            body.velocity = kb_vec;
+            body.ground_speed = kb_vec.x;
+            body.state = MovementState::Airborne;
+            body.on_one_way = false;
+            body.coyote_timer = 0.0;
+
+            let immune = *team == Team::Player && stun_immunity.is_some_and(StunImmunity::is_active);
+            let invuln_secs = if *team == Team::Player { 0.95 } else { 0.38 };
+            if immune {
+                commands
+                    .entity(entity)
+                    .insert((Invulnerable::new(invuln_secs), Hitstop::from_frames(5)));
+            } else {
+                commands.entity(entity).insert((
+                    Invulnerable::new(invuln_secs),
+                    Hitstun::new(0.34),
+                    Hitstop::from_frames(5),
+                ));
+            }
+
+            hit_events.write(CombatHitEvent {
+                attacker: entity,
+                target: entity,
+                hit_pos: Vec2::new(strike_pos.x, body.position.y),
+                damage,
+                target_percent_after: percent.0,
+                knockback_mag: kb_vec.length(),
+                knockback_vec: kb_vec,
+                hitstop_frames: 5,
+                is_charged: true,
+            });
+            break;
+        }
+    }
+}
+
 /// Cycles rhythmic Mega Man X [`TimedHazardBeam`] magma vents (`Off -> Telegraph -> Active`)
 /// and applies non-instant-death Smash knockback + brief i-frames on contact while active.
 #[allow(clippy::type_complexity)]
 fn update_timed_hazard_beams(
     mut commands: Commands,
     fixed_time: Res<Time<Fixed>>,
-    mut beams: Query<&mut TimedHazardBeam>,
+    world_era: Res<WorldEra>,
+    mut beams: Query<(&mut TimedHazardBeam, Option<&PhaseEra>)>,
     mut players: Query<
         (
             Entity,
             &mut KinematicBody,
             &mut DamagePercent,
             Option<&Invulnerable>,
+            Option<&StunImmunity>,
         ),
         With<Player>,
     >,
     mut hit_events: MessageWriter<CombatHitEvent>,
 ) {
     let dt = fixed_time.delta_secs();
-    for mut beam in &mut beams {
+    let active_era = world_era.active;
+    for (mut beam, _) in &mut beams {
         beam.timer = (beam.timer + dt).rem_euclid(beam.cycle_secs());
     }
 
-    for (player_entity, mut body, mut percent, invuln) in &mut players {
+    for (player_entity, mut body, mut percent, invuln, stun_immunity) in &mut players {
         if invuln.is_some_and(Invulnerable::is_active) {
             continue;
         }
-        for beam in &beams {
+        for (beam, era) in &beams {
+            if !era.copied().unwrap_or(PhaseEra::Both).is_solid_in(active_era) {
+                continue;
+            }
             if beam.phase() == HazardBeamPhase::Active
                 && beam.overlaps(body.position, body.half_extents)
             {
@@ -991,11 +1805,18 @@ fn update_timed_hazard_beams(
                 body.on_one_way = false;
                 body.coyote_timer = 0.0;
 
-                commands.entity(player_entity).insert((
-                    Invulnerable::new(1.05),
-                    Hitstun::new(0.24),
-                    Hitstop::from_frames(4),
-                ));
+                if stun_immunity.is_some_and(StunImmunity::is_active) {
+                    commands.entity(player_entity).insert((
+                        Invulnerable::new(1.05),
+                        Hitstop::from_frames(4),
+                    ));
+                } else {
+                    commands.entity(player_entity).insert((
+                        Invulnerable::new(1.05),
+                        Hitstun::new(0.24),
+                        Hitstop::from_frames(4),
+                    ));
+                }
                 hit_events.write(CombatHitEvent {
                     attacker: player_entity,
                     target: player_entity,
@@ -1019,7 +1840,11 @@ fn update_timed_hazard_beams(
 fn update_lockdown_encounters(
     mut commands: Commands,
     fixed_time: Res<Time<Fixed>>,
-    campaign: Res<CampaignState>,
+    mut campaign: ResMut<CampaignState>,
+    stocks: Res<PlayerStocks>,
+    run_timer: Res<StageRunTimer>,
+    combo: Res<ComboTracker>,
+    comms: Option<Res<StoryCommsState>>,
     mut score: ResMut<ArenaScore>,
     mut status: ResMut<EncounterStatus>,
     mut state_commands: MessageWriter<GameStateCommand>,
@@ -1029,11 +1854,12 @@ fn update_lockdown_encounters(
     alive_enemies: Query<Entity, With<EnemyFighter>>,
     mut encounters: Query<&mut LockdownEncounter>,
 ) {
-    let is_stage2 = campaign.active_stage == StageId::Stage2Cryo;
-    let gate_ring_rgb = if is_stage2 {
-        [0.45, 3.8, 5.6]
-    } else {
-        [4.8, 0.55, 0.45]
+    let stage = campaign.active_stage;
+    let gate_ring_rgb = match stage {
+        StageId::Stage1Foundry => [4.8, 0.55, 0.45],
+        StageId::Stage2Cryo => [0.45, 3.8, 5.6],
+        StageId::Stage3OrbitalSpire => [3.6, 1.4, 5.8],
+        StageId::Stage4AegisPrime => [5.5, 1.55, 0.55],
     };
     let dt = fixed_time.delta_secs();
     if status.banner_timer > 0.0 {
@@ -1042,12 +1868,29 @@ fn update_lockdown_encounters(
             status.banner_text.clear();
         }
     }
+    if status.finale_ko_slowmo_timer > 0.0 {
+        status.finale_ko_slowmo_timer = (status.finale_ko_slowmo_timer - dt).max(0.0);
+    }
 
     if let Some(ref mut v_timer) = status.victory_delay_timer {
         *v_timer -= dt;
         if *v_timer <= 0.0 {
             status.victory_delay_timer = None;
-            state_commands.write(GameStateCommand::StageCleared);
+            let rank = score.compute_stage_rank_with_stocks(
+                run_timer.elapsed_secs,
+                combo.best_hits,
+                stocks.remaining,
+                stocks.continues_used,
+            );
+            let relics = comms
+                .as_deref()
+                .map_or([false; 3], |c| c.found_relics);
+            campaign.record_stage_stats(stage, rank, run_timer.elapsed_secs, relics);
+            if stage == StageId::Stage4AegisPrime {
+                state_commands.write(GameStateCommand::EnterEnding);
+            } else {
+                state_commands.write(GameStateCommand::StageCleared);
+            }
         }
     }
 
@@ -1076,6 +1919,7 @@ fn update_lockdown_encounters(
                                 encounter_id: enc.id,
                                 is_boss: enc.is_boss,
                             },
+                            LockdownBarrier,
                             SolidRect::new(Vec2::new(enc.min_x + 8.0, gate_y), Vec2::new(16.0, 280.0)),
                         ))
                         .id();
@@ -1094,6 +1938,7 @@ fn update_lockdown_encounters(
                                     encounter_id: enc.id,
                                     is_boss: enc.is_boss,
                                 },
+                                LockdownBarrier,
                                 SolidRect::new(
                                     Vec2::new(enc.max_x - 8.0, gate_y),
                                     Vec2::new(16.0, 280.0),
@@ -1112,10 +1957,11 @@ fn update_lockdown_encounters(
                     spawn_encounter_wave(&mut commands, &mut enc, 0, &mut vis_events);
 
                     if enc.is_boss {
-                        let intro_beat = if is_stage2 {
-                            StoryBeat::BossBorealisIntro
-                        } else {
-                            StoryBeat::BossVulcanusIntro
+                        let intro_beat = match stage {
+                            StageId::Stage1Foundry => StoryBeat::BossVulcanusIntro,
+                            StageId::Stage2Cryo => StoryBeat::BossBorealisIntro,
+                            StageId::Stage3OrbitalSpire => StoryBeat::BossVex9Intro,
+                            StageId::Stage4AegisPrime => StoryBeat::BossArchitectIntro,
                         };
                         story_events.write(StoryTriggerEvent(intro_beat));
                     }
@@ -1163,27 +2009,46 @@ fn update_lockdown_encounters(
                             pos: Vec2::new(enc.max_x - 16.0, enc.floor_y + 48.0),
                         });
 
-                        // Heal player Smash % upon clearing an ambush!
-                        player_pct.0 = if enc.id >= 2 {
-                            0.0
-                        } else {
-                            (player_pct.0 - 30.0).max(0.0)
-                        };
+                        // Restore -40% Smash damage (clamped at 0%) upon clearing an ambush!
+                        player_pct.0 = (player_pct.0 - 40.0).max(0.0);
 
                         if enc.is_boss {
-                            if is_stage2 {
-                                story_events
-                                    .write(StoryTriggerEvent(StoryBeat::BossBorealisDefeated));
-                                status.banner_text =
-                                    "STASIS DIAMOND RECOVERED  •  STAGE 2 CLEAR!".to_string();
-                            } else {
-                                story_events
-                                    .write(StoryTriggerEvent(StoryBeat::BossVulcanusDefeated));
-                                status.banner_text =
-                                    "FORGE DIAMOND RECOVERED  •  STAGE CLEAR!".to_string();
+                            match stage {
+                                StageId::Stage1Foundry => {
+                                    story_events.write(StoryTriggerEvent(
+                                        StoryBeat::BossVulcanusDefeated,
+                                    ));
+                                    status.banner_text =
+                                        "FORGE DIAMOND RECOVERED  •  STAGE CLEAR!".to_string();
+                                }
+                                StageId::Stage2Cryo => {
+                                    story_events.write(StoryTriggerEvent(
+                                        StoryBeat::BossBorealisDefeated,
+                                    ));
+                                    status.banner_text =
+                                        "STASIS DIAMOND RECOVERED  •  STAGE 2 CLEAR!".to_string();
+                                }
+                                StageId::Stage3OrbitalSpire => {
+                                    story_events
+                                        .write(StoryTriggerEvent(StoryBeat::BossVex9Defeated));
+                                    status.banner_text =
+                                        "VOLT DIAMOND RECOVERED  •  STAGE 3 CLEAR!".to_string();
+                                }
+                                StageId::Stage4AegisPrime => {
+                                    story_events.write(StoryTriggerEvent(
+                                        StoryBeat::BossArchitectDefeated,
+                                    ));
+                                    status.banner_text =
+                                        "CORE DIAMOND RECLAIMED  •  THE TEMPORAL GATE OPENS!"
+                                            .to_string();
+                                }
                             }
                             status.banner_timer = 4.0;
-                            status.victory_delay_timer = Some(1.15);
+                            status.victory_delay_timer = Some(if stage == StageId::Stage4AegisPrime {
+                                1.65
+                            } else {
+                                1.15
+                            });
                         } else {
                             status.banner_text =
                                 format!("{} CLEARED  •  GATE OPEN — ADVANCE!", enc.title);
@@ -1213,6 +2078,57 @@ fn update_lockdown_encounters(
     }
 }
 
+/// Spawns 2 compact combat waves onto rising Stage 3 [`ElevatorShaft`] combat lifts
+/// with open side blast zones so Levy can Smash enemies off the moving elevator!
+fn update_elevator_ambushes(
+    mut commands: Commands,
+    mut status: ResMut<EncounterStatus>,
+    mut vis_events: MessageWriter<CombatVisualEvent>,
+    mut shafts: Query<&mut ElevatorShaft>,
+) {
+    for mut shaft in &mut shafts {
+        if !shaft.active || shaft.completed {
+            continue;
+        }
+        let prog = shaft.progress();
+        let cx = shaft.center_x;
+        let deck_y = shaft.current_y;
+        if prog >= 0.16 && !shaft.spawned_wave1 {
+            shaft.spawned_wave1 = true;
+            let wave1 = [
+                (EnemyArchetype::LightStriker, Vec2::new(cx - 105.0, deck_y + 98.0)),
+                (EnemyArchetype::ArcaneZoner, Vec2::new(cx + 105.0, deck_y + 98.0)),
+            ];
+            for (arch, pos) in wave1 {
+                spawn_stage_enemy(&mut commands, arch, pos, true, None);
+                vis_events.write(CombatVisualEvent::EnemyBlink {
+                    from: pos + Vec2::new(0.0, 56.0),
+                    to: pos,
+                });
+            }
+            status.banner_text =
+                "ORBITAL ASCENT  •  WAVE 1/2 — SMASH FOES OFF THE LIFT!".to_string();
+            status.banner_timer = 2.6;
+        } else if prog >= 0.56 && !shaft.spawned_wave2 {
+            shaft.spawned_wave2 = true;
+            let wave2 = [
+                (EnemyArchetype::ShadowAssassin, Vec2::new(cx - 105.0, deck_y + 98.0)),
+                (EnemyArchetype::ArcaneZoner, Vec2::new(cx, deck_y + 28.0)),
+                (EnemyArchetype::ShadowAssassin, Vec2::new(cx + 105.0, deck_y + 98.0)),
+            ];
+            for (arch, pos) in wave2 {
+                spawn_stage_enemy(&mut commands, arch, pos, true, None);
+                vis_events.write(CombatVisualEvent::EnemyBlink {
+                    from: pos + Vec2::new(0.0, 56.0),
+                    to: pos,
+                });
+            }
+            status.banner_text = "ORBITAL ASCENT  •  WAVE 2/2 — INTERCEPTOR SQUAD!".to_string();
+            status.banner_timer = 2.6;
+        }
+    }
+}
+
 fn spawn_encounter_wave(
     commands: &mut Commands,
     enc: &mut LockdownEncounter,
@@ -1227,6 +2143,10 @@ fn spawn_encounter_wave(
         let e = match arch {
             EnemyArchetype::FoundryBoss => spawn_foundry_boss(commands, pos, enc.min_x, enc.max_x),
             EnemyArchetype::CryoBoss => spawn_cryo_boss(commands, pos, enc.min_x, enc.max_x),
+            EnemyArchetype::VoltBoss => spawn_volt_boss(commands, pos, enc.min_x, enc.max_x),
+            EnemyArchetype::ArchitectBoss => {
+                spawn_architect_boss(commands, pos, enc.min_x, enc.max_x)
+            }
             _ => spawn_stage_enemy(commands, arch, pos, true, bounds),
         };
         enc.active_enemies.push(e);
@@ -1237,22 +2157,27 @@ fn spawn_encounter_wave(
     }
 }
 
-/// Subtracts damage from [`EnemyHealth`] on confirmed hits, triggers Boss Phase 2 Overdrive,
+/// Subtracts damage from [`EnemyHealth`] on confirmed hits, triggers 2-Phase & 3-Phase Boss
+/// transitions (including THE ARCHITECT's Phase 2 Echoes & Phase 3 Overdrive Resonance!),
 /// and detonates a dramatic Smash KO burst when an enemy's HP reaches `0`.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn apply_enemy_hp_damage_and_kos(
     mut commands: Commands,
     mut hit_events: MessageReader<CombatHitEvent>,
     mut score: ResMut<ArenaScore>,
     mut enc_status: ResMut<EncounterStatus>,
+    mut boss_grav: ResMut<BossGravityOverride>,
+    mut overdrive: ResMut<OverdriveResonance>,
     mut ko_events: MessageWriter<BlastZoneKoEvent>,
     mut vis_events: MessageWriter<CombatVisualEvent>,
+    mut players: Query<&mut KinematicBody, (With<Player>, Without<EnemyFighter>)>,
     mut enemies: Query<(
         &EnemyFighter,
-        &KinematicBody,
+        &mut KinematicBody,
         &DamagePercent,
         &mut EnemyHealth,
         Option<&mut BossState>,
+        Option<&mut KnockbackWeight>,
     )>,
 ) {
     let mut defeated_set: HashSet<Entity> = HashSet::new();
@@ -1261,44 +2186,203 @@ fn apply_enemy_hp_damage_and_kos(
         if defeated_set.contains(&ev.target) {
             continue;
         }
-        let Ok((fighter, body, percent, mut hp, maybe_boss)) = enemies.get_mut(ev.target) else {
+        let Ok((fighter, mut body, percent, mut hp, mut maybe_boss, mut maybe_kb_w)) =
+            enemies.get_mut(ev.target)
+        else {
             continue;
         };
         hp.current = (hp.current - ev.damage).max(0.0);
 
-        // Trigger dramatic Phase 2 Overdrive on Boss! (Vulcanus <= 50% HP, Borealis <= 55% HP)
-        let phase2_threshold = if fighter.archetype == EnemyArchetype::CryoBoss {
-            0.55
-        } else {
-            0.50
-        };
-        if let Some(mut boss) = maybe_boss
-            && !boss.enraged_triggered
-            && hp.current > 0.0
-            && hp.current <= hp.max * phase2_threshold
-        {
-            boss.enraged_triggered = true;
-            boss.phase = 2;
-            commands
-                .entity(ev.target)
-                .insert(Invulnerable::new(0.45));
-            vis_events.write(CombatVisualEvent::CounterTrigger { pos: body.position });
-            let is_cryo = fighter.archetype == EnemyArchetype::CryoBoss;
-            vis_events.write(CombatVisualEvent::ShockwaveRing {
-                pos: body.position,
-                max_radius: 86.0,
-                color_rgb: if is_cryo {
-                    [0.45, 3.8, 5.6]
-                } else {
-                    [5.2, 2.2, 0.35]
-                },
-            });
-            enc_status.banner_text = if is_cryo {
-                "BOREALIS: ABSOLUTE ZERO OVERDRIVE  •  PHASE 2!".to_string()
-            } else {
-                "VULCANUS OVERDRIVE  •  PHASE 2!".to_string()
+        if let Some(ref mut boss) = maybe_boss {
+            let mut phase_transitioned = false;
+            let phase2_threshold = match fighter.archetype {
+                EnemyArchetype::ArchitectBoss => 0.65,
+                _ => 0.50,
             };
-            enc_status.banner_timer = 2.8;
+            if !boss.enraged_triggered
+                && hp.current > 0.0
+                && hp.current <= hp.max * phase2_threshold
+            {
+                phase_transitioned = true;
+                boss.enraged_triggered = true;
+                boss.phase = 2;
+                boss.combo_hits = 0;
+                boss.combo_damage = 0.0;
+                boss.combo_window_timer = 0.0;
+                boss.breakout_cooldown = 1.2;
+                enc_status.boss_phase = 2;
+                let invuln_secs = match fighter.archetype {
+                    EnemyArchetype::ArchitectBoss => 0.90,
+                    EnemyArchetype::VoltBoss => 0.65,
+                    _ => 0.45,
+                };
+                if fighter.archetype == EnemyArchetype::ArchitectBoss {
+                    boss.gravity_cycle_timer = 1.6;
+                    boss.gravity_warn_timer = 0.0;
+                }
+                commands
+                    .entity(ev.target)
+                    .insert(Invulnerable::new(invuln_secs));
+                vis_events.write(CombatVisualEvent::CounterTrigger { pos: body.position });
+                let (ring_rgb, banner) = match fighter.archetype {
+                    EnemyArchetype::CryoBoss => (
+                        [0.45, 3.8, 5.6],
+                        "BOREALIS: ABSOLUTE ZERO OVERDRIVE  •  PHASE 2!",
+                    ),
+                    EnemyArchetype::VoltBoss => (
+                        [3.6, 1.4, 5.8],
+                        "VEX-9: OVERDRIVE ENGAGED!  •  PHASE 2!",
+                    ),
+                    EnemyArchetype::ArchitectBoss => (
+                        [5.5, 1.55, 0.55],
+                        "THE ARCHITECT: \"CONVERGING ALL SECTORS.\"  •  PHASE 2: ECHOES OF 2085!",
+                    ),
+                    _ => ([5.2, 2.2, 0.35], "VULCANUS OVERDRIVE  •  PHASE 2!"),
+                };
+                vis_events.write(CombatVisualEvent::ShockwaveRing {
+                    pos: body.position,
+                    max_radius: 96.0,
+                    color_rgb: ring_rgb,
+                });
+                enc_status.banner_text = banner.to_string();
+                enc_status.banner_timer = 3.2;
+            }
+
+            // Stage 4 Final Boss THE ARCHITECT — Phase 3 (< 25% HP): TEMPORAL BREACH (CLIMAX)!
+            if fighter.archetype == EnemyArchetype::ArchitectBoss
+                && !boss.phase3_triggered
+                && hp.current > 0.0
+                && hp.current <= hp.max * 0.25
+            {
+                phase_transitioned = true;
+                boss.phase3_triggered = true;
+                boss.enraged_triggered = true;
+                boss.phase = 3;
+                boss.combo_hits = 0;
+                boss.combo_damage = 0.0;
+                boss.combo_window_timer = 0.0;
+                boss.breakout_cooldown = 1.2;
+                boss.gravity_inverted_active = false;
+                boss.gravity_warn_timer = 0.0;
+                enc_status.boss_phase = 3;
+                enc_status.boss_climax_active = true;
+                boss_grav.low_g_scale = Some(0.55);
+                overdrive.active = true;
+                if let Some(ref mut kw) = maybe_kb_w {
+                    // Phase 3 takes REAL Smash knockback during Overdrive Resonance!
+                    kw.0 = 0.88;
+                }
+                for mut p_body in &mut players {
+                    p_body.gravity_sign = 1.0;
+                    p_body.gravity_scale = 0.55;
+                }
+                let center_x = (boss.arena_min_x + boss.arena_max_x) * 0.5;
+                let well_y = (fighter.home_pos.y + 72.0).max(body.position.y + 56.0);
+                for ox in [-155.0_f32, 155.0_f32] {
+                    let wx = (center_x + ox)
+                        .clamp(boss.arena_min_x + 36.0, boss.arena_max_x - 36.0);
+                    commands.spawn((
+                        Name::new("ArchitectPhase3Singularity"),
+                        SingularityWell::temporary(Vec2::new(wx, well_y), 170.0, 440.0, 6.0),
+                        Transform::from_xyz(wx, well_y, -0.5),
+                        Visibility::default(),
+                    ));
+                }
+                commands.entity(ev.target).insert(Invulnerable::new(0.95));
+                vis_events.write(CombatVisualEvent::CounterTrigger { pos: body.position });
+                vis_events.write(CombatVisualEvent::ShockwaveRing {
+                    pos: body.position,
+                    max_radius: 130.0,
+                    color_rgb: [5.6, 2.4, 0.65],
+                });
+                enc_status.banner_text =
+                    "TEMPORAL BREACH! OVERDRIVE RESONANCE  •  FINAL PHASE!".to_string();
+                enc_status.banner_timer = 3.6;
+            }
+
+            // Boss Anti-Stunlock Combo-Breakout Super-Armor:
+            // Absorbing >= 7 rapid hits OR >= 45% damage inside a continuous < 1.2s hit window
+            // triggers Super-Armor Breakout (gold flash, shockwave pushback / teleport escape, 0.5s invuln)!
+            if !phase_transitioned && hp.current > 0.0 && boss.breakout_cooldown <= 0.0 {
+                if boss.combo_window_timer <= 0.0 {
+                    boss.combo_hits = 0;
+                    boss.combo_damage = 0.0;
+                }
+                boss.combo_hits = boss.combo_hits.saturating_add(1);
+                boss.combo_damage += ev.damage;
+                boss.combo_window_timer = 1.2;
+
+                if boss.combo_hits >= 7 || boss.combo_damage >= 45.0 {
+                    boss.combo_hits = 0;
+                    boss.combo_damage = 0.0;
+                    boss.combo_window_timer = 0.0;
+                    boss.breakout_flash_timer = 0.55;
+                    boss.breakout_cooldown = 1.60;
+                    commands
+                        .entity(ev.target)
+                        .remove::<Hitstun>()
+                        .remove::<Hitstop>()
+                        .remove::<LaunchTumble>()
+                        .insert(Invulnerable::new(0.50));
+
+                    let burst_origin = body.position;
+                    let is_teleporter = matches!(
+                        fighter.archetype,
+                        EnemyArchetype::VoltBoss | EnemyArchetype::ArchitectBoss
+                    );
+                    if is_teleporter {
+                        let mid_x = (boss.arena_min_x + boss.arena_max_x) * 0.5;
+                        let escape_x = if burst_origin.x <= mid_x {
+                            (boss.arena_max_x - 72.0).max(mid_x + 40.0)
+                        } else {
+                            (boss.arena_min_x + 72.0).min(mid_x - 40.0)
+                        };
+                        body.position.x =
+                            escape_x.clamp(boss.arena_min_x + 32.0, boss.arena_max_x - 32.0);
+                        body.velocity = Vec2::new(0.0, 120.0);
+                        body.ground_speed = 0.0;
+                        vis_events.write(CombatVisualEvent::EnemyBlink {
+                            from: burst_origin,
+                            to: body.position,
+                        });
+                    } else {
+                        body.velocity = Vec2::ZERO;
+                        body.ground_speed = 0.0;
+                    }
+
+                    commands.spawn((
+                        Name::new("BossBreakoutShockwave"),
+                        DualSidedHitbox,
+                        Hitbox {
+                            owner: ev.target,
+                            team: Team::Enemy,
+                            offset: Vec2::ZERO,
+                            radius: 96.0,
+                            damage: 10.0,
+                            base_kb: 310.0,
+                            kb_scale: 2.2,
+                            momentum_mult: 0.0,
+                            angle_deg: 36.0,
+                            attacker_speed: 0.0,
+                            facing: body.facing,
+                            lifetime: Timer::from_seconds(0.14, TimerMode::Once),
+                            piercing: true,
+                            despawn_on_expire: true,
+                            recoil_bounce_vy: None,
+                            hit_entities: HashSet::new(),
+                            is_charged: true,
+                            min_hitstop_frames: 5,
+                        },
+                        Transform::from_xyz(burst_origin.x, burst_origin.y, 2.0),
+                    ));
+                    vis_events.write(CombatVisualEvent::CounterTrigger { pos: burst_origin });
+                    vis_events.write(CombatVisualEvent::ShockwaveRing {
+                        pos: burst_origin,
+                        max_radius: 108.0,
+                        color_rgb: [6.0, 5.2, 2.2],
+                    });
+                }
+            }
         }
 
         if hp.current <= 0.0 {
@@ -1318,19 +2402,36 @@ fn apply_enemy_hp_damage_and_kos(
                 final_percent: percent.0,
             });
             let is_boss = fighter.archetype.is_boss();
-            let ko_rgb = if fighter.archetype == EnemyArchetype::CryoBoss {
-                [0.45, 4.0, 5.8]
-            } else {
-                [5.2, 2.8, 0.45]
+            let ko_rgb = match fighter.archetype {
+                EnemyArchetype::CryoBoss => [0.45, 4.0, 5.8],
+                EnemyArchetype::VoltBoss => [3.6, 1.4, 5.8],
+                EnemyArchetype::ArchitectBoss => [5.8, 1.85, 0.60],
+                _ => [5.2, 2.8, 0.45],
             };
             vis_events.write(CombatVisualEvent::ShockwaveRing {
                 pos: body.position,
-                max_radius: if is_boss { 110.0 } else { 44.0 },
+                max_radius: if fighter.archetype == EnemyArchetype::ArchitectBoss {
+                    150.0
+                } else if is_boss {
+                    110.0
+                } else {
+                    44.0
+                },
                 color_rgb: ko_rgb,
             });
             if is_boss {
                 vis_events.write(CombatVisualEvent::CounterTrigger { pos: body.position });
                 vis_events.write(CombatVisualEvent::GroundSlam { pos: body.position });
+            }
+            if fighter.archetype == EnemyArchetype::ArchitectBoss {
+                enc_status.finale_ko_slowmo_timer = 1.65;
+                enc_status.boss_climax_active = false;
+                boss_grav.low_g_scale = None;
+                overdrive.active = false;
+                for mut p_body in &mut players {
+                    p_body.gravity_sign = 1.0;
+                    p_body.gravity_scale = 1.0;
+                }
             }
 
             if fighter.respawns {
@@ -1348,43 +2449,136 @@ fn apply_enemy_hp_damage_and_kos(
     }
 }
 
-/// Multi-phase End-of-Level Boss AI for *IRON TITAN: VULCANUS*!
-#[allow(clippy::type_complexity)]
+/// Multi-phase End-of-Level Boss AI for Stages 1–4 (*VULCANUS*, *BOREALIS*, *VEX-9*, *THE ARCHITECT*)!
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_boss_ai(
     mut commands: Commands,
     fixed_time: Res<Time<Fixed>>,
-    players: Query<&KinematicBody, (With<Player>, Without<EnemyFighter>)>,
+    comms: Option<Res<StoryCommsState>>,
+    mut world_era: ResMut<WorldEra>,
+    mut enc_status: ResMut<EncounterStatus>,
+    mut players: Query<(Entity, &mut KinematicBody), (With<Player>, Without<EnemyFighter>)>,
+    active_echoes: Query<&BossHologramEcho>,
+    active_ice_walls: Query<(Entity, &BreakableIceWall)>,
+    active_decoys: Query<&Vex9DecoyClone>,
     mut vis_events: MessageWriter<CombatVisualEvent>,
+    mut move_events: MessageWriter<MovementEvent>,
     mut bosses: Query<(
         Entity,
         &mut EnemyFighter,
         &mut BossState,
         &mut KinematicBody,
+        &EnemyHealth,
         Option<&Hitstop>,
         Option<&Hitstun>,
     )>,
 ) {
     let dt = fixed_time.delta_secs();
-    let Ok(p_body) = players.single() else {
+    let Ok((player_entity, mut p_body)) = players.single_mut() else {
         return;
     };
     let p_pos = p_body.position;
+    let p_facing = p_body.facing;
 
-    for (entity, mut fighter, mut boss, mut body, hitstop, hitstun) in &mut bosses {
+    // Pause boss AI cleanly during the pre-boss monologue so bosses never attack or get attacked mid-speech!
+    if comms.as_deref().is_some_and(StoryCommsState::is_boss_intro_active) {
+        for (_, mut fighter, boss, mut body, _, _, _) in &mut bosses {
+            body.position.x = body.position.x.clamp(boss.arena_min_x, boss.arena_max_x);
+            body.ground_speed = 0.0;
+            body.velocity.x = 0.0;
+            if body.levitating {
+                body.velocity.y = 0.0;
+            }
+            body.facing = if p_pos.x >= body.position.x { 1.0 } else { -1.0 };
+            fighter.state = EnemyAiState::Patrol;
+        }
+        return;
+    }
+
+    let echo_count = active_echoes.iter().count();
+    let decoy_count = active_decoys.iter().count();
+    let ice_wall_list: Vec<(Entity, f32)> = active_ice_walls
+        .iter()
+        .map(|(e, w)| (e, w.lifetime))
+        .collect();
+
+    for (entity, mut fighter, mut boss, mut body, hp, hitstop, hitstun) in &mut bosses {
+        enc_status.boss_phase = boss.phase;
+        boss.breakout_flash_timer = (boss.breakout_flash_timer - dt).max(0.0);
+        boss.breakout_cooldown = (boss.breakout_cooldown - dt).max(0.0);
+        if boss.combo_window_timer > 0.0 {
+            boss.combo_window_timer = (boss.combo_window_timer - dt).max(0.0);
+            if boss.combo_window_timer <= 0.0 {
+                boss.combo_hits = 0;
+                boss.combo_damage = 0.0;
+            }
+        }
         if hitstop.is_some_and(Hitstop::is_active) {
             continue;
         }
         fighter.jump_cooldown = (fighter.jump_cooldown - dt).max(0.0);
         fighter.special_cooldown = (fighter.special_cooldown - dt).max(0.0);
 
-        // Keep boss cleanly contained inside the Boss Sanctum walls
+        // Dedicated Cryo Control & Terrain Specialist AI for Stage 2 Boss: BOREALIS!
+        if fighter.archetype == EnemyArchetype::CryoBoss {
+            update_borealis_boss_ai(
+                &mut commands,
+                entity,
+                &mut fighter,
+                &mut boss,
+                &mut body,
+                hitstun,
+                p_pos,
+                &ice_wall_list,
+                dt,
+                &mut vis_events,
+            );
+            continue;
+        }
+
+        // Dedicated Hyper-Speed Teleporting Rival AI for Stage 3 Boss: DIRECTORATE ACE VEX-9!
+        if fighter.archetype == EnemyArchetype::VoltBoss {
+            update_vex9_boss_ai(
+                &mut commands,
+                entity,
+                &mut fighter,
+                &mut boss,
+                &mut body,
+                hitstun,
+                p_pos,
+                p_facing,
+                hp.ratio(),
+                decoy_count,
+                dt,
+                &mut vis_events,
+            );
+            continue;
+        }
+
+        // Dedicated Always-Levitating 3-Phase Finale AI for Stage 4 Boss: THE ARCHITECT!
+        if fighter.archetype == EnemyArchetype::ArchitectBoss {
+            update_architect_boss_ai(
+                &mut commands,
+                entity,
+                player_entity,
+                &mut fighter,
+                &mut boss,
+                &mut body,
+                &mut p_body,
+                hitstun,
+                echo_count,
+                dt,
+                &mut world_era,
+                &mut vis_events,
+                &mut move_events,
+            );
+            continue;
+        }
+
+        // Stage 1 Boss: IRON TITAN VULCANUS (heavy melee bruiser & tremor shockwave titan)
         body.position.x = body.position.x.clamp(boss.arena_min_x, boss.arena_max_x);
-        let is_cryo = fighter.archetype == EnemyArchetype::CryoBoss;
-        let boss_rgb: [f32; 3] = if is_cryo {
-            [0.42, 3.8, 5.6]
-        } else {
-            [5.2, 2.0, 0.35]
-        };
+        let is_cryo = false;
+        let boss_rgb: [f32; 3] = [5.2, 2.0, 0.35];
 
         // Detect touchdown from Leap Tremor / Permafrost Shatter Slam -> unleash dual floor waves!
         if boss.slam_pending && body.state == MovementState::Grounded && body.velocity.y <= 0.0 {
@@ -1401,7 +2595,7 @@ fn update_boss_ai(
                     team: Team::Enemy,
                     offset: Vec2::ZERO,
                     radius: if is_cryo { 72.0 } else { 68.0 },
-                    damage: 16.0,
+                    damage: 19.0,
                     base_kb: 255.0,
                     kb_scale: 2.8,
                     momentum_mult: 0.0,
@@ -1438,13 +2632,15 @@ fn update_boss_ai(
                         is_arcane: false,
                         is_magma_wave: !is_cryo,
                         is_cryo_wave: is_cryo,
+                        is_volt_wave: false,
+                        is_golden_lance: false,
                     },
                     Hitbox {
                         owner: entity,
                         team: Team::Enemy,
                         offset: Vec2::ZERO,
                         radius: 12.0,
-                        damage: 11.0,
+                        damage: 13.0,
                         base_kb: 185.0,
                         kb_scale: 1.9,
                         momentum_mult: 0.0,
@@ -1604,7 +2800,7 @@ fn update_boss_ai(
                                     team: Team::Enemy,
                                     offset,
                                     radius: if is_cryo { 33.0 } else { 30.0 },
-                                    damage: 16.0,
+                                    damage: 19.0,
                                     base_kb: 245.0,
                                     kb_scale: 2.7,
                                     momentum_mult: 0.25,
@@ -1673,13 +2869,15 @@ fn update_boss_ai(
                                         is_arcane: false,
                                         is_magma_wave: !is_cryo,
                                         is_cryo_wave: is_cryo,
+                                        is_volt_wave: false,
+                                        is_golden_lance: false,
                                     },
                                     Hitbox {
                                         owner: entity,
                                         team: Team::Enemy,
                                         offset: Vec2::ZERO,
                                         radius: 9.0,
-                                        damage: 10.0,
+                                        damage: 12.0,
                                         base_kb: 175.0,
                                         kb_scale: 1.8,
                                         momentum_mult: 0.0,
@@ -1720,7 +2918,7 @@ fn update_boss_ai(
                                     team: Team::Enemy,
                                     offset: Vec2::new(0.0, 6.0),
                                     radius: 44.0,
-                                    damage: 15.0,
+                                    damage: 18.0,
                                     base_kb: 265.0,
                                     kb_scale: 2.8,
                                     momentum_mult: 0.20,
@@ -1759,6 +2957,7 @@ fn update_boss_ai(
                                         pos: rune_pos,
                                         timer: 0.68,
                                         is_cryo: true,
+                                        is_volt: false,
                                     },
                                 ));
                                 vis_events.write(CombatVisualEvent::ArcanePillarTelegraph {
@@ -1790,7 +2989,7 @@ fn update_boss_ai(
                                     team: Team::Enemy,
                                     offset,
                                     radius: 26.0,
-                                    damage: 15.0,
+                                    damage: 18.0,
                                     base_kb: 240.0,
                                     kb_scale: 2.5,
                                     momentum_mult: 0.20,
@@ -1862,6 +3061,1986 @@ fn update_boss_ai(
     }
 }
 
+/// Dedicated Cryo Control & Terrain Specialist AI for Stage 2 Boss *SUB-ZERO WARDEN: BOREALIS*:
+/// Completely distinct from Vulcanus (zero heavy melee cleave / spin-to-win):
+/// - **Summon Breakable Ice Walls:** Raises 1–2 tall crystalline [`BreakableIceWall`] pillars
+///   blocking movement & uncharged Buster shots (shatterable with Charged Buster / Heavy Smash / Forge!).
+/// - **Sliding Frost-Dash Charge:** Low-profile, high-speed ice slide leaving a `3.5s`
+///   [`FreezingFloorZone`] trail (low traction + periodic frost-tick damage if grounded).
+/// - **Ceiling Icicle Barrage:** `0.55s` glinting ceiling markers dropping 4–5 staggered [`FallingIcicle`] columns.
+/// - **Phase 2 (`<= 50% HP`):** Combines twin flanking Ice Walls with Frost-Dash and tighter 5-column
+///   Icicle Barrages while staying evasive and ranged!
+#[allow(clippy::too_many_arguments)]
+fn update_borealis_boss_ai(
+    commands: &mut Commands,
+    entity: Entity,
+    fighter: &mut EnemyFighter,
+    boss: &mut BossState,
+    body: &mut KinematicBody,
+    hitstun: Option<&Hitstun>,
+    p_pos: Vec2,
+    active_ice_walls: &[(Entity, f32)],
+    dt: f32,
+    vis_events: &mut MessageWriter<CombatVisualEvent>,
+) {
+    let cryo_rgb: [f32; 3] = [0.42, 3.8, 5.6];
+    body.position.x = body.position.x.clamp(boss.arena_min_x, boss.arena_max_x);
+    let floor_y = body.feet_y().min(fighter.home_pos.y - body.half_extents.y + 4.0);
+
+    if hitstun.is_some_and(Hitstun::is_active)
+        && matches!(fighter.state, EnemyAiState::Patrol | EnemyAiState::Chase)
+    {
+        return;
+    }
+
+    let delta = p_pos - body.position;
+    let dist = delta.length();
+    let phase_speed = if boss.phase >= 2 { 1.24 } else { 1.0 };
+
+    match fighter.state {
+        EnemyAiState::Patrol => {
+            fighter.state = EnemyAiState::Chase;
+        }
+        EnemyAiState::Chase => {
+            let to_player_dir = if delta.x.abs() > 8.0 {
+                delta.x.signum()
+            } else {
+                body.facing
+            };
+            body.facing = to_player_dir;
+
+            // Ranged / evasive Cryo Specialist spacing: glide back if Levy rushes inside 140px!
+            let desired_move = if dist < 140.0 {
+                let away = -to_player_dir;
+                let near_edge = (body.position.x <= boss.arena_min_x + 42.0 && away < 0.0)
+                    || (body.position.x >= boss.arena_max_x - 42.0 && away > 0.0);
+                if near_edge { 0.0 } else { away * 1.12 }
+            } else if dist > 340.0 {
+                to_player_dir * 0.88
+            } else {
+                0.0
+            };
+            let spd = desired_move * fighter.archetype.move_speed() * phase_speed;
+            if body.state == MovementState::Grounded {
+                body.ground_speed = spd;
+                body.velocity.x = spd;
+            } else {
+                body.velocity.x = body.velocity.x.lerp(spd, (dt * 4.5).min(1.0));
+            }
+
+            if fighter.special_cooldown <= 0.0 && body.state == MovementState::Grounded {
+                body.ground_speed = 0.0;
+                body.velocity.x = 0.0;
+                boss.pattern_step = (boss.pattern_step + 1) % 4;
+                match boss.pattern_step {
+                    // 0 -> Variant 1: Summon Breakable Ice Wall(s) (1 in P1, twin flanking in P2!)
+                    0 => {
+                        fighter.attack_variant = 1;
+                        fighter.state = EnemyAiState::Telegraph {
+                            remaining: if boss.phase >= 2 { 0.36 } else { 0.44 },
+                        };
+                        vis_events.write(CombatVisualEvent::ShockwaveRing {
+                            pos: Vec2::new(body.position.x, floor_y + 8.0),
+                            max_radius: 48.0,
+                            color_rgb: cryo_rgb,
+                        });
+                    }
+                    // 1 -> Variant 3: Low-Profile Sliding Frost-Dash Charge + FreezingFloorZone trail!
+                    1 => {
+                        fighter.attack_variant = 3;
+                        let dash_dir = if delta.x.abs() > 24.0 {
+                            delta.x.signum()
+                        } else if body.position.x > (boss.arena_min_x + boss.arena_max_x) * 0.5 {
+                            -1.0
+                        } else {
+                            1.0
+                        };
+                        body.facing = dash_dir;
+                        boss.locked_aim_dir = Vec2::new(dash_dir, 0.0);
+                        fighter.state = EnemyAiState::Telegraph {
+                            remaining: if boss.phase >= 2 { 0.36 } else { 0.42 },
+                        };
+                        vis_events.write(CombatVisualEvent::BossLaserTelegraph {
+                            origin: Vec2::new(body.position.x, floor_y + 16.0),
+                            target_dir: Vec2::new(dash_dir, 0.0),
+                            duration: if boss.phase >= 2 { 0.36 } else { 0.42 },
+                        });
+                    }
+                    // 2 -> Variant 4: Ceiling Icicle Barrage (4–5 glinting ceiling columns!)
+                    2 => {
+                        fighter.attack_variant = 4;
+                        fighter.state = EnemyAiState::Telegraph {
+                            remaining: if boss.phase >= 2 { 0.34 } else { 0.40 },
+                        };
+                        vis_events.write(CombatVisualEvent::ShockwaveRing {
+                            pos: body.position + Vec2::new(0.0, 26.0),
+                            max_radius: 52.0,
+                            color_rgb: cryo_rgb,
+                        });
+                    }
+                    // 3 -> Variant 2: Cryo Prism Volley (ranged ice fan!)
+                    _ => {
+                        let aim_dir = (p_pos - body.position)
+                            .normalize_or(Vec2::new(body.facing, 0.0));
+                        boss.locked_aim_dir = aim_dir;
+                        let origin = body.position + Vec2::new(body.facing * 26.0, 10.0);
+                        fighter.attack_variant = 2;
+                        fighter.state = EnemyAiState::Telegraph {
+                            remaining: if boss.phase >= 2 { 0.40 } else { 0.46 },
+                        };
+                        vis_events.write(CombatVisualEvent::BossLaserTelegraph {
+                            origin,
+                            target_dir: aim_dir,
+                            duration: if boss.phase >= 2 { 0.40 } else { 0.46 },
+                        });
+                    }
+                }
+            }
+        }
+        EnemyAiState::Telegraph { mut remaining } => {
+            body.ground_speed *= (1.0 - dt * 10.0).max(0.0);
+            remaining -= dt;
+            if remaining <= 0.0 {
+                match fighter.attack_variant {
+                    // 1: Summon 1 (P1) or 2 Flanking (P2) BreakableIceWalls!
+                    1 => {
+                        // Cap total active ice walls to 2 by shattering any older walls cleanly
+                        for &(old_e, _) in active_ice_walls {
+                            commands.entity(old_e).despawn();
+                        }
+                        let positions: Vec<f32> = if boss.phase >= 2 {
+                            vec![
+                                (p_pos.x - 118.0)
+                                    .clamp(boss.arena_min_x + 48.0, boss.arena_max_x - 48.0),
+                                (p_pos.x + 118.0)
+                                    .clamp(boss.arena_min_x + 48.0, boss.arena_max_x - 48.0),
+                            ]
+                        } else {
+                            let mid_x = (body.position.x + p_pos.x) * 0.5;
+                            vec![mid_x.clamp(boss.arena_min_x + 56.0, boss.arena_max_x - 56.0)]
+                        };
+                        for wx in positions {
+                            spawn_breakable_ice_wall(commands, entity, wx, floor_y);
+                            vis_events.write(CombatVisualEvent::ShockwaveRing {
+                                pos: Vec2::new(wx, floor_y + 24.0),
+                                max_radius: 56.0,
+                                color_rgb: cryo_rgb,
+                            });
+                        }
+                        vis_events.write(CombatVisualEvent::GroundSlam {
+                            pos: Vec2::new(body.position.x, floor_y + 6.0),
+                        });
+                        // In Phase 2, chain swiftly from Twin Ice Walls into Sliding Frost-Dash!
+                        fighter.special_cooldown = if boss.phase >= 2 { 0.85 } else { 1.85 };
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.24 };
+                    }
+                    // 3: Low-Profile Sliding Frost-Dash Charge leaving 3.5s FreezingFloorZone!
+                    3 => {
+                        let charge_spd = if boss.phase >= 2 { 485.0 } else { 420.0 };
+                        body.ground_speed = body.facing * charge_spd;
+                        body.velocity.x = body.ground_speed;
+                        boss.frost_trail_timer = 0.0;
+                        let offset = Vec2::new(22.0, -8.0);
+                        let pos = body.position + Vec2::new(offset.x * body.facing, offset.y);
+                        commands.spawn((
+                            Name::new("BorealisFrostDashHitbox"),
+                            AttachedHitbox,
+                            Hitbox {
+                                owner: entity,
+                                team: Team::Enemy,
+                                offset,
+                                radius: 22.0,
+                                damage: 15.0,
+                                base_kb: 230.0,
+                                kb_scale: 2.3,
+                                momentum_mult: 0.18,
+                                angle_deg: 52.0,
+                                attacker_speed: charge_spd,
+                                facing: body.facing,
+                                lifetime: Timer::from_seconds(0.52, TimerMode::Once),
+                                piercing: true,
+                                despawn_on_expire: true,
+                                recoil_bounce_vy: None,
+                                hit_entities: HashSet::new(),
+                                is_charged: true,
+                                min_hitstop_frames: 5,
+                            },
+                            Transform::from_xyz(pos.x, pos.y, 1.5),
+                        ));
+                        // Immediately lay down the Freezing Floor Zone across the dash lane
+                        let span_a = body.position.x;
+                        let span_b = (body.position.x + body.facing * 240.0)
+                            .clamp(boss.arena_min_x + 16.0, boss.arena_max_x - 16.0);
+                        let f_min = span_a.min(span_b);
+                        let f_max = span_a.max(span_b).max(f_min + 80.0);
+                        commands.spawn((
+                            Name::new("BorealisFreezingFloorZone"),
+                            FreezingFloorZone {
+                                min_x: f_min,
+                                max_x: f_max,
+                                floor_y,
+                                lifetime: 3.5,
+                                tick_timer: 0.45,
+                            },
+                            Transform::from_xyz((f_min + f_max) * 0.5, floor_y + 4.0, 0.5),
+                            Visibility::default(),
+                        ));
+                        vis_events.write(CombatVisualEvent::SideBlitz {
+                            pos: body.position,
+                            facing: body.facing,
+                        });
+                        fighter.special_cooldown = if boss.phase >= 2 { 1.45 } else { 1.95 };
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.54 };
+                    }
+                    // 4: Ceiling Icicle Barrage (4 staggered columns in P1, 5 tighter columns in P2!)
+                    4 => {
+                        let count = if boss.phase >= 2 { 5 } else { 4 };
+                        let min_x = boss.arena_min_x + 36.0;
+                        let max_x = boss.arena_max_x - 36.0;
+                        let span = (max_x - min_x).max(120.0);
+                        let ceil_y = floor_y + 220.0;
+                        for i in 0..count {
+                            let frac = (i as f32 + 0.5) / (count as f32);
+                            let jitter = if i % 2 == 0 { 14.0 } else { -14.0 };
+                            let col_x = (min_x + span * frac + jitter).clamp(min_x, max_x);
+                            let telegraph = 0.55 + (i as f32) * if boss.phase >= 2 { 0.08 } else { 0.11 };
+                            commands.spawn((
+                                Name::new(format!("BorealisFallingIcicle_{i}")),
+                                FallingIcicle {
+                                    owner: entity,
+                                    pos: Vec2::new(col_x, ceil_y),
+                                    floor_y,
+                                    telegraph_timer: telegraph,
+                                    falling: false,
+                                    velocity_y: 0.0,
+                                },
+                                Transform::from_xyz(col_x, ceil_y, 3.0),
+                                Visibility::default(),
+                            ));
+                        }
+                        fighter.special_cooldown = if boss.phase >= 2 { 1.55 } else { 2.05 };
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.28 };
+                    }
+                    // 2: Cryo Prism Volley (ranged glacial fan!)
+                    _ => {
+                        let base_dir = boss
+                            .locked_aim_dir
+                            .normalize_or(Vec2::new(body.facing, 0.0));
+                        let base_angle = base_dir.y.atan2(base_dir.x);
+                        let origin = body.position + Vec2::new(body.facing * 26.0, 10.0);
+                        let spreads: &[f32] = if boss.phase >= 2 {
+                            &[-0.44, -0.22, 0.0, 0.22, 0.44]
+                        } else {
+                            &[-0.28, 0.0, 0.28]
+                        };
+                        let proj_speed = if boss.phase >= 2 { 305.0 } else { 270.0 };
+                        for &spread in spreads {
+                            let a = base_angle + spread;
+                            let vel = Vec2::new(a.cos(), a.sin()) * proj_speed;
+                            commands.spawn((
+                                Name::new("BossCryoPrismBolt"),
+                                TurretProjectile {
+                                    velocity: vel,
+                                    is_arcane: false,
+                                    is_magma_wave: false,
+                                    is_cryo_wave: true,
+                                    is_volt_wave: false,
+                                    is_golden_lance: false,
+                                },
+                                Hitbox {
+                                    owner: entity,
+                                    team: Team::Enemy,
+                                    offset: Vec2::ZERO,
+                                    radius: 9.0,
+                                    damage: 12.0,
+                                    base_kb: 175.0,
+                                    kb_scale: 1.8,
+                                    momentum_mult: 0.0,
+                                    angle_deg: 36.0,
+                                    attacker_speed: 0.0,
+                                    facing: vel.x.signum(),
+                                    lifetime: Timer::from_seconds(2.0, TimerMode::Once),
+                                    piercing: false,
+                                    despawn_on_expire: true,
+                                    recoil_bounce_vy: None,
+                                    hit_entities: HashSet::new(),
+                                    is_charged: true,
+                                    min_hitstop_frames: 4,
+                                },
+                                Transform::from_xyz(origin.x, origin.y, 3.2),
+                                Visibility::default(),
+                            ));
+                        }
+                        vis_events.write(CombatVisualEvent::ShockwaveRing {
+                            pos: origin,
+                            max_radius: 44.0,
+                            color_rgb: cryo_rgb,
+                        });
+                        fighter.special_cooldown = if boss.phase >= 2 { 1.45 } else { 1.95 };
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.24 };
+                    }
+                }
+            } else {
+                fighter.state = EnemyAiState::Telegraph { remaining };
+            }
+        }
+        EnemyAiState::Attacking { mut remaining } => {
+            if fighter.attack_variant == 3 {
+                let at_wall = (body.position.x <= boss.arena_min_x + 12.0 && body.facing < 0.0)
+                    || (body.position.x >= boss.arena_max_x - 12.0 && body.facing > 0.0);
+                if at_wall {
+                    body.ground_speed = 0.0;
+                    body.velocity.x = 0.0;
+                    remaining = 0.0;
+                }
+            }
+            remaining -= dt;
+            if remaining <= 0.0 {
+                fighter.state = EnemyAiState::Recovery {
+                    remaining: if boss.phase >= 2 { 0.44 } else { 0.62 },
+                };
+            } else {
+                fighter.state = EnemyAiState::Attacking { remaining };
+            }
+        }
+        EnemyAiState::Recovery { mut remaining } => {
+            body.ground_speed *= (1.0 - dt * 8.0).max(0.0);
+            remaining -= dt;
+            if remaining <= 0.0 {
+                fighter.attack_variant = 0;
+                fighter.state = EnemyAiState::Chase;
+            } else {
+                fighter.state = EnemyAiState::Recovery { remaining };
+            }
+        }
+    }
+}
+
+/// Hyper-speed Teleporting Smash-Rival 2-Phase AI for Stage 3 Boss *DIRECTORATE ACE: VEX-9*:
+/// - **Multi-Angle Blink Combos:** Directional teleport strings (0 = Back-Slash behind Levy,
+///   1 = Overhead Dive-Kick, 2 = Cross-Arena Blink -> Volt Dash-Slash), each preceded by a snappy
+///   `0.28s` electric-violet flash + [`CombatVisualEvent::BlinkReticle`] for crisp Aegis-Counters!
+/// - **Holographic Decoy Clones:** Spawns `1–2` translucent violet [`Vex9DecoyClone`]s that execute
+///   a delayed diagonal slash before dissipating into electric sparks on hit or after `1.4s`.
+/// - **Aggressive Air-Pursuit & Tighter Tempo:** Proactively jumps onto platforms & intercepts mid-air
+///   with rising aerial Volt Slashes; ~25–30% faster cadence with fair punish windows after heavy finishers!
+#[allow(clippy::too_many_arguments)]
+fn update_vex9_boss_ai(
+    commands: &mut Commands,
+    entity: Entity,
+    fighter: &mut EnemyFighter,
+    boss: &mut BossState,
+    body: &mut KinematicBody,
+    hitstun: Option<&Hitstun>,
+    p_pos: Vec2,
+    p_facing: f32,
+    hp_ratio: f32,
+    active_decoy_count: usize,
+    dt: f32,
+    vis_events: &mut MessageWriter<CombatVisualEvent>,
+) {
+    let volt_rgb: [f32; 3] = [3.6, 1.4, 5.8];
+    let center_x = (boss.arena_min_x + boss.arena_max_x) * 0.5;
+    let floor_y = fighter.home_pos.y - 24.0;
+
+    // Open-sky Spire Summit Thruster Recovery: if launched off-edge, fire electric-violet Up-B recovery back onto deck!
+    let off_left = body.position.x < boss.arena_min_x + 4.0;
+    let off_right = body.position.x > boss.arena_max_x - 4.0;
+    let below_deck = body.position.y < floor_y - 12.0;
+    if (off_left || off_right || below_deck) && fighter.jump_cooldown <= 0.0 {
+        let recover_dir = if body.position.x < center_x { 1.0 } else { -1.0 };
+        let from = body.position;
+        body.facing = recover_dir;
+        body.velocity = Vec2::new(recover_dir * 285.0, 495.0);
+        body.ground_speed = recover_dir * 285.0;
+        body.state = MovementState::Airborne;
+        fighter.jump_cooldown = 0.65;
+        fighter.state = EnemyAiState::Chase;
+        vis_events.write(CombatVisualEvent::ChainLightningArc {
+            from,
+            to: from + Vec2::new(recover_dir * 42.0, 72.0),
+        });
+        vis_events.write(CombatVisualEvent::CycloneSpin {
+            pos: body.position,
+            radius: 36.0,
+            color_rgb: volt_rgb,
+        });
+        return;
+    }
+
+    // Soft-clamp within outer Spire Summit sky bounds during non-hitstun maneuvers
+    if !hitstun.is_some_and(Hitstun::is_active) {
+        body.position.x = body
+            .position
+            .x
+            .clamp(boss.arena_min_x - 16.0, boss.arena_max_x + 16.0);
+    }
+
+    // Only pause Chase/Patrol during Hitstun (allows player combos & aerial juggles!)
+    if hitstun.is_some_and(Hitstun::is_active)
+        && matches!(fighter.state, EnemyAiState::Patrol | EnemyAiState::Chase)
+    {
+        return;
+    }
+
+    let delta = p_pos - body.position;
+    let dist = delta.length();
+    let phase_speed = if boss.phase >= 2 { 1.28 } else { 1.08 };
+
+    match fighter.state {
+        EnemyAiState::Patrol => {
+            fighter.state = EnemyAiState::Chase;
+        }
+        EnemyAiState::Chase => {
+            let desired_dir = if delta.x.abs() > 8.0 {
+                delta.x.signum()
+            } else {
+                body.facing
+            };
+            body.facing = desired_dir;
+
+            let spd = desired_dir * fighter.archetype.move_speed() * phase_speed;
+            if body.state == MovementState::Grounded {
+                body.ground_speed = spd;
+                body.velocity.x = spd;
+
+                // Aggressive air & platform pursuit: leap rapidly onto upper platforms or mid-air to challenge Levy!
+                if delta.y > 26.0 && delta.x.abs() < 230.0 && fighter.jump_cooldown <= 0.0 {
+                    body.velocity.y = 475.0;
+                    body.state = MovementState::Airborne;
+                    fighter.jump_cooldown = 0.45;
+                }
+            } else {
+                body.velocity.x = body.velocity.x.lerp(spd, (dt * 7.5).min(1.0));
+                // Airborne Rival Juggle: Rising Volt-Slash when meeting Levy mid-air!
+                if dist <= 84.0 && delta.y.abs() < 54.0 && fighter.special_cooldown <= 0.0 {
+                    fighter.attack_variant = 0;
+                    fighter.special_cooldown = 0.85;
+                    body.velocity.y = body.velocity.y.max(240.0);
+                    let offset = Vec2::new(26.0, 6.0);
+                    let pos = body.position + Vec2::new(offset.x * body.facing, offset.y);
+                    commands.spawn((
+                        Name::new("Vex9AerialVoltSlash"),
+                        AttachedHitbox,
+                        Hitbox {
+                            owner: entity,
+                            team: Team::Enemy,
+                            offset,
+                            radius: 25.0,
+                            damage: 13.0,
+                            base_kb: 205.0,
+                            kb_scale: 2.3,
+                            momentum_mult: 0.22,
+                            angle_deg: 64.0,
+                            attacker_speed: body.speed(),
+                            facing: body.facing,
+                            lifetime: Timer::from_seconds(0.16, TimerMode::Once),
+                            piercing: true,
+                            despawn_on_expire: true,
+                            recoil_bounce_vy: None,
+                            hit_entities: HashSet::new(),
+                            is_charged: true,
+                            min_hitstop_frames: 5,
+                        },
+                        Transform::from_xyz(pos.x, pos.y, 1.5),
+                    ));
+                    vis_events.write(CombatVisualEvent::SlashArc {
+                        pos,
+                        facing: body.facing,
+                        angle_rad: 0.55,
+                        radius: 36.0,
+                        heavy: true,
+                        color_rgb: volt_rgb,
+                    });
+                    fighter.state = EnemyAiState::Attacking { remaining: 0.18 };
+                    return;
+                }
+            }
+
+            if fighter.special_cooldown <= 0.0 {
+                body.ground_speed = 0.0;
+                body.velocity.x = 0.0;
+                let allow_decoys = (boss.phase >= 2 || hp_ratio <= 0.78) && active_decoy_count == 0;
+                let pattern_count = if boss.phase >= 2 { 5 } else { 4 };
+                boss.pattern_step = (boss.pattern_step + 1) % pattern_count;
+                match boss.pattern_step {
+                    // 0 -> Multi-Angle Blink Combo (2-hit in P1, 3-hit in P2!) with crisp 0.28s BlinkReticle!
+                    0 => {
+                        fighter.attack_variant = 8;
+                        boss.blink_combo_remaining = if boss.phase >= 2 { 3 } else { 2 };
+                        boss.blink_angle_mode = 0;
+                        queue_vex9_blink_telegraph(
+                            boss,
+                            fighter,
+                            p_pos,
+                            p_facing,
+                            floor_y,
+                            vis_events,
+                        );
+                    }
+                    // 1 -> Holographic Decoy Clones (or Volt Dash-Slash if early P1 / decoys active!)
+                    1 if allow_decoys => {
+                        fighter.attack_variant = 9;
+                        fighter.state = EnemyAiState::Telegraph { remaining: 0.28 };
+                        vis_events.write(CombatVisualEvent::ShockwaveRing {
+                            pos: body.position,
+                            max_radius: 44.0,
+                            color_rgb: volt_rgb,
+                        });
+                    }
+                    // 2 -> Cross-Arena Blink into blazing Volt Dash-Slash!
+                    1 | 2 => {
+                        fighter.attack_variant = 3;
+                        let edge_x = if p_pos.x < center_x {
+                            boss.arena_max_x - 42.0
+                        } else {
+                            boss.arena_min_x + 42.0
+                        };
+                        let from = body.position;
+                        body.position = Vec2::new(edge_x, floor_y + body.half_extents.y);
+                        body.facing = if p_pos.x >= body.position.x { 1.0 } else { -1.0 };
+                        let aim_dir = Vec2::new(body.facing, 0.0);
+                        boss.locked_aim_dir = aim_dir;
+                        fighter.state = EnemyAiState::Telegraph { remaining: 0.34 };
+                        vis_events.write(CombatVisualEvent::EnemyBlink {
+                            from,
+                            to: body.position,
+                        });
+                        vis_events.write(CombatVisualEvent::BossLaserTelegraph {
+                            origin: body.position + Vec2::new(body.facing * 16.0, 2.0),
+                            target_dir: aim_dir,
+                            duration: 0.34,
+                        });
+                    }
+                    // 3 -> Twin Arc Wave (rapid electric-violet crescent waves!)
+                    3 => {
+                        fighter.attack_variant = 2;
+                        fighter.state = EnemyAiState::Telegraph {
+                            remaining: if boss.phase >= 2 { 0.28 } else { 0.34 },
+                        };
+                        vis_events.write(CombatVisualEvent::ShockwaveRing {
+                            pos: body.position + Vec2::new(body.facing * 18.0, 4.0),
+                            max_radius: 30.0,
+                            color_rgb: volt_rgb,
+                        });
+                    }
+                    // 4 (Phase 2) -> Storm Call (3 telegraphed vertical Lightning Pillars!)
+                    _ => {
+                        fighter.attack_variant = 7;
+                        fighter.state = EnemyAiState::Telegraph { remaining: 0.30 };
+                        vis_events.write(CombatVisualEvent::ShockwaveRing {
+                            pos: body.position + Vec2::new(0.0, 16.0),
+                            max_radius: 44.0,
+                            color_rgb: volt_rgb,
+                        });
+                    }
+                }
+            } else if dist <= 88.0 && delta.y.abs() < 42.0 && body.state == MovementState::Grounded {
+                // Close-range hyper-crisp Volt Blade Slash while specials are on cooldown!
+                body.ground_speed = 0.0;
+                body.velocity.x *= 0.2;
+                fighter.attack_variant = 0;
+                fighter.state = EnemyAiState::Telegraph {
+                    remaining: if boss.phase >= 2 { 0.24 } else { 0.28 },
+                };
+            }
+        }
+        EnemyAiState::Telegraph { mut remaining } => {
+            body.ground_speed *= (1.0 - dt * 12.0).max(0.0);
+            remaining -= dt;
+            if remaining <= 0.0 {
+                match fighter.attack_variant {
+                    // 0: Close-Range Volt Blade Cleave
+                    0 => {
+                        let lunge = 225.0 * phase_speed;
+                        body.ground_speed = body.facing * lunge;
+                        body.velocity.x = body.ground_speed;
+                        let offset = Vec2::new(28.0, 4.0);
+                        let pos = body.position + Vec2::new(offset.x * body.facing, offset.y);
+                        commands.spawn((
+                            Name::new("Vex9VoltSlash"),
+                            AttachedHitbox,
+                            Hitbox {
+                                owner: entity,
+                                team: Team::Enemy,
+                                offset,
+                                radius: 24.0,
+                                damage: 14.0,
+                                base_kb: 215.0,
+                                kb_scale: 2.4,
+                                momentum_mult: 0.25,
+                                angle_deg: 32.0,
+                                attacker_speed: lunge,
+                                facing: body.facing,
+                                lifetime: Timer::from_seconds(0.15, TimerMode::Once),
+                                piercing: true,
+                                despawn_on_expire: true,
+                                recoil_bounce_vy: None,
+                                hit_entities: HashSet::new(),
+                                is_charged: true,
+                                min_hitstop_frames: 5,
+                            },
+                            Transform::from_xyz(pos.x, pos.y, 1.5),
+                        ));
+                        vis_events.write(CombatVisualEvent::SlashArc {
+                            pos,
+                            facing: body.facing,
+                            angle_rad: 0.04,
+                            radius: 36.0,
+                            heavy: true,
+                            color_rgb: volt_rgb,
+                        });
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.16 };
+                    }
+                    // 2: Twin Arc Wave
+                    2 => {
+                        let origin = body.position + Vec2::new(body.facing * 22.0, 4.0);
+                        for (i, speed) in [320.0_f32, 395.0_f32].into_iter().enumerate() {
+                            let spawn_pos = origin + Vec2::new(body.facing * (i as f32) * 28.0, 0.0);
+                            commands.spawn((
+                                Name::new("Vex9TwinArcWave"),
+                                TurretProjectile {
+                                    velocity: Vec2::new(body.facing * speed, 0.0),
+                                    is_arcane: false,
+                                    is_magma_wave: false,
+                                    is_cryo_wave: false,
+                                    is_volt_wave: true,
+                                    is_golden_lance: false,
+                                },
+                                Hitbox {
+                                    owner: entity,
+                                    team: Team::Enemy,
+                                    offset: Vec2::ZERO,
+                                    radius: 13.0,
+                                    damage: 12.0,
+                                    base_kb: 185.0,
+                                    kb_scale: 2.0,
+                                    momentum_mult: 0.0,
+                                    angle_deg: 34.0,
+                                    attacker_speed: 0.0,
+                                    facing: body.facing,
+                                    lifetime: Timer::from_seconds(1.8, TimerMode::Once),
+                                    piercing: false,
+                                    despawn_on_expire: true,
+                                    recoil_bounce_vy: None,
+                                    hit_entities: HashSet::new(),
+                                    is_charged: true,
+                                    min_hitstop_frames: 4,
+                                },
+                                Transform::from_xyz(spawn_pos.x, spawn_pos.y, 3.2),
+                                Visibility::default(),
+                            ));
+                        }
+                        vis_events.write(CombatVisualEvent::SlashArc {
+                            pos: origin,
+                            facing: body.facing,
+                            angle_rad: 0.0,
+                            radius: 38.0,
+                            heavy: true,
+                            color_rgb: volt_rgb,
+                        });
+                        fighter.special_cooldown = if boss.phase >= 2 { 1.05 } else { 1.38 };
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.20 };
+                    }
+                    // 3: Volt Dash-Slash (`610 px/s` blazing horizontal electric-violet blitz!)
+                    3 => {
+                        let start_pos = body.position;
+                        let dash_spd = if boss.phase >= 2 { 615.0 } else { 560.0 };
+                        body.ground_speed = body.facing * dash_spd;
+                        body.velocity.x = body.ground_speed;
+                        let offset = Vec2::new(22.0, 2.0);
+                        let pos = body.position + Vec2::new(offset.x * body.facing, offset.y);
+                        commands.spawn((
+                            Name::new("Vex9VoltDashSlash"),
+                            AttachedHitbox,
+                            Hitbox {
+                                owner: entity,
+                                team: Team::Enemy,
+                                offset,
+                                radius: 24.0,
+                                damage: 17.0,
+                                base_kb: 245.0,
+                                kb_scale: 2.6,
+                                momentum_mult: 0.20,
+                                angle_deg: 36.0,
+                                attacker_speed: dash_spd,
+                                facing: body.facing,
+                                lifetime: Timer::from_seconds(0.32, TimerMode::Once),
+                                piercing: true,
+                                despawn_on_expire: true,
+                                recoil_bounce_vy: None,
+                                hit_entities: HashSet::new(),
+                                is_charged: true,
+                                min_hitstop_frames: 6,
+                            },
+                            Transform::from_xyz(pos.x, pos.y, 1.5),
+                        ));
+                        vis_events.write(CombatVisualEvent::ChainLightningArc {
+                            from: start_pos,
+                            to: start_pos + Vec2::new(body.facing * 155.0, 4.0),
+                        });
+                        vis_events.write(CombatVisualEvent::SideBlitz {
+                            pos: body.position,
+                            facing: body.facing,
+                        });
+                        vis_events.write(CombatVisualEvent::SlashArc {
+                            pos,
+                            facing: body.facing,
+                            angle_rad: 0.0,
+                            radius: 38.0,
+                            heavy: true,
+                            color_rgb: volt_rgb,
+                        });
+                        fighter.special_cooldown = if boss.phase >= 2 { 1.05 } else { 1.35 };
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.34 };
+                    }
+                    // 7: Phase 2 STORM CALL
+                    7 => {
+                        let base_y = floor_y;
+                        let cols = [
+                            (p_pos.x - 130.0).clamp(boss.arena_min_x + 24.0, boss.arena_max_x - 24.0),
+                            p_pos.x.clamp(boss.arena_min_x + 24.0, boss.arena_max_x - 24.0),
+                            (p_pos.x + 130.0).clamp(boss.arena_min_x + 24.0, boss.arena_max_x - 24.0),
+                        ];
+                        for px in cols {
+                            let rune_pos = Vec2::new(px, base_y + 2.0);
+                            commands.spawn((
+                                Name::new("Vex9StormCallPillar"),
+                                PendingArcanePillar {
+                                    owner: entity,
+                                    pos: rune_pos,
+                                    timer: 0.50,
+                                    is_cryo: false,
+                                    is_volt: true,
+                                },
+                            ));
+                            vis_events.write(CombatVisualEvent::ArcanePillarTelegraph {
+                                pos: rune_pos,
+                                duration: 0.50,
+                            });
+                        }
+                        fighter.special_cooldown = 1.35;
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.24 };
+                    }
+                    // 9: Holographic Decoy Clones (1 in late P1, 2 flanking in P2!)
+                    9 => {
+                        let clone_offsets: &[(f32, f32, f32)] = if boss.phase >= 2 {
+                            &[(-76.0, 48.0, 0.38), (76.0, 48.0, 0.56)]
+                        } else {
+                            &[(74.0 * -body.facing, 44.0, 0.42)]
+                        };
+                        for &(ox, oy, delay) in clone_offsets {
+                            let cx = (p_pos.x + ox)
+                                .clamp(boss.arena_min_x + 32.0, boss.arena_max_x - 32.0);
+                            let cy = (p_pos.y + oy).max(floor_y + 42.0);
+                            let c_pos = Vec2::new(cx, cy);
+                            let c_face = if p_pos.x >= cx { 1.0 } else { -1.0 };
+                            spawn_vex9_decoy_clone(commands, entity, c_pos, c_face, delay);
+                            vis_events.write(CombatVisualEvent::EnemyBlink {
+                                from: body.position,
+                                to: c_pos,
+                            });
+                        }
+                        fighter.special_cooldown = if boss.phase >= 2 { 1.10 } else { 1.45 };
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.20 };
+                    }
+                    // 8: Multi-Angle Blink Strike (Back-Slash / Overhead Dive-Kick / Cross-Arena Dash!)
+                    _ => {
+                        execute_vex9_blink_strike(
+                            commands,
+                            entity,
+                            boss,
+                            body,
+                            p_pos,
+                            volt_rgb,
+                            vis_events,
+                        );
+                        fighter.special_cooldown = if boss.phase >= 2 { 1.35 } else { 1.60 };
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.22 };
+                    }
+                }
+            } else {
+                fighter.state = EnemyAiState::Telegraph { remaining };
+            }
+        }
+        EnemyAiState::Attacking { mut remaining } => {
+            if fighter.attack_variant == 3 || (fighter.attack_variant == 8 && boss.blink_angle_mode == 2) {
+                let at_edge = (body.position.x <= boss.arena_min_x + 14.0 && body.facing < 0.0)
+                    || (body.position.x >= boss.arena_max_x - 14.0 && body.facing > 0.0);
+                if at_edge {
+                    body.ground_speed = 0.0;
+                    body.velocity.x = 0.0;
+                    remaining = 0.0;
+                }
+            }
+            remaining -= dt;
+            if remaining <= 0.0 {
+                // Chain next multi-angle blink strike with its crisp `0.28s` BlinkReticle telegraph!
+                if fighter.attack_variant == 8 && boss.blink_combo_remaining > 0 {
+                    boss.blink_angle_mode = (boss.blink_angle_mode + 1) % 3;
+                    queue_vex9_blink_telegraph(
+                        boss,
+                        fighter,
+                        p_pos,
+                        p_facing,
+                        floor_y,
+                        vis_events,
+                    );
+                    return;
+                }
+
+                // Tighter cadence on light/wave moves, fair punish windows after heavy finishers!
+                let rec = match fighter.attack_variant {
+                    8 => 0.64,
+                    3 => 0.56,
+                    _ => if boss.phase >= 2 { 0.30 } else { 0.40 },
+                };
+                fighter.state = EnemyAiState::Recovery { remaining: rec };
+            } else {
+                fighter.state = EnemyAiState::Attacking { remaining };
+            }
+        }
+        EnemyAiState::Recovery { mut remaining } => {
+            body.ground_speed *= (1.0 - dt * 11.0).max(0.0);
+            remaining -= dt;
+            if remaining <= 0.0 {
+                fighter.attack_variant = 0;
+                fighter.state = EnemyAiState::Chase;
+            } else {
+                fighter.state = EnemyAiState::Recovery { remaining };
+            }
+        }
+    }
+}
+
+/// Locks VEX-9's next directional blink target and flashes a crisp `0.28s` electric-violet reticle!
+fn queue_vex9_blink_telegraph(
+    boss: &mut BossState,
+    fighter: &mut EnemyFighter,
+    p_pos: Vec2,
+    p_facing: f32,
+    floor_y: f32,
+    vis_events: &mut MessageWriter<CombatVisualEvent>,
+) {
+    let center_x = (boss.arena_min_x + boss.arena_max_x) * 0.5;
+    let target = match boss.blink_angle_mode % 3 {
+        // 0: Behind Levy for a back-slash!
+        0 => Vec2::new(
+            (p_pos.x - p_facing * 44.0).clamp(boss.arena_min_x + 28.0, boss.arena_max_x - 28.0),
+            p_pos.y.max(floor_y + 20.0),
+        ),
+        // 1: Directly above Levy for a fast downward dive-kick!
+        1 => Vec2::new(
+            p_pos.x.clamp(boss.arena_min_x + 32.0, boss.arena_max_x - 32.0),
+            (p_pos.y + 88.0).max(floor_y + 108.0),
+        ),
+        // 2: Cross-arena blink edge -> Volt Dash-Slash!
+        _ => {
+            let edge_x = if p_pos.x < center_x {
+                boss.arena_max_x - 42.0
+            } else {
+                boss.arena_min_x + 42.0
+            };
+            Vec2::new(edge_x, p_pos.y.max(floor_y + 20.0))
+        }
+    };
+    boss.blink_target_pos = target;
+    fighter.state = EnemyAiState::Telegraph { remaining: 0.28 };
+    vis_events.write(CombatVisualEvent::BlinkReticle {
+        target,
+        angle_kind: boss.blink_angle_mode % 3,
+        duration: 0.28,
+    });
+}
+
+fn execute_vex9_blink_strike(
+    commands: &mut Commands,
+    entity: Entity,
+    boss: &mut BossState,
+    body: &mut KinematicBody,
+    p_pos: Vec2,
+    volt_rgb: [f32; 3],
+    vis_events: &mut MessageWriter<CombatVisualEvent>,
+) {
+    let from = body.position;
+    let is_finisher = boss.blink_combo_remaining <= 1;
+    let angle_kind = boss.blink_angle_mode % 3;
+    boss.blink_combo_remaining = boss.blink_combo_remaining.saturating_sub(1);
+
+    body.position = boss.blink_target_pos;
+    body.facing = if p_pos.x >= body.position.x { 1.0 } else { -1.0 };
+
+    let (offset, angle_deg, slash_rad) = match angle_kind {
+        // 1: Overhead fast downward dive-kick!
+        1 => {
+            body.velocity = Vec2::new(body.facing * 95.0, -520.0);
+            body.ground_speed = 0.0;
+            body.state = MovementState::Airborne;
+            (Vec2::new(8.0, -20.0), -62.0, -1.25)
+        }
+        // 2: Cross-arena blazing horizontal Volt Dash-Slash!
+        2 => {
+            let dash_spd = if boss.phase >= 2 { 610.0 } else { 540.0 };
+            body.velocity = Vec2::new(body.facing * dash_spd, 0.0);
+            body.ground_speed = body.facing * dash_spd;
+            (Vec2::new(26.0, 2.0), 36.0, 0.0)
+        }
+        // 0: Snappy Back-Slash behind Levy!
+        _ => {
+            body.velocity = Vec2::new(body.facing * 200.0, 24.0);
+            body.ground_speed = body.facing * 200.0;
+            (Vec2::new(26.0, 4.0), if is_finisher { 42.0 } else { 28.0 }, 0.32)
+        }
+    };
+
+    let pos = body.position + Vec2::new(offset.x * body.facing, offset.y);
+    commands.spawn((
+        Name::new("Vex9BlinkStrikeHitbox"),
+        AttachedHitbox,
+        Hitbox {
+            owner: entity,
+            team: Team::Enemy,
+            offset,
+            radius: if is_finisher { 28.0 } else { 23.0 },
+            damage: if is_finisher { 17.0 } else { 12.0 },
+            base_kb: if is_finisher { 255.0 } else { 175.0 },
+            kb_scale: if is_finisher { 2.7 } else { 1.8 },
+            momentum_mult: 0.16,
+            angle_deg,
+            attacker_speed: body.velocity.length(),
+            facing: body.facing,
+            lifetime: Timer::from_seconds(if angle_kind == 2 { 0.24 } else { 0.16 }, TimerMode::Once),
+            piercing: true,
+            despawn_on_expire: true,
+            recoil_bounce_vy: None,
+            hit_entities: HashSet::new(),
+            is_charged: is_finisher || angle_kind == 1,
+            min_hitstop_frames: if is_finisher { 6 } else { 4 },
+        },
+        Transform::from_xyz(pos.x, pos.y, 1.5),
+    ));
+    vis_events.write(CombatVisualEvent::ChainLightningArc {
+        from,
+        to: body.position,
+    });
+    vis_events.write(CombatVisualEvent::EnemyBlink {
+        from,
+        to: body.position,
+    });
+    vis_events.write(CombatVisualEvent::SlashArc {
+        pos,
+        facing: body.facing,
+        angle_rad: slash_rad,
+        radius: if is_finisher { 42.0 } else { 34.0 },
+        heavy: is_finisher || angle_kind != 0,
+        color_rgb: volt_rgb,
+    });
+}
+
+/// Always-Levitating 3-Phase Finale AI for Stage 4 Final Boss **THE ARCHITECT**:
+/// Continuously hovers and flies menacingly across mid/upper air zones across BOTH normal
+/// and inverted gravity, firing faster prism sweeps, curved Singularity lance swoops, and
+/// tighter Boss Hologram Echo cameos!
+#[allow(clippy::too_many_arguments)]
+fn update_architect_boss_ai(
+    commands: &mut Commands,
+    entity: Entity,
+    player_entity: Entity,
+    fighter: &mut EnemyFighter,
+    boss: &mut BossState,
+    body: &mut KinematicBody,
+    p_body: &mut KinematicBody,
+    hitstun: Option<&Hitstun>,
+    active_echo_count: usize,
+    dt: f32,
+    world_era: &mut WorldEra,
+    vis_events: &mut MessageWriter<CombatVisualEvent>,
+    move_events: &mut MessageWriter<MovementEvent>,
+) {
+    let gold_rgb: [f32; 3] = [5.5, 1.65, 0.55];
+    let center_x = (boss.arena_min_x + boss.arena_max_x) * 0.5;
+    let floor_y = fighter.home_pos.y - 38.0;
+    let ceiling_y = floor_y + 220.0;
+    let p_pos = p_body.position;
+    let p_inverted = p_body.is_gravity_inverted();
+
+    // Ensure THE ARCHITECT always levitates smoothly in 2D flight!
+    body.levitating = true;
+    boss.hover_phase += dt * match boss.phase {
+        1 => 2.2,
+        2 => 2.8,
+        _ => 3.5,
+    };
+
+    // Keep The Architect safely contained inside the Architect's Throne arena
+    if !hitstun.is_some_and(Hitstun::is_active) || boss.phase < 3 {
+        body.position.x = body
+            .position
+            .x
+            .clamp(boss.arena_min_x + 22.0, boss.arena_max_x - 22.0);
+        body.position.y = body
+            .position
+            .y
+            .clamp(floor_y + 54.0, ceiling_y - 38.0);
+    }
+
+    // Phase 1: Periodic Phase-Snap Era shifts (0.6s chime warning)
+    if boss.phase == 1 {
+        if boss.era_warn_timer > 0.0 {
+            boss.era_warn_timer -= dt;
+            if boss.era_warn_timer <= 0.0 {
+                world_era.toggle();
+                move_events.write(MovementEvent {
+                    entity,
+                    kind: MovementFxKind::EraShift,
+                    pos: Vec2::new(center_x, floor_y + 110.0),
+                    dir: Vec2::Y,
+                });
+                vis_events.write(CombatVisualEvent::ShockwaveRing {
+                    pos: Vec2::new(center_x, floor_y + 110.0),
+                    max_radius: 120.0,
+                    color_rgb: gold_rgb,
+                });
+                boss.era_snap_timer = 6.5;
+            }
+        } else {
+            boss.era_snap_timer -= dt;
+            if boss.era_snap_timer <= 0.0 {
+                boss.era_warn_timer = 0.60;
+                move_events.write(MovementEvent {
+                    entity,
+                    kind: MovementFxKind::DiamondSwitch,
+                    pos: body.position,
+                    dir: Vec2::Y,
+                });
+            }
+        }
+    }
+
+    // Phase 2: Periodic Telegraphed Gravity Inversion (0.7s golden wave warning, 9.5s cycles!)
+    if boss.phase == 2 {
+        if boss.gravity_warn_timer > 0.0 {
+            boss.gravity_warn_timer -= dt;
+            if boss.gravity_warn_timer <= 0.0 {
+                boss.gravity_inverted_active = !boss.gravity_inverted_active;
+                let target_sign = if boss.gravity_inverted_active {
+                    -1.0
+                } else {
+                    1.0
+                };
+                p_body.gravity_sign = target_sign;
+                p_body.state = MovementState::Airborne;
+                p_body.on_one_way = false;
+                p_body.coyote_timer = 0.0;
+                p_body.ground_normal = Vec2::new(0.0, target_sign);
+                p_body.velocity.y = -target_sign * 130.0;
+                move_events.write(MovementEvent {
+                    entity: player_entity,
+                    kind: MovementFxKind::GravityFlip,
+                    pos: p_body.position,
+                    dir: Vec2::new(0.0, -target_sign),
+                });
+                boss.gravity_cycle_timer = 9.5;
+            }
+        } else {
+            boss.gravity_cycle_timer -= dt;
+            if boss.gravity_cycle_timer <= 0.0 {
+                boss.gravity_warn_timer = 0.70;
+                vis_events.write(CombatVisualEvent::GravityFlipWave {
+                    inverted: !boss.gravity_inverted_active,
+                });
+            }
+        }
+    }
+
+    if hitstun.is_some_and(Hitstun::is_active)
+        && matches!(fighter.state, EnemyAiState::Patrol | EnemyAiState::Chase)
+    {
+        return;
+    }
+
+    let delta = p_pos - body.position;
+    let dist = delta.length();
+    let phase_speed = match boss.phase {
+        1 => 1.15,
+        2 => 1.32,
+        _ => 1.48,
+    };
+
+    // Menacing continuous levitation anchor: orbits mid/upper sky, adapting altitude during inverted gravity!
+    let preferred_offset_x = if (boss.hover_phase * 0.45).sin() >= 0.0 {
+        135.0
+    } else {
+        -135.0
+    };
+    let hover_target_x = (p_pos.x + preferred_offset_x)
+        .clamp(boss.arena_min_x + 52.0, boss.arena_max_x - 52.0);
+    let hover_base_y = if p_inverted {
+        // During inverted ceiling battle, hover cleanly in mid-upper space reachable from ceiling!
+        floor_y + 132.0 + boss.hover_phase.sin() * 28.0
+    } else {
+        floor_y + 114.0 + boss.hover_phase.sin() * 34.0
+    };
+    let hover_target = Vec2::new(
+        hover_target_x,
+        hover_base_y.clamp(floor_y + 72.0, ceiling_y - 44.0),
+    );
+
+    match fighter.state {
+        EnemyAiState::Patrol => {
+            fighter.state = EnemyAiState::Chase;
+        }
+        EnemyAiState::Chase => {
+            let desired_dir = if delta.x.abs() > 8.0 {
+                delta.x.signum()
+            } else {
+                body.facing
+            };
+            body.facing = desired_dir;
+
+            let to_hover = hover_target - body.position;
+            let desired_vel = to_hover.clamp_length_max(1.0) * (210.0 * phase_speed);
+            body.velocity = body.velocity.lerp(desired_vel, (dt * 5.5).min(1.0));
+            body.ground_speed = body.velocity.x;
+
+            if dist <= fighter.archetype.attack_range() + 18.0 && fighter.special_cooldown <= 0.35 {
+                // Swooping Golden Lance Arc right through Levy's altitude!
+                body.velocity *= 0.25;
+                fighter.attack_variant = 0;
+                boss.locked_aim_dir = (p_pos - body.position)
+                    .normalize_or(Vec2::new(body.facing, 0.0));
+                fighter.state = EnemyAiState::Telegraph { remaining: 0.38 };
+                vis_events.write(CombatVisualEvent::ShockwaveRing {
+                    pos: body.position + boss.locked_aim_dir * 26.0,
+                    max_radius: 38.0,
+                    color_rgb: gold_rgb,
+                });
+            } else if fighter.special_cooldown <= 0.0 {
+                body.velocity *= 0.22;
+                boss.pattern_step = boss.pattern_step.wrapping_add(1);
+                match boss.phase {
+                    1 => {
+                        if boss.pattern_step.is_multiple_of(2) {
+                            // Phase 1 Signature: Curved Singularity Pull + Swooping Golden Lance!
+                            fighter.attack_variant = 1;
+                            boss.locked_aim_dir = (p_pos - body.position)
+                                .normalize_or(Vec2::new(body.facing, 0.0));
+                            let well_pos = Vec2::new(center_x, floor_y + 116.0);
+                            commands.spawn((
+                                Name::new("ArchitectCenterSingularity"),
+                                SingularityWell::temporary(well_pos, 225.0, 520.0, 1.45),
+                                Transform::from_xyz(well_pos.x, well_pos.y, -0.5),
+                                Visibility::default(),
+                            ));
+                            move_events.write(MovementEvent {
+                                entity,
+                                kind: MovementFxKind::SingularityPulse,
+                                pos: well_pos,
+                                dir: Vec2::Y,
+                            });
+                            fighter.state = EnemyAiState::Telegraph { remaining: 0.40 };
+                        } else {
+                            // Phase 1: Aerial Orbital Prism Sweep!
+                            fighter.attack_variant = 2;
+                            boss.locked_aim_dir = (p_pos - body.position)
+                                .normalize_or(Vec2::new(body.facing, 0.0));
+                            fighter.state = EnemyAiState::Telegraph { remaining: 0.42 };
+                            vis_events.write(CombatVisualEvent::BossLaserTelegraph {
+                                origin: body.position + boss.locked_aim_dir * 26.0,
+                                target_dir: boss.locked_aim_dir,
+                                duration: 0.42,
+                            });
+                        }
+                    }
+                    2 => {
+                        if active_echo_count == 0 {
+                            // Phase 2 Signature: Tight Boss Hologram Echo transition!
+                            fighter.attack_variant = 4;
+                            fighter.state = EnemyAiState::Telegraph { remaining: 0.36 };
+                            vis_events.write(CombatVisualEvent::ShockwaveRing {
+                                pos: body.position + Vec2::new(0.0, 18.0),
+                                max_radius: 56.0,
+                                color_rgb: gold_rgb,
+                            });
+                        } else {
+                            // Aggressive aerial Orbital Prism Barrage while echo flanks!
+                            fighter.attack_variant = 2;
+                            boss.locked_aim_dir = (p_pos - body.position)
+                                .normalize_or(Vec2::new(body.facing, 0.0));
+                            fighter.state = EnemyAiState::Telegraph { remaining: 0.38 };
+                            vis_events.write(CombatVisualEvent::BossLaserTelegraph {
+                                origin: body.position + boss.locked_aim_dir * 26.0,
+                                target_dir: boss.locked_aim_dir,
+                                duration: 0.38,
+                            });
+                        }
+                    }
+                    _ => {
+                        if boss.pattern_step.is_multiple_of(2) {
+                            // Phase 3 Climax: Dual Singularity Wells + Rapid Crimson-Gold Shockwaves!
+                            fighter.attack_variant = 5;
+                            fighter.state = EnemyAiState::Telegraph { remaining: 0.36 };
+                            vis_events.write(CombatVisualEvent::ShockwaveRing {
+                                pos: body.position,
+                                max_radius: 64.0,
+                                color_rgb: gold_rgb,
+                            });
+                        } else {
+                            // Phase 3 Climax: 7-Beam Aerial Prism Volley!
+                            fighter.attack_variant = 2;
+                            boss.locked_aim_dir = (p_pos - body.position)
+                                .normalize_or(Vec2::new(body.facing, 0.0));
+                            fighter.state = EnemyAiState::Telegraph { remaining: 0.34 };
+                            vis_events.write(CombatVisualEvent::BossLaserTelegraph {
+                                origin: body.position + boss.locked_aim_dir * 26.0,
+                                target_dir: boss.locked_aim_dir,
+                                duration: 0.34,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        EnemyAiState::Telegraph { mut remaining } => {
+            // Gentle ominous levitation hover during telegraph!
+            body.velocity = body
+                .velocity
+                .lerp(Vec2::new(0.0, (boss.hover_phase * 2.0).sin() * 24.0), (dt * 8.0).min(1.0));
+            remaining -= dt;
+            if remaining <= 0.0 {
+                match fighter.attack_variant {
+                    // 0 or 1: Swooping Aerial Golden Lance Dive-Sweep!
+                    0 | 1 => {
+                        let aim = boss
+                            .locked_aim_dir
+                            .normalize_or(Vec2::new(body.facing, 0.0));
+                        let swoop = 290.0 * phase_speed;
+                        body.velocity = aim * swoop;
+                        body.ground_speed = body.velocity.x;
+                        let offset = Vec2::new(36.0, 4.0);
+                        let pos = body.position + Vec2::new(offset.x * body.facing, offset.y);
+                        commands.spawn((
+                            Name::new("ArchitectGoldenLanceHitbox"),
+                            AttachedHitbox,
+                            Hitbox {
+                                owner: entity,
+                                team: Team::Enemy,
+                                offset,
+                                radius: 36.0,
+                                damage: 18.0,
+                                base_kb: 245.0,
+                                kb_scale: 2.6,
+                                momentum_mult: 0.18,
+                                angle_deg: 36.0,
+                                attacker_speed: swoop,
+                                facing: body.facing,
+                                lifetime: Timer::from_seconds(0.22, TimerMode::Once),
+                                piercing: true,
+                                despawn_on_expire: true,
+                                recoil_bounce_vy: None,
+                                hit_entities: HashSet::new(),
+                                is_charged: true,
+                                min_hitstop_frames: 6,
+                            },
+                            Transform::from_xyz(pos.x, pos.y, 1.5),
+                        ));
+                        vis_events.write(CombatVisualEvent::SlashArc {
+                            pos,
+                            facing: body.facing,
+                            angle_rad: aim.y.atan2(aim.x.abs().max(0.1)),
+                            radius: 54.0,
+                            heavy: true,
+                            color_rgb: gold_rgb,
+                        });
+                        fighter.special_cooldown = if boss.phase >= 3 { 1.15 } else { 1.55 };
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.26 };
+                    }
+                    // 2: Sweeping Aerial Orbital Prism Barrage (5 beams P1/P2, 7 beams P3!)
+                    2 => {
+                        let base_dir = boss
+                            .locked_aim_dir
+                            .normalize_or(Vec2::new(body.facing, 0.0));
+                        let origin = body.position + base_dir * 26.0;
+                        let base_ang = base_dir.y.atan2(base_dir.x);
+                        let spreads: &[f32] = if boss.phase >= 3 {
+                            &[-0.48, -0.32, -0.16, 0.0, 0.16, 0.32, 0.48]
+                        } else {
+                            &[-0.36, -0.18, 0.0, 0.18, 0.36]
+                        };
+                        let speed = if boss.phase >= 3 { 345.0 } else { 295.0 };
+                        for &sp in spreads {
+                            let a = base_ang + sp;
+                            let vel = Vec2::new(a.cos(), a.sin()) * speed;
+                            commands.spawn((
+                                Name::new("ArchitectOrbitalPrism"),
+                                TurretProjectile {
+                                    velocity: vel,
+                                    is_arcane: false,
+                                    is_magma_wave: false,
+                                    is_cryo_wave: false,
+                                    is_volt_wave: false,
+                                    is_golden_lance: true,
+                                },
+                                Hitbox {
+                                    owner: entity,
+                                    team: Team::Enemy,
+                                    offset: Vec2::ZERO,
+                                    radius: 10.0,
+                                    damage: 13.0,
+                                    base_kb: 195.0,
+                                    kb_scale: 2.0,
+                                    momentum_mult: 0.0,
+                                    angle_deg: 36.0,
+                                    attacker_speed: 0.0,
+                                    facing: vel.x.signum(),
+                                    lifetime: Timer::from_seconds(2.1, TimerMode::Once),
+                                    piercing: false,
+                                    despawn_on_expire: true,
+                                    recoil_bounce_vy: None,
+                                    hit_entities: HashSet::new(),
+                                    is_charged: true,
+                                    min_hitstop_frames: 4,
+                                },
+                                Transform::from_xyz(origin.x, origin.y, 3.4),
+                                Visibility::default(),
+                            ));
+                        }
+                        vis_events.write(CombatVisualEvent::ShockwaveRing {
+                            pos: origin,
+                            max_radius: 48.0,
+                            color_rgb: gold_rgb,
+                        });
+                        fighter.special_cooldown = if boss.phase >= 3 { 1.15 } else { 1.50 };
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.22 };
+                    }
+                    // 4: Phase 2 Boss Hologram Echo Summon (Vulcanus -> Borealis -> Vex-9!)
+                    4 => {
+                        let source = match boss.echo_index % 3 {
+                            0 => EnemyArchetype::FoundryBoss,
+                            1 => EnemyArchetype::CryoBoss,
+                            _ => EnemyArchetype::VoltBoss,
+                        };
+                        boss.echo_index = boss.echo_index.wrapping_add(1);
+                        boss.echoes_spawned += 1;
+
+                        let echo_x = match source {
+                            EnemyArchetype::FoundryBoss => {
+                                p_pos.x.clamp(boss.arena_min_x + 48.0, boss.arena_max_x - 48.0)
+                            }
+                            EnemyArchetype::CryoBoss => {
+                                if p_pos.x < center_x {
+                                    boss.arena_max_x - 56.0
+                                } else {
+                                    boss.arena_min_x + 56.0
+                                }
+                            }
+                            _ => {
+                                if p_pos.x < center_x {
+                                    boss.arena_max_x - 48.0
+                                } else {
+                                    boss.arena_min_x + 48.0
+                                }
+                            }
+                        };
+                        let echo_y = match source {
+                            EnemyArchetype::FoundryBoss => floor_y + 120.0,
+                            EnemyArchetype::CryoBoss => floor_y + 48.0,
+                            _ => floor_y + 82.0,
+                        };
+                        let echo_facing = if p_pos.x >= echo_x { 1.0 } else { -1.0 };
+                        let echo_pos = Vec2::new(echo_x, echo_y);
+                        commands.spawn((
+                            Name::new(format!("BossHologramEcho_{source:?}")),
+                            BossHologramEcho {
+                                source,
+                                owner: entity,
+                                pos: echo_pos,
+                                velocity: Vec2::ZERO,
+                                facing: echo_facing,
+                                telegraph_timer: 0.50,
+                                attack_fired: false,
+                                lifetime: 1.50,
+                                arena_min_x: boss.arena_min_x,
+                                arena_max_x: boss.arena_max_x,
+                            },
+                            Transform::from_xyz(echo_pos.x, echo_pos.y, 2.2),
+                            Visibility::default(),
+                        ));
+                        vis_events.write(CombatVisualEvent::EnemyBlink {
+                            from: body.position,
+                            to: echo_pos,
+                        });
+                        vis_events.write(CombatVisualEvent::ShockwaveRing {
+                            pos: echo_pos,
+                            max_radius: 54.0,
+                            color_rgb: gold_rgb,
+                        });
+                        fighter.special_cooldown = 1.65;
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.28 };
+                    }
+                    // 5: Phase 3 Dual Singularity Wells + Twin Crimson-Gold Ground Shockwaves!
+                    _ => {
+                        for ox in [-155.0_f32, 155.0_f32] {
+                            let wx = (center_x + ox)
+                                .clamp(boss.arena_min_x + 36.0, boss.arena_max_x - 36.0);
+                            let wy = floor_y + 110.0;
+                            commands.spawn((
+                                Name::new("ArchitectDualSingularity"),
+                                SingularityWell::temporary(Vec2::new(wx, wy), 170.0, 440.0, 3.0),
+                                Transform::from_xyz(wx, wy, -0.5),
+                                Visibility::default(),
+                            ));
+                        }
+                        for dir in [-1.0_f32, 1.0_f32] {
+                            let origin = Vec2::new(body.position.x + dir * 24.0, floor_y + 18.0);
+                            commands.spawn((
+                                Name::new("ArchitectClimaxShockwave"),
+                                TurretProjectile {
+                                    velocity: Vec2::new(dir * 340.0, 0.0),
+                                    is_arcane: false,
+                                    is_magma_wave: false,
+                                    is_cryo_wave: false,
+                                    is_volt_wave: false,
+                                    is_golden_lance: true,
+                                },
+                                Hitbox {
+                                    owner: entity,
+                                    team: Team::Enemy,
+                                    offset: Vec2::ZERO,
+                                    radius: 14.0,
+                                    damage: 16.0,
+                                    base_kb: 225.0,
+                                    kb_scale: 2.3,
+                                    momentum_mult: 0.0,
+                                    angle_deg: 44.0,
+                                    attacker_speed: 0.0,
+                                    facing: dir,
+                                    lifetime: Timer::from_seconds(1.8, TimerMode::Once),
+                                    piercing: true,
+                                    despawn_on_expire: true,
+                                    recoil_bounce_vy: None,
+                                    hit_entities: HashSet::new(),
+                                    is_charged: true,
+                                    min_hitstop_frames: 5,
+                                },
+                                Transform::from_xyz(origin.x, origin.y, 3.4),
+                                Visibility::default(),
+                            ));
+                        }
+                        move_events.write(MovementEvent {
+                            entity,
+                            kind: MovementFxKind::SingularityPulse,
+                            pos: body.position,
+                            dir: Vec2::Y,
+                        });
+                        vis_events.write(CombatVisualEvent::GroundSlam { pos: body.position });
+                        fighter.special_cooldown = 1.65;
+                        fighter.state = EnemyAiState::Attacking { remaining: 0.28 };
+                    }
+                }
+            } else {
+                fighter.state = EnemyAiState::Telegraph { remaining };
+            }
+        }
+        EnemyAiState::Attacking { mut remaining } => {
+            remaining -= dt;
+            if remaining <= 0.0 {
+                let rec = match boss.phase {
+                    1 => 0.70,
+                    2 => 0.56,
+                    _ => 0.44,
+                };
+                fighter.state = EnemyAiState::Recovery { remaining: rec };
+            } else {
+                fighter.state = EnemyAiState::Attacking { remaining };
+            }
+        }
+        EnemyAiState::Recovery { mut remaining } => {
+            body.ground_speed *= (1.0 - dt * 8.0).max(0.0);
+            remaining -= dt;
+            if remaining <= 0.0 {
+                fighter.attack_variant = 0;
+                fighter.state = EnemyAiState::Chase;
+            } else {
+                fighter.state = EnemyAiState::Recovery { remaining };
+            }
+        }
+    }
+}
+
+/// Updates translucent crimson-gold [`BossHologramEcho`] cameos summoned by THE ARCHITECT in Phase 2:
+/// - **Vulcanus Echo:** Overhead molten slam shockwave!
+/// - **Borealis Echo:** Horizontal sweeping cryo beam volley!
+/// - **Vex-9 Echo:** High-speed horizontal dash-slash across mid-stage!
+fn update_boss_hologram_echoes(
+    mut commands: Commands,
+    fixed_time: Res<Time<Fixed>>,
+    mut echoes: Query<(Entity, &mut BossHologramEcho, &mut Transform)>,
+    mut vis_events: MessageWriter<CombatVisualEvent>,
+) {
+    let dt = fixed_time.delta_secs();
+    if dt <= 0.0 {
+        return;
+    }
+    let echo_rgb: [f32; 3] = [5.4, 1.55, 0.55];
+
+    for (echo_e, mut echo, mut tf) in &mut echoes {
+        echo.lifetime -= dt;
+        if !echo.attack_fired {
+            echo.telegraph_timer -= dt;
+            if echo.telegraph_timer <= 0.0 {
+                echo.attack_fired = true;
+                match echo.source {
+                    EnemyArchetype::FoundryBoss => {
+                        // Vulcanus Echo: Overhead molten slam shockwave!
+                        echo.pos.y -= 82.0;
+                        commands.spawn((
+                            Name::new("VulcanusEchoSlam"),
+                            DualSidedHitbox,
+                            Hitbox {
+                                owner: echo.owner,
+                                team: Team::Enemy,
+                                offset: Vec2::ZERO,
+                                radius: 66.0,
+                                damage: 17.0,
+                                base_kb: 240.0,
+                                kb_scale: 2.5,
+                                momentum_mult: 0.0,
+                                angle_deg: 66.0,
+                                attacker_speed: 0.0,
+                                facing: echo.facing,
+                                lifetime: Timer::from_seconds(0.16, TimerMode::Once),
+                                piercing: true,
+                                despawn_on_expire: true,
+                                recoil_bounce_vy: None,
+                                hit_entities: HashSet::new(),
+                                is_charged: true,
+                                min_hitstop_frames: 6,
+                            },
+                            Transform::from_xyz(echo.pos.x, echo.pos.y, 2.0),
+                        ));
+                        vis_events.write(CombatVisualEvent::GroundSlam { pos: echo.pos });
+                        vis_events.write(CombatVisualEvent::ShockwaveRing {
+                            pos: echo.pos,
+                            max_radius: 74.0,
+                            color_rgb: echo_rgb,
+                        });
+                    }
+                    EnemyArchetype::CryoBoss => {
+                        // Borealis Echo: Horizontal sweeping cryo prism beam!
+                        for step in 0..3 {
+                            let origin =
+                                echo.pos + Vec2::new(echo.facing * (24.0 + step as f32 * 26.0), 4.0);
+                            commands.spawn((
+                                Name::new("BorealisEchoBeam"),
+                                TurretProjectile {
+                                    velocity: Vec2::new(echo.facing * 355.0, 0.0),
+                                    is_arcane: false,
+                                    is_magma_wave: false,
+                                    is_cryo_wave: true,
+                                    is_volt_wave: false,
+                                    is_golden_lance: false,
+                                },
+                                Hitbox {
+                                    owner: echo.owner,
+                                    team: Team::Enemy,
+                                    offset: Vec2::ZERO,
+                                    radius: 12.0,
+                                    damage: 13.0,
+                                    base_kb: 195.0,
+                                    kb_scale: 2.0,
+                                    momentum_mult: 0.0,
+                                    angle_deg: 34.0,
+                                    attacker_speed: 0.0,
+                                    facing: echo.facing,
+                                    lifetime: Timer::from_seconds(1.8, TimerMode::Once),
+                                    piercing: false,
+                                    despawn_on_expire: true,
+                                    recoil_bounce_vy: None,
+                                    hit_entities: HashSet::new(),
+                                    is_charged: true,
+                                    min_hitstop_frames: 4,
+                                },
+                                Transform::from_xyz(origin.x, origin.y, 3.2),
+                                Visibility::default(),
+                            ));
+                        }
+                        vis_events.write(CombatVisualEvent::ShockwaveRing {
+                            pos: echo.pos,
+                            max_radius: 48.0,
+                            color_rgb: [0.45, 3.8, 5.6],
+                        });
+                    }
+                    _ => {
+                        // Vex-9 Echo: High-speed horizontal dash-slash across mid-stage!
+                        echo.velocity = Vec2::new(echo.facing * 540.0, 0.0);
+                        commands.spawn((
+                            Name::new("Vex9EchoDashSlash"),
+                            Hitbox {
+                                owner: echo.owner,
+                                team: Team::Enemy,
+                                offset: Vec2::ZERO,
+                                radius: 24.0,
+                                damage: 14.0,
+                                base_kb: 225.0,
+                                kb_scale: 2.3,
+                                momentum_mult: 0.0,
+                                angle_deg: 36.0,
+                                attacker_speed: 540.0,
+                                facing: echo.facing,
+                                lifetime: Timer::from_seconds(0.55, TimerMode::Once),
+                                piercing: true,
+                                despawn_on_expire: true,
+                                recoil_bounce_vy: None,
+                                hit_entities: HashSet::new(),
+                                is_charged: true,
+                                min_hitstop_frames: 5,
+                            },
+                            TurretProjectile {
+                                velocity: Vec2::new(echo.facing * 540.0, 0.0),
+                                is_arcane: false,
+                                is_magma_wave: false,
+                                is_cryo_wave: false,
+                                is_volt_wave: true,
+                                is_golden_lance: false,
+                            },
+                            Transform::from_xyz(echo.pos.x, echo.pos.y, 2.5),
+                            Visibility::default(),
+                        ));
+                        vis_events.write(CombatVisualEvent::SideBlitz {
+                            pos: echo.pos,
+                            facing: echo.facing,
+                        });
+                        vis_events.write(CombatVisualEvent::ChainLightningArc {
+                            from: echo.pos,
+                            to: echo.pos + Vec2::new(echo.facing * 260.0, 0.0),
+                        });
+                    }
+                }
+            }
+        } else {
+            let vel = echo.velocity;
+            echo.pos += vel * dt;
+            echo.pos.x = echo.pos.x.clamp(echo.arena_min_x, echo.arena_max_x);
+        }
+
+        tf.translation.x = echo.pos.x;
+        tf.translation.y = echo.pos.y;
+
+        if echo.lifetime <= 0.0 {
+            commands.entity(echo_e).despawn();
+        }
+    }
+}
+
+/// Syncs Stage 4 [`DynamicBossPlatform`] target formations directly to THE ARCHITECT's active phase (`1/2/3`).
+fn sync_dynamic_boss_platforms_phase(
+    bosses: Query<(&EnemyFighter, &BossState)>,
+    mut platforms: Query<&mut DynamicBossPlatform>,
+) {
+    let active_phase = bosses
+        .iter()
+        .find(|(f, _)| f.archetype == EnemyArchetype::ArchitectBoss)
+        .map_or(1, |(_, b)| b.phase);
+    for mut plat in &mut platforms {
+        plat.active_boss_phase = active_phase;
+    }
+}
+
+/// Stage 3 (*Orbital Spire*) Mute-City Sky-Shuttle body/nose knockback hazard:
+/// Riders standing cleanly on top of the shuttle's roof (`feet_y >= roof_top_y - 4.0`) ride it
+/// safely as a high-speed moving roof, while fighters clipped by its hull take `15%` damage & heavy knockback!
+#[allow(clippy::type_complexity)]
+fn update_arena_transit_hazards(
+    mut commands: Commands,
+    hazards: Query<&ArenaTransitHazard>,
+    mut targets: Query<
+        (
+            Entity,
+            &mut KinematicBody,
+            &mut DamagePercent,
+            Option<&Invulnerable>,
+            Has<Player>,
+        ),
+        (With<Hurtbox>, Without<WallTurret>, Without<BreakableWall>),
+    >,
+    mut vis_events: MessageWriter<CombatVisualEvent>,
+) {
+    for hazard in &hazards {
+        let Some(sx) = hazard.shuttle_x() else {
+            continue;
+        };
+        let min_x = sx - hazard.shuttle_half_size.x;
+        let max_x = sx + hazard.shuttle_half_size.x;
+        let min_y = hazard.lane_y - hazard.shuttle_half_size.y;
+        let roof_y = hazard.roof_top_y();
+
+        for (entity, mut body, mut pct, invuln, _is_player) in &mut targets {
+            if invuln.is_some_and(Invulnerable::is_active) || body.levitating {
+                continue;
+            }
+            let b_min_x = body.position.x - body.half_extents.x;
+            let b_max_x = body.position.x + body.half_extents.x;
+            let b_feet_y = body.feet_y();
+            let b_top_y = body.position.y + body.half_extents.y;
+
+            let overlap_x = b_max_x >= min_x && b_min_x <= max_x;
+            // Allow standing cleanly on top of the shuttle roof without taking damage!
+            let hit_hull = overlap_x && b_top_y > min_y && b_feet_y < roof_y - 4.5;
+            if hit_hull {
+                pct.0 = (pct.0 + 15.0).min(999.0);
+                let kb_mag = crate::combat::compute_smash_knockback(240.0, pct.0, 2.3, hazard.speed, 0.15);
+                body.velocity = Vec2::new(hazard.dir * kb_mag * 0.85, (kb_mag * 0.52).max(200.0));
+                body.ground_speed = body.velocity.x;
+                body.state = MovementState::Airborne;
+                body.on_one_way = false;
+                commands
+                    .entity(entity)
+                    .insert((Hitstun::new(0.42), Invulnerable::new(0.45)));
+                vis_events.write(CombatVisualEvent::KillSpark {
+                    pos: body.position,
+                    knockback_dir: Vec2::new(hazard.dir, 0.45).normalize(),
+                });
+            }
+        }
+    }
+}
+
+/// Manages Stage 2 Boss *BOREALIS*'s summoned [`BreakableIceWall`] pillars:
+/// blocks movement & uncharged Buster shots, shatters explosively on Charged Buster, heavy Smash
+/// blows, or any Forge Diamond strike, and melts cleanly after `10.5s`!
+fn update_breakable_ice_walls(
+    mut commands: Commands,
+    fixed_time: Res<Time<Fixed>>,
+    campaign: Res<CampaignState>,
+    mut hit_events: MessageReader<CombatHitEvent>,
+    mut walls: Query<(Entity, &mut BreakableIceWall, &mut KinematicBody, &mut Transform)>,
+    mut vis_events: MessageWriter<CombatVisualEvent>,
+) {
+    let dt = fixed_time.delta_secs();
+    let forge_active = campaign.active_diamond == AspectDiamond::Forge;
+    let mut shattered: HashSet<Entity> = HashSet::new();
+
+    for ev in hit_events.read() {
+        if shattered.contains(&ev.target) {
+            continue;
+        }
+        let Ok((entity, mut wall, _, _)) = walls.get_mut(ev.target) else {
+            continue;
+        };
+        if ev.is_charged || ev.damage >= 12.0 || forge_active {
+            wall.hp = 0.0;
+        } else {
+            wall.hp = (wall.hp - ev.damage * 0.35).max(0.0);
+        }
+        if wall.hp <= 0.0 {
+            shattered.insert(entity);
+            vis_events.write(CombatVisualEvent::FrostShatter { pos: wall.center });
+            vis_events.write(CombatVisualEvent::ShockwaveRing {
+                pos: wall.center,
+                max_radius: 58.0,
+                color_rgb: [0.45, 4.2, 5.8],
+            });
+            commands.entity(entity).despawn();
+        }
+    }
+
+    for (entity, mut wall, mut body, mut tf) in &mut walls {
+        if shattered.contains(&entity) {
+            continue;
+        }
+        body.position = wall.center;
+        body.velocity = Vec2::ZERO;
+        body.ground_speed = 0.0;
+        tf.translation.x = wall.center.x;
+        tf.translation.y = wall.center.y;
+        wall.lifetime -= dt;
+        if wall.lifetime <= 0.0 {
+            vis_events.write(CombatVisualEvent::FrostShatter { pos: wall.center });
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// Updates Stage 2 Boss *BOREALIS*'s temporary `3.5s` [`FreezingFloorZone`] patches:
+/// forces low-traction ice footing and deals periodic `+3%` frost ticks to grounded players!
+#[allow(clippy::type_complexity)]
+fn update_freezing_floor_zones(
+    mut commands: Commands,
+    fixed_time: Res<Time<Fixed>>,
+    mut zones: Query<(Entity, &mut FreezingFloorZone)>,
+    mut players: Query<(&mut KinematicBody, &mut DamagePercent, Option<&Invulnerable>), With<Player>>,
+    mut vis_events: MessageWriter<CombatVisualEvent>,
+) {
+    let dt = fixed_time.delta_secs();
+    for (z_e, mut zone) in &mut zones {
+        zone.lifetime -= dt;
+        if zone.lifetime <= 0.0 {
+            commands.entity(z_e).despawn();
+            continue;
+        }
+        zone.tick_timer = (zone.tick_timer - dt).max(0.0);
+        if let Ok((mut p_body, mut pct, invuln)) = players.single_mut() {
+            let on_zone = p_body.state == MovementState::Grounded
+                && !p_body.on_one_way
+                && p_body.position.x >= zone.min_x
+                && p_body.position.x <= zone.max_x
+                && (p_body.feet_y() - zone.floor_y).abs() <= 14.0;
+            if on_zone {
+                p_body.on_ice = true;
+                if zone.tick_timer <= 0.0 && !invuln.is_some_and(Invulnerable::is_active) {
+                    zone.tick_timer = 0.55;
+                    pct.0 = (pct.0 + 3.0).min(999.0);
+                    vis_events.write(CombatVisualEvent::ShockwaveRing {
+                        pos: Vec2::new(p_body.position.x, p_body.feet_y() + 6.0),
+                        max_radius: 22.0,
+                        color_rgb: [0.45, 3.8, 5.6],
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// Updates Stage 2 Boss *BOREALIS*'s Ceiling Icicle Barrage ([`FallingIcicle`]):
+/// holds at ceiling for `0.55s+` glinting telegraph, then drops fast with an active enemy hitbox
+/// and shatters into frost shards on floor impact!
+fn update_falling_icicles(
+    mut commands: Commands,
+    fixed_time: Res<Time<Fixed>>,
+    mut icicles: Query<(Entity, &mut FallingIcicle, &mut Transform)>,
+    mut vis_events: MessageWriter<CombatVisualEvent>,
+) {
+    let dt = fixed_time.delta_secs();
+    for (entity, mut icicle, mut tf) in &mut icicles {
+        if !icicle.falling {
+            icicle.telegraph_timer -= dt;
+            if icicle.telegraph_timer <= 0.0 {
+                icicle.falling = true;
+                icicle.velocity_y = -465.0;
+                commands.entity(entity).insert(Hitbox {
+                    owner: icicle.owner,
+                    team: Team::Enemy,
+                    offset: Vec2::ZERO,
+                    radius: 13.0,
+                    damage: 13.0,
+                    base_kb: 210.0,
+                    kb_scale: 2.1,
+                    momentum_mult: 0.0,
+                    angle_deg: 62.0,
+                    attacker_speed: 465.0,
+                    facing: 1.0,
+                    lifetime: Timer::from_seconds(1.2, TimerMode::Once),
+                    piercing: false,
+                    despawn_on_expire: false,
+                    recoil_bounce_vy: None,
+                    hit_entities: HashSet::new(),
+                    is_charged: true,
+                    min_hitstop_frames: 4,
+                });
+            }
+        } else {
+            icicle.velocity_y = (icicle.velocity_y - 680.0 * dt).max(-640.0);
+            icicle.pos.y += icicle.velocity_y * dt;
+            tf.translation.x = icicle.pos.x;
+            tf.translation.y = icicle.pos.y;
+            if icicle.pos.y <= icicle.floor_y + 10.0 {
+                vis_events.write(CombatVisualEvent::FrostShatter {
+                    pos: Vec2::new(icicle.pos.x, icicle.floor_y + 10.0),
+                });
+                commands.entity(entity).despawn();
+            }
+        }
+    }
+}
+
+/// Updates Stage 3 Boss *VEX-9*'s translucent electric-violet [`Vex9DecoyClone`] holograms:
+/// executes a delayed diagonal slash before dissipating into electric sparks on hit or after `1.4s`!
+fn update_vex9_decoy_clones(
+    mut commands: Commands,
+    fixed_time: Res<Time<Fixed>>,
+    mut hit_events: MessageReader<CombatHitEvent>,
+    mut clones: Query<(Entity, &mut Vex9DecoyClone, &mut KinematicBody, &mut Transform)>,
+    mut vis_events: MessageWriter<CombatVisualEvent>,
+) {
+    let dt = fixed_time.delta_secs();
+    let volt_rgb: [f32; 3] = [3.8, 1.3, 6.0];
+    let mut destroyed: HashSet<Entity> = HashSet::new();
+
+    for ev in hit_events.read() {
+        if let Ok((e, clone, _, _)) = clones.get(ev.target)
+            && destroyed.insert(e)
+        {
+            vis_events.write(CombatVisualEvent::ShockwaveRing {
+                pos: clone.pos,
+                max_radius: 36.0,
+                color_rgb: volt_rgb,
+            });
+            commands.entity(e).despawn();
+        }
+    }
+
+    for (entity, mut clone, mut body, mut tf) in &mut clones {
+        if destroyed.contains(&entity) {
+            continue;
+        }
+        body.position = clone.pos;
+        body.velocity = Vec2::ZERO;
+        clone.lifetime -= dt;
+        if !clone.slashed {
+            clone.slash_delay -= dt;
+            if clone.slash_delay <= 0.0 {
+                clone.slashed = true;
+                let dir_x = clone.facing;
+                clone.pos += Vec2::new(dir_x * 26.0, -24.0);
+                body.position = clone.pos;
+                tf.translation.x = clone.pos.x;
+                tf.translation.y = clone.pos.y;
+                commands.spawn((
+                    Name::new("Vex9DecoySlashHitbox"),
+                    Hitbox {
+                        owner: clone.owner,
+                        team: Team::Enemy,
+                        offset: Vec2::ZERO,
+                        radius: 22.0,
+                        damage: 11.0,
+                        base_kb: 195.0,
+                        kb_scale: 2.0,
+                        momentum_mult: 0.0,
+                        angle_deg: 38.0,
+                        attacker_speed: 220.0,
+                        facing: clone.facing,
+                        lifetime: Timer::from_seconds(0.14, TimerMode::Once),
+                        piercing: true,
+                        despawn_on_expire: true,
+                        recoil_bounce_vy: None,
+                        hit_entities: HashSet::new(),
+                        is_charged: false,
+                        min_hitstop_frames: 4,
+                    },
+                    Transform::from_xyz(clone.pos.x, clone.pos.y, 1.8),
+                ));
+                vis_events.write(CombatVisualEvent::SlashArc {
+                    pos: clone.pos,
+                    facing: clone.facing,
+                    angle_rad: -0.68,
+                    radius: 34.0,
+                    heavy: true,
+                    color_rgb: volt_rgb,
+                });
+            }
+        }
+        if clone.lifetime <= 0.0 {
+            vis_events.write(CombatVisualEvent::ShockwaveRing {
+                pos: clone.pos,
+                max_radius: 28.0,
+                color_rgb: volt_rgb,
+            });
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 /// Returns `true` if there is a walkable solid deck, one-way catwalk, or slope surface
 /// beneath `probe_x` near `feet_y`, preventing AI fighters from voluntarily walking,
 /// kiting, blinking, or lunging off platform ledges.
@@ -1908,10 +5087,77 @@ fn has_blocking_wall_at(probe_x: f32, body_y: f32, solids: &[SolidRect]) -> bool
     })
 }
 
+/// Returns `true` if there is any safe walkable floor (solid deck, one-way platform, or slope)
+/// vertically below `(probe_x, feet_y)` so arena melee fighters can confidently drop down to chase P1.
+fn has_floor_below(
+    probe_x: f32,
+    feet_y: f32,
+    solids: &[SolidRect],
+    one_ways: &[OneWayPlatform],
+    slopes: &[SlopeSegment],
+) -> bool {
+    let min_top = feet_y - 260.0;
+    let max_top = feet_y - 6.0;
+
+    if solids.iter().any(|s| {
+        let min = s.min();
+        let max = s.max();
+        probe_x >= min.x + 2.0 && probe_x <= max.x - 2.0 && max.y >= min_top && max.y <= max_top
+    }) {
+        return true;
+    }
+
+    if one_ways.iter().any(|p| {
+        let top = p.top_y();
+        probe_x >= p.min_x() + 2.0
+            && probe_x <= p.max_x() - 2.0
+            && top >= min_top
+            && top <= max_top
+    }) {
+        return true;
+    }
+
+    slopes.iter().any(|sl| {
+        sl.sample_y(probe_x)
+            .is_some_and(|sy| sy >= min_top && sy <= max_top)
+    })
+}
+
+/// Returns `true` if there is a walkable inverted ceiling (`SolidRect` underside or `OneWayPlatform`)
+/// above `probe_x` near `ceil_y`, preventing gravity-inverted ceiling-walking enemies from walking
+/// off ceiling edges into open sky!
+fn has_walkable_ceiling_at(
+    probe_x: f32,
+    ceil_y: f32,
+    solids: &[SolidRect],
+    one_ways: &[OneWayPlatform],
+) -> bool {
+    let min_bot = ceil_y - 18.0;
+    let max_bot = ceil_y + 26.0;
+
+    if solids.iter().any(|s| {
+        let min = s.min();
+        let max = s.max();
+        probe_x >= min.x + 2.0 && probe_x <= max.x - 2.0 && min.y >= min_bot && min.y <= max_bot
+    }) {
+        return true;
+    }
+
+    one_ways.iter().any(|p| {
+        let bot = p.top_y() - p.thickness;
+        probe_x >= p.min_x() + 2.0
+            && probe_x <= p.max_x() - 2.0
+            && bot >= min_bot
+            && bot <= max_bot
+    })
+}
+
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_enemy_fighter_ai(
     mut commands: Commands,
     fixed_time: Res<Time<Fixed>>,
+    comms: Option<Res<StoryCommsState>>,
+    enc_status: Res<EncounterStatus>,
     solids_q: Query<&SolidRect>,
     one_ways_q: Query<&OneWayPlatform>,
     slopes_q: Query<&SlopeSegment>,
@@ -1928,6 +5174,13 @@ fn update_enemy_fighter_ai(
         Without<BossState>,
     >,
 ) {
+    if comms.as_deref().is_some_and(StoryCommsState::is_boss_intro_active) {
+        for (_, _, mut body, _, _) in &mut enemies {
+            body.ground_speed = 0.0;
+            body.velocity.x = 0.0;
+        }
+        return;
+    }
     let dt = fixed_time.delta_secs();
     let player_pos = players.single().map(|p| p.position).ok();
     let solids: Vec<SolidRect> = solids_q.iter().copied().collect();
@@ -1954,7 +5207,14 @@ fn update_enemy_fighter_ai(
 
         let delta = p_pos - body.position;
         let dist = delta.length();
-        let aggro_range = 480.0;
+        let in_arena = fighter.leash_bounds.is_some() || enc_status.active_title.is_some();
+        let is_melee = matches!(
+            fighter.archetype,
+            EnemyArchetype::LightStriker
+                | EnemyArchetype::HeavyBrawler
+                | EnemyArchetype::ShadowAssassin
+        );
+        let aggro_range = if in_arena { 820.0 } else { 480.0 };
 
         // Keep AI from voluntarily walking off its island / arena deck ledges
         let (arena_min_x, arena_max_x) = if let Some((mn, mx)) = fighter.leash_bounds {
@@ -1964,16 +5224,26 @@ fn update_enemy_fighter_ai(
             (fighter.home_pos.x - leash, fighter.home_pos.x + leash)
         };
 
+        let g_sign = if body.is_gravity_inverted() { -1.0 } else { 1.0 };
         let body_pos = body.position;
         let body_half_x = body.half_extents.x;
         let feet_y = body.feet_y();
+        let contact_y = if g_sign < 0.0 {
+            body.position.y + body.half_extents.y
+        } else {
+            feet_y
+        };
         let can_step_dir = |dir: f32, lookahead: f32| -> bool {
             if !has_geometry || dir.abs() < 0.1 {
                 return true;
             }
             let probe_x = body_pos.x + dir.signum() * (body_half_x + lookahead);
-            has_walkable_ground_at(probe_x, feet_y, &solids, &one_ways, &slopes)
-                && !has_blocking_wall_at(probe_x, body_pos.y, &solids)
+            let walkable = if g_sign < 0.0 {
+                has_walkable_ceiling_at(probe_x, contact_y, &solids, &one_ways)
+            } else {
+                has_walkable_ground_at(probe_x, feet_y, &solids, &one_ways, &slopes)
+            };
+            walkable && !has_blocking_wall_at(probe_x, body_pos.y, &solids)
         };
 
         match fighter.state {
@@ -2032,7 +5302,12 @@ fn update_enemy_fighter_ai(
                             for frac in [1.0_f32, 0.78, 0.56, 0.35] {
                                 let cand = (body.position.x + retreat_dir * 125.0 * frac)
                                     .clamp(arena_min_x, arena_max_x);
-                                if has_walkable_ground_at(cand, feet_y, &solids, &one_ways, &slopes)
+                                let cand_walkable = if g_sign < 0.0 {
+                                    has_walkable_ceiling_at(cand, contact_y, &solids, &one_ways)
+                                } else {
+                                    has_walkable_ground_at(cand, feet_y, &solids, &one_ways, &slopes)
+                                };
+                                if cand_walkable
                                     && !has_blocking_wall_at(cand, body.position.y, &solids)
                                 {
                                     found_safe = Some(cand);
@@ -2047,7 +5322,7 @@ fn update_enemy_fighter_ai(
                         }
                         if (target_x - body.position.x).abs() > 16.0 {
                             body.position.x = target_x;
-                            body.velocity = Vec2::new(retreat_dir * 32.0, 85.0);
+                            body.velocity = Vec2::new(retreat_dir * 32.0, 85.0 * g_sign);
                             body.ground_speed = 0.0;
                             body.state = MovementState::Airborne;
                             fighter.special_cooldown = 2.6;
@@ -2109,10 +5384,45 @@ fn update_enemy_fighter_ai(
                     continue;
                 }
 
-                // Stop cleanly before walking off any real platform/deck ledge; otherwise pursue aggressively
+                // Inside lockdown arenas, melee fighters actively drop through upper one-way
+                // platforms to pursue Levy instead of idling upstairs!
+                if is_melee
+                    && in_arena
+                    && body.state == MovementState::Grounded
+                    && body.on_one_way
+                    && delta.y < -28.0
+                    && has_floor_below(body.position.x, feet_y, &solids, &one_ways, &slopes)
+                {
+                    body.drop_through_timer = 0.22;
+                    body.state = MovementState::Airborne;
+                    body.on_one_way = false;
+                    body.position.y -= 3.0;
+                    body.ground_speed = 0.0;
+                    body.velocity = Vec2::new(
+                        desired_dir * fighter.archetype.move_speed() * 0.85,
+                        -95.0,
+                    );
+                    continue;
+                }
+
+                // Stop cleanly before walking off any real platform/deck ledge; inside arenas
+                // melee fighters may step off upper catwalks when a lower floor sits beneath!
+                let arena_can_step_down = is_melee
+                    && in_arena
+                    && body.on_one_way
+                    && delta.y < -18.0
+                    && has_floor_below(
+                        body_pos.x + desired_dir.signum() * (body_half_x + 14.0),
+                        feet_y,
+                        &solids,
+                        &one_ways,
+                        &slopes,
+                    );
                 let at_edge = (body.position.x <= arena_min_x && desired_dir < 0.0)
                     || (body.position.x >= arena_max_x && desired_dir > 0.0)
-                    || (body.state == MovementState::Grounded && !can_step_dir(desired_dir, 12.0));
+                    || (body.state == MovementState::Grounded
+                        && !can_step_dir(desired_dir, 12.0)
+                        && !arena_can_step_down);
                 let target_spd = if at_edge {
                     0.0
                 } else {
@@ -2123,24 +5433,29 @@ fn update_enemy_fighter_ai(
                     body.ground_speed = target_spd;
                     body.velocity.x = target_spd;
 
-                    // LightStriker & ShadowAssassin hop onto drop-through platforms to pressure P1!
-                    let can_hop = matches!(
-                        fighter.archetype,
-                        EnemyArchetype::LightStriker | EnemyArchetype::ShadowAssassin
-                    );
+                    // Melee fighters actively hop onto upper platforms to pressure Levy!
+                    let can_hop = if in_arena {
+                        is_melee
+                    } else {
+                        matches!(
+                            fighter.archetype,
+                            EnemyArchetype::LightStriker | EnemyArchetype::ShadowAssassin
+                        )
+                    };
+                    let hop_min_dy = if in_arena { 32.0 } else { 40.0 };
+                    let hop_max_dx = if in_arena { 165.0 } else { 110.0 };
                     if can_hop
-                        && delta.y > 40.0
-                        && delta.x.abs() < 110.0
-                        && (can_step_dir(desired_dir, 14.0) || delta.x.abs() < 44.0)
+                        && delta.y * g_sign > hop_min_dy
+                        && delta.x.abs() < hop_max_dx
+                        && (in_arena || can_step_dir(desired_dir, 14.0) || delta.x.abs() < 44.0)
                         && fighter.jump_cooldown <= 0.0
                     {
-                        body.velocity.y = 405.0;
+                        body.velocity.y = (if in_arena { 435.0 } else { 405.0 }) * g_sign;
                         body.state = MovementState::Airborne;
-                        fighter.jump_cooldown = if fighter.archetype == EnemyArchetype::ShadowAssassin
-                        {
-                            0.95
-                        } else {
-                            1.40
+                        fighter.jump_cooldown = match fighter.archetype {
+                            EnemyArchetype::ShadowAssassin => 0.85,
+                            EnemyArchetype::LightStriker => 1.15,
+                            _ => 1.35,
                         };
                     }
                 } else {
@@ -2246,7 +5561,9 @@ fn update_enemy_fighter_ai(
                     }
                     EnemyArchetype::ArcaneZoner
                     | EnemyArchetype::FoundryBoss
-                    | EnemyArchetype::CryoBoss => {
+                    | EnemyArchetype::CryoBoss
+                    | EnemyArchetype::VoltBoss
+                    | EnemyArchetype::ArchitectBoss => {
                         if dist <= fighter.archetype.attack_range() && delta.y.abs() < 36.0 {
                             body.ground_speed = 0.0;
                             body.velocity.x *= 0.25;
@@ -2264,7 +5581,7 @@ fn update_enemy_fighter_ai(
                 if remaining <= 0.0 {
                     match fighter.attack_variant {
                         1 => {
-                            let slam_pos = Vec2::new(body.position.x, body.feet_y() + 10.0);
+                            let slam_pos = Vec2::new(body.position.x, contact_y + 10.0 * g_sign);
                             commands.spawn((
                                 Name::new("BrawlerSeismicStomp"),
                                 Hitbox {
@@ -2272,7 +5589,7 @@ fn update_enemy_fighter_ai(
                                     team: Team::Enemy,
                                     offset: Vec2::ZERO,
                                     radius: 52.0,
-                                    damage: 16.0,
+                                    damage: 19.0,
                                     base_kb: 235.0,
                                     kb_scale: 2.9,
                                     momentum_mult: 0.0,
@@ -2301,7 +5618,7 @@ fn update_enemy_fighter_ai(
                         2 => {
                             let aim_dir = (p_pos - body.position)
                                 .normalize_or(Vec2::new(body.facing, 0.0));
-                            let origin = body.position + Vec2::new(body.facing * 18.0, 6.0);
+                            let origin = body.position + Vec2::new(body.facing * 18.0, 6.0 * g_sign);
                             commands.spawn((
                                 Name::new("ArcanePlasmaOrb"),
                                 TurretProjectile {
@@ -2309,13 +5626,15 @@ fn update_enemy_fighter_ai(
                                     is_arcane: true,
                                     is_magma_wave: false,
                                     is_cryo_wave: false,
+                                    is_volt_wave: false,
+                                    is_golden_lance: false,
                                 },
                                 Hitbox {
                                     owner: entity,
                                     team: Team::Enemy,
                                     offset: Vec2::ZERO,
                                     radius: 8.0,
-                                    damage: 9.0,
+                                    damage: 11.0,
                                     base_kb: 165.0,
                                     kb_scale: 1.8,
                                     momentum_mult: 0.0,
@@ -2342,7 +5661,7 @@ fn update_enemy_fighter_ai(
                             fighter.state = EnemyAiState::Attacking { remaining: 0.20 };
                         }
                         3 => {
-                            let dive = body.state == MovementState::Airborne && delta.y < -20.0;
+                            let dive = body.state == MovementState::Airborne && delta.y * g_sign < -20.0;
                             let dash_vx = if dive || can_step_dir(body.facing, 18.0) {
                                 body.facing * 305.0
                             } else {
@@ -2351,9 +5670,9 @@ fn update_enemy_fighter_ai(
                             body.ground_speed = dash_vx;
                             body.velocity.x = dash_vx;
                             if dive {
-                                body.velocity.y = -320.0;
+                                body.velocity.y = -320.0 * g_sign;
                             }
-                            let offset = Vec2::new(22.0, if dive { -8.0 } else { 2.0 });
+                            let offset = Vec2::new(22.0, (if dive { -8.0 } else { 2.0 }) * g_sign);
                             let pos = body.position + Vec2::new(offset.x * body.facing, offset.y);
                             commands.spawn((
                                 Name::new("ShadowBlitzHitbox"),
@@ -2363,7 +5682,7 @@ fn update_enemy_fighter_ai(
                                     team: Team::Enemy,
                                     offset,
                                     radius: 16.0,
-                                    damage: 10.0,
+                                    damage: 12.0,
                                     base_kb: 175.0,
                                     kb_scale: 2.1,
                                     momentum_mult: 0.25,
@@ -2414,7 +5733,7 @@ fn update_enemy_fighter_ai(
                                     team: Team::Enemy,
                                     offset: Vec2::new(0.0, 2.0),
                                     radius: 34.0,
-                                    damage: 13.0,
+                                    damage: 16.0,
                                     base_kb: 235.0,
                                     kb_scale: 2.7,
                                     momentum_mult: 0.18,
@@ -2449,6 +5768,7 @@ fn update_enemy_fighter_ai(
                                     pos: rune_pos,
                                     timer: 0.62,
                                     is_cryo: false,
+                                    is_volt: false,
                                 },
                             ));
                             vis_events.write(CombatVisualEvent::ArcanePillarTelegraph {
@@ -2463,16 +5783,16 @@ fn update_enemy_fighter_ai(
                             let back = -body.facing;
                             if can_step_dir(back, 36.0) {
                                 body.ground_speed = back * 185.0;
-                                body.velocity = Vec2::new(back * 185.0, 165.0);
+                                body.velocity = Vec2::new(back * 185.0, 165.0 * g_sign);
                             } else {
                                 body.ground_speed = 0.0;
-                                body.velocity = Vec2::new(0.0, 155.0);
+                                body.velocity = Vec2::new(0.0, 155.0 * g_sign);
                             }
                             body.state = MovementState::Airborne;
                             commands.entity(entity).insert(Invulnerable::new(0.16));
                             let aim_dir = (p_pos - body.position)
                                 .normalize_or(Vec2::new(body.facing, 0.0));
-                            let origin = body.position + Vec2::new(body.facing * 16.0, 4.0);
+                            let origin = body.position + Vec2::new(body.facing * 16.0, 4.0 * g_sign);
                             commands.spawn((
                                 Name::new("AssassinKunaiBolt"),
                                 TurretProjectile {
@@ -2480,13 +5800,15 @@ fn update_enemy_fighter_ai(
                                     is_arcane: false,
                                     is_magma_wave: false,
                                     is_cryo_wave: false,
+                                    is_volt_wave: false,
+                                    is_golden_lance: false,
                                 },
                                 Hitbox {
                                     owner: entity,
                                     team: Team::Enemy,
                                     offset: Vec2::ZERO,
                                     radius: 7.0,
-                                    damage: 8.0,
+                                    damage: 10.0,
                                     base_kb: 155.0,
                                     kb_scale: 1.6,
                                     momentum_mult: 0.0,
@@ -2524,7 +5846,7 @@ fn update_enemy_fighter_ai(
                             };
                             body.velocity.x = body.ground_speed;
 
-                            let offset = Vec2::new(if is_heavy { 26.0 } else { 22.0 }, 2.0);
+                            let offset = Vec2::new(if is_heavy { 26.0 } else { 22.0 }, 2.0 * g_sign);
                             let pos = body.position + Vec2::new(offset.x * body.facing, offset.y);
                             commands.spawn((
                                 Name::new("EnemyMeleeHitbox"),
@@ -2534,7 +5856,7 @@ fn update_enemy_fighter_ai(
                                     team: Team::Enemy,
                                     offset,
                                     radius: if is_heavy { 18.0 } else { 14.0 },
-                                    damage: if is_heavy { 14.0 } else { 8.0 },
+                                    damage: if is_heavy { 17.0 } else { 10.0 },
                                     base_kb: if is_heavy { 210.0 } else { 145.0 },
                                     kb_scale: if is_heavy { 2.6 } else { 1.8 },
                                     momentum_mult: 0.25,
@@ -2615,7 +5937,7 @@ fn update_enemy_fighter_ai(
                                 team: Team::Enemy,
                                 offset,
                                 radius: 16.0,
-                                damage: 9.0,
+                                damage: 11.0,
                                 base_kb: 185.0,
                                 kb_scale: 2.2,
                                 momentum_mult: 0.25,
@@ -2649,7 +5971,10 @@ fn update_enemy_fighter_ai(
                         EnemyArchetype::ArcaneZoner => 0.58,
                         EnemyArchetype::ShadowAssassin => 0.42,
                         EnemyArchetype::LightStriker => 0.42,
-                        EnemyArchetype::FoundryBoss | EnemyArchetype::CryoBoss => 0.72,
+                        EnemyArchetype::FoundryBoss
+                        | EnemyArchetype::CryoBoss
+                        | EnemyArchetype::VoltBoss
+                        | EnemyArchetype::ArchitectBoss => 0.72,
                     };
                     fighter.state = EnemyAiState::Recovery { remaining: rec };
                 } else {
@@ -2690,7 +6015,7 @@ fn tick_pending_arcane_pillars(
                     team: Team::Enemy,
                     offset: Vec2::ZERO,
                     radius: 26.0,
-                    damage: 12.0,
+                    damage: 14.0,
                     base_kb: 225.0,
                     kb_scale: 2.3,
                     momentum_mult: 0.0,
@@ -2711,7 +6036,9 @@ fn tick_pending_arcane_pillars(
             vis_events.write(CombatVisualEvent::ShockwaveRing {
                 pos: pillar.pos + Vec2::new(0.0, 10.0),
                 max_radius: 42.0,
-                color_rgb: if pillar.is_cryo {
+                color_rgb: if pillar.is_volt {
+                    [3.6, 1.4, 5.8]
+                } else if pillar.is_cryo {
                     [0.42, 3.8, 5.6]
                 } else {
                     [4.2, 0.75, 5.4]
@@ -2726,6 +6053,7 @@ fn tick_pending_arcane_pillars(
 fn update_wall_turrets(
     mut commands: Commands,
     fixed_time: Res<Time<Fixed>>,
+    comms: Option<Res<StoryCommsState>>,
     players: Query<&KinematicBody, (With<Player>, Without<WallTurret>)>,
     mut score: ResMut<ArenaScore>,
     mut turrets: Query<(
@@ -2735,6 +6063,9 @@ fn update_wall_turrets(
         &mut DamagePercent,
     )>,
 ) {
+    if comms.as_deref().is_some_and(StoryCommsState::is_boss_intro_active) {
+        return;
+    }
     let dt = fixed_time.delta_secs();
     let player_pos = players.single().map(|p| p.position).ok();
 
@@ -2782,13 +6113,15 @@ fn update_wall_turrets(
                     is_arcane: false,
                     is_magma_wave: false,
                     is_cryo_wave: false,
+                    is_volt_wave: false,
+                    is_golden_lance: false,
                 },
                 Hitbox {
                     owner: entity,
                     team: Team::Enemy,
                     offset: Vec2::ZERO,
                     radius: 6.0,
-                    damage: 7.0,
+                    damage: 9.0,
                     base_kb: 140.0,
                     kb_scale: 1.2,
                     momentum_mult: 0.0,
@@ -2825,8 +6158,8 @@ fn advance_turret_projectiles(
 
         let p = tf.translation.truncate();
         let hit_wall = solid_list.iter().any(|rect| {
-            // Ground-skimming magma & cryo frost waves ignore floor decks underneath them, only stopping at walls/gates
-            if (proj.is_magma_wave || proj.is_cryo_wave)
+            // Ground-skimming magma, cryo, volt, & golden lance waves ignore floor decks underneath them, only stopping at walls/gates
+            if (proj.is_magma_wave || proj.is_cryo_wave || proj.is_volt_wave || proj.is_golden_lance)
                 && rect.half_extents.x > rect.half_extents.y * 1.4
             {
                 return false;
@@ -2848,37 +6181,57 @@ fn advance_turret_projectiles(
 #[allow(clippy::type_complexity)]
 fn resolve_spike_hazards(
     mut commands: Commands,
-    spikes: Query<&SpikeHazard>,
+    world_era: Res<WorldEra>,
+    spikes: Query<(&SpikeHazard, Option<&PhaseEra>)>,
     mut players: Query<
         (
             Entity,
             &mut KinematicBody,
             &mut DamagePercent,
+            Option<&SnowmobileRider>,
             Option<&Invulnerable>,
+            Option<&StunImmunity>,
         ),
         With<Player>,
     >,
     mut hit_events: MessageWriter<CombatHitEvent>,
 ) {
-    for (player_entity, mut body, mut percent, invuln) in &mut players {
+    let active_era = world_era.active;
+    for (player_entity, mut body, mut percent, maybe_rider, invuln, stun_immunity) in &mut players {
         if invuln.is_some_and(Invulnerable::is_active) {
             continue;
         }
-        for spike in &spikes {
+        let mounted = maybe_rider.is_some_and(|r| r.mounted);
+        for (spike, era) in &spikes {
+            if !era.copied().unwrap_or(PhaseEra::Both).is_solid_in(active_era) {
+                continue;
+            }
             if spike.overlaps(body.position, body.half_extents) {
                 percent.0 += spike.damage;
-                let kb_vec = Vec2::new(-body.facing * 135.0, spike.knockback_vy);
+                let kb_vec = if mounted {
+                    // Spikes hurt & jolt the snowmobile upward while keeping forward flow playable!
+                    Vec2::new((body.velocity.x * 0.65).max(165.0), spike.knockback_vy + 25.0)
+                } else {
+                    Vec2::new(-body.facing * 135.0, spike.knockback_vy)
+                };
                 body.velocity = kb_vec;
                 body.ground_speed = kb_vec.x;
                 body.state = MovementState::Airborne;
                 body.on_one_way = false;
                 body.coyote_timer = 0.0;
 
-                commands.entity(player_entity).insert((
-                    Invulnerable::new(1.1),
-                    Hitstun::new(0.22),
-                    Hitstop::from_frames(3),
-                ));
+                if stun_immunity.is_some_and(StunImmunity::is_active) {
+                    commands.entity(player_entity).insert((
+                        Invulnerable::new(1.1),
+                        Hitstop::from_frames(3),
+                    ));
+                } else {
+                    commands.entity(player_entity).insert((
+                        Invulnerable::new(1.1),
+                        Hitstun::new(if mounted { 0.14 } else { 0.22 }),
+                        Hitstop::from_frames(3),
+                    ));
+                }
 
                 hit_events.write(CombatHitEvent {
                     attacker: player_entity,
@@ -2897,6 +6250,67 @@ fn resolve_spike_hazards(
     }
 }
 
+/// Instant Smash KO blast when a regular enemy is slammed at high launch velocity into an
+/// active Lockdown Gate energy laser wall! Bosses bounce cleanly instead of dying early.
+fn handle_lockdown_wall_slam_kos(
+    mut commands: Commands,
+    mut slam_events: MessageReader<WallSlamKillEvent>,
+    enemies: Query<(&EnemyFighter, &DamagePercent, Option<&BossState>)>,
+    mut score: ResMut<ArenaScore>,
+    mut ko_events: MessageWriter<BlastZoneKoEvent>,
+    mut vis_events: MessageWriter<CombatVisualEvent>,
+) {
+    let mut despawned: HashSet<Entity> = HashSet::new();
+    for ev in slam_events.read() {
+        if despawned.contains(&ev.entity) {
+            continue;
+        }
+        let Ok((fighter, percent, maybe_boss)) = enemies.get(ev.entity) else {
+            continue;
+        };
+        if maybe_boss.is_some() || fighter.archetype.is_boss() {
+            continue;
+        }
+        despawned.insert(ev.entity);
+        score.ko_count += 1;
+
+        let edge = if ev.wall_dir < 0 {
+            BlastEdge::Left
+        } else {
+            BlastEdge::Right
+        };
+        ko_events.write(BlastZoneKoEvent {
+            is_player: false,
+            archetype: Some(fighter.archetype),
+            ko_pos: ev.pos,
+            edge,
+            final_percent: percent.0,
+        });
+        vis_events.write(CombatVisualEvent::KillSpark {
+            pos: ev.pos,
+            knockback_dir: Vec2::new(ev.wall_dir as f32, 0.2).normalize(),
+        });
+        vis_events.write(CombatVisualEvent::ShockwaveRing {
+            pos: ev.pos,
+            max_radius: 78.0,
+            color_rgb: [5.8, 1.35, 0.55],
+        });
+
+        if fighter.respawns {
+            commands.spawn((
+                Name::new("PendingEnemyRespawn"),
+                PendingEnemyRespawn {
+                    archetype: fighter.archetype,
+                    home_pos: fighter.home_pos,
+                    timer: Timer::from_seconds(ENEMY_KO_RESPAWN_SECS, TimerMode::Once),
+                },
+            ));
+        }
+
+        commands.entity(ev.entity).despawn();
+    }
+}
+
 /// Checks if any [`EnemyFighter`] has been knocked outside a [`BlastZone`] or off a chasm pit,
 /// triggering a Smash KO event, score increment, and optional 3-second respawn.
 fn check_blast_zone_kos(
@@ -2912,7 +6326,9 @@ fn check_blast_zone_kos(
         let ko_edge = if let Some(zone) = maybe_zone
             && zone.contains(fighter.home_pos)
         {
-            if !zone.contains(body.position) {
+            if body.position.y + body.half_extents.y >= zone.max.y {
+                Some(BlastEdge::Top)
+            } else if !zone.contains(body.position) {
                 Some(zone.crossed_edge(body.position))
             } else {
                 None

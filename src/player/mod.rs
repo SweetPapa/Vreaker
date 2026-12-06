@@ -8,16 +8,24 @@ use leafwing_input_manager::prelude::ActionState;
 
 use crate::combat::{
     AirDodgeState, AttackState, BusterState, CombatPrePhysicsSystems, CounterStance, DamagePercent,
-    GroundDodgeState, Hitstop, Hitstun, Hurtbox, Invulnerable, MeteorDiveState, ShieldState,
-    SmashChargeState, Team,
+    GroundDodgeState, Hitstop, Hitstun, Hurtbox, Invulnerable, MeteorDiveState, RiftOvercharge,
+    ShieldState, SmashChargeState, StunImmunity, Team,
 };
-use crate::enemies::{BlastEdge, BlastZone, BlastZoneKoEvent, EncounterStatus, PlayerCheckpoint};
+use crate::enemies::{
+    BlastEdge, BlastZone, BlastZoneKoEvent, BossState, EncounterStatus, PlayerCheckpoint,
+};
 use crate::input::{ControlConfig, PlayerAction, player_input_map_for_config};
-use crate::physics::{KinematicBody, MovementState, PhysicsSystems, PlayerIntent};
-use crate::state::{AppState, StageRestartEvent, StageSwitchEvent};
+use crate::physics::{
+    KinematicBody, MovementState, PhysicsSystems, PlayerIntent, SnowmobileCheckpointState,
+    SnowmobileRider,
+};
+use crate::state::{
+    AppState, CampaignState, CheckpointRetryEvent, GameStateCommand, PlayerStocks,
+    StageRestartEvent, StageSwitchEvent,
+};
 
-/// Default player spawn center in *"The Foundry Gym"* (Zone A warmup deck).
-pub const DEFAULT_PLAYER_SPAWN: Vec2 = Vec2::new(-230.0, 20.0);
+/// Default player spawn center in *"The Foundry Citadel"* (elevated overhead smelter catwalk).
+pub const DEFAULT_PLAYER_SPAWN: Vec2 = Vec2::new(-240.0, 174.0);
 
 /// Duration (`seconds`) the player hovers on the Smash-style respawn angel platform.
 pub const RESPAWN_ANGEL_PLATFORM_SECS: f32 = 1.5;
@@ -27,6 +35,9 @@ pub const RESPAWN_INVULN_SECS: f32 = 2.0;
 
 /// Zone A safety kill-plane below the warmup gaps (`px`).
 const ZONE_A_KILL_Y: f32 = -190.0;
+
+/// Upper sky safety kill-plane (`px`) catching any fighter above sky bounds when no BlastZone exists.
+const UPPER_SKY_KILL_Y: f32 = 880.0;
 
 /// Marker component for the primary player entity.
 #[derive(Component, Debug, Default)]
@@ -117,6 +128,8 @@ fn spawn_player(
             CounterStance::default(),
             MeteorDiveState::default(),
             PlayerRespawnState::default(),
+            SnowmobileRider::default(),
+            RiftOvercharge::default(),
         ),
         (
             player_input_map_for_config(&control_cfg),
@@ -133,6 +146,7 @@ fn spawn_player(
 fn apply_player_reset(
     commands: &mut Commands,
     pos: Vec2,
+    mount_snowmobile: bool,
     players: &mut Query<
         (
             Entity,
@@ -148,6 +162,8 @@ fn apply_player_reset(
             &mut CounterStance,
             &mut MeteorDiveState,
             &mut PlayerRespawnState,
+            &mut SnowmobileRider,
+            &mut RiftOvercharge,
         ),
         With<Player>,
     >,
@@ -166,6 +182,8 @@ fn apply_player_reset(
         mut counter,
         mut dive,
         mut respawn,
+        mut rider,
+        mut overcharge,
     ) in players
     {
         *body = KinematicBody::at(pos);
@@ -181,9 +199,16 @@ fn apply_player_reset(
         *counter = CounterStance::default();
         *dive = MeteorDiveState::default();
         *respawn = PlayerRespawnState::default();
+        overcharge.reset();
+        if mount_snowmobile {
+            rider.mount(&mut body);
+        } else {
+            rider.reset(&mut body);
+        }
         commands
             .entity(entity)
             .remove::<Hitstun>()
+            .remove::<StunImmunity>()
             .remove::<Hitstop>()
             .remove::<Invulnerable>();
     }
@@ -208,19 +233,25 @@ fn reset_player_to_spawn(
             &mut CounterStance,
             &mut MeteorDiveState,
             &mut PlayerRespawnState,
+            &mut SnowmobileRider,
+            &mut RiftOvercharge,
         ),
         With<Player>,
     >,
 ) {
-    apply_player_reset(&mut commands, spawn_point.0, &mut players);
+    apply_player_reset(&mut commands, spawn_point.0, false, &mut players);
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn reset_player_on_stage_restart(
     mut commands: Commands,
     mut restarts: MessageReader<StageRestartEvent>,
+    mut retries: MessageReader<CheckpointRetryEvent>,
     mut switches: MessageReader<StageSwitchEvent>,
+    campaign: Res<CampaignState>,
     spawn_point: Res<PlayerSpawnPoint>,
+    checkpoint: Res<PlayerCheckpoint>,
+    snow_cp: Res<SnowmobileCheckpointState>,
     mut players: Query<
         (
             Entity,
@@ -236,13 +267,40 @@ fn reset_player_on_stage_restart(
             &mut CounterStance,
             &mut MeteorDiveState,
             &mut PlayerRespawnState,
+            &mut SnowmobileRider,
+            &mut RiftOvercharge,
         ),
         With<Player>,
     >,
 ) {
-    let triggered = restarts.read().next().is_some() || switches.read().next().is_some();
-    if triggered {
-        apply_player_reset(&mut commands, spawn_point.0, &mut players);
+    let switched_stage = switches.read().last().map(|ev| ev.0);
+    let restarted = restarts.read().next().is_some();
+    let retried_checkpoint = retries.read().next().is_some();
+    if let Some(target_stage) = switched_stage {
+        apply_player_reset(&mut commands, target_stage.default_spawn(), false, &mut players);
+    } else if restarted {
+        let pos = if spawn_point.0 == DEFAULT_PLAYER_SPAWN {
+            campaign.active_stage.default_spawn()
+        } else {
+            spawn_point.0
+        };
+        apply_player_reset(&mut commands, pos, false, &mut players);
+    } else if retried_checkpoint {
+        let pos = if checkpoint.0 != DEFAULT_PLAYER_SPAWN
+            && checkpoint.0.distance_squared(spawn_point.0) > 1.0
+        {
+            checkpoint.0 + Vec2::new(0.0, 26.0)
+        } else if spawn_point.0 == DEFAULT_PLAYER_SPAWN {
+            campaign.active_stage.default_spawn() + Vec2::new(0.0, 26.0)
+        } else {
+            spawn_point.0 + Vec2::new(0.0, 26.0)
+        };
+        apply_player_reset(&mut commands, pos, snow_cp.respawn_mounted, &mut players);
+        for (entity, ..) in &players {
+            commands
+                .entity(entity)
+                .insert(Invulnerable::new(RESPAWN_INVULN_SECS));
+        }
     }
 }
 
@@ -287,6 +345,10 @@ fn tick_player_respawn_platform(
             body.velocity = Vec2::ZERO;
             body.ground_speed = 0.0;
             body.state = MovementState::Grounded;
+            body.gravity_sign = 1.0;
+            body.gravity_scale = 1.0;
+            body.gravity_flip_cooldown = 0.0;
+            body.ground_normal = Vec2::Y;
             body.air_jumps_remaining = 1;
             tf.translation.x = hover_pos.x;
             tf.translation.y = hover_pos.y;
@@ -299,9 +361,13 @@ fn respawn_if_fallen_out_of_bounds(
     mut commands: Commands,
     spawn_point: Res<PlayerSpawnPoint>,
     checkpoint: Res<PlayerCheckpoint>,
+    snow_cp: Res<SnowmobileCheckpointState>,
     enc_status: Res<EncounterStatus>,
+    mut stocks: ResMut<PlayerStocks>,
     blast_zones: Query<&BlastZone>,
+    mut bosses: Query<&mut BossState>,
     mut ko_events: MessageWriter<BlastZoneKoEvent>,
+    mut state_commands: MessageWriter<GameStateCommand>,
     mut players: Query<
         (
             Entity,
@@ -315,7 +381,8 @@ fn respawn_if_fallen_out_of_bounds(
             &mut CounterStance,
             &mut MeteorDiveState,
             &mut PlayerRespawnState,
-            Option<&Hitstun>,
+            &mut SnowmobileRider,
+            &mut RiftOvercharge,
         ),
         With<Player>,
     >,
@@ -334,7 +401,8 @@ fn respawn_if_fallen_out_of_bounds(
         mut counter,
         mut dive,
         mut respawn,
-        hitstun,
+        mut rider,
+        mut overcharge,
     ) in &mut players
     {
         if respawn.active {
@@ -342,24 +410,30 @@ fn respawn_if_fallen_out_of_bounds(
         }
 
         let in_arena_region = zone.is_some_and(|z| body.position.x >= z.min.x - 8.0);
-        let ko_edge = if let Some(z) = zone
-            && in_arena_region
-            && !z.contains(body.position)
-        {
-            // Ignore walking cleanly across a bridge near the left edge of a BlastZone
-            let on_entry_bridge = body.position.x < z.min.x + 12.0 && body.position.y >= 175.0;
-            let crossed = z.crossed_edge(body.position);
-            // Authentic Smash rule: voluntary high jumps, JumpPads, or Up-B recoveries never
-            // trigger a Top Star-KO unless the player is actively launched upward in Hitstun!
-            let safe_voluntary_top =
-                crossed == BlastEdge::Top && !hitstun.is_some_and(Hitstun::is_active);
-            if on_entry_bridge || safe_voluntary_top {
-                None
+        let ko_edge = if let Some(z) = zone && in_arena_region {
+            let hit_top_barrier = body.position.y + body.half_extents.y >= z.max.y;
+            if hit_top_barrier || !z.contains(body.position) {
+                let crossed = if hit_top_barrier {
+                    BlastEdge::Top
+                } else {
+                    z.crossed_edge(body.position)
+                };
+                // Ignore walking cleanly across a bridge near the left edge of a standalone BlastZone
+                let on_entry_bridge = crossed == BlastEdge::Left
+                    && body.position.x < z.min.x + 12.0
+                    && body.position.y >= 175.0;
+                if on_entry_bridge {
+                    None
+                } else {
+                    Some(crossed)
+                }
             } else {
-                Some(crossed)
+                None
             }
         } else if body.position.y < ZONE_A_KILL_Y {
             Some(BlastEdge::Bottom)
+        } else if body.position.y > UPPER_SKY_KILL_Y {
+            Some(BlastEdge::Top)
         } else {
             None
         };
@@ -377,6 +451,8 @@ fn respawn_if_fallen_out_of_bounds(
             final_percent: percent.0,
         });
 
+        let stocks_left = stocks.lose_stock();
+
         let angel_pos = if let Some(lock_center) = enc_status.camera_lock_center {
             // Inside an active Lockdown Ambush or Boss Chamber -> top-center of that room!
             Vec2::new(lock_center.x, lock_center.y + 84.0)
@@ -386,7 +462,9 @@ fn respawn_if_fallen_out_of_bounds(
         {
             // Standalone Smash Battlefield blast zone (preserves headless arena test contract)
             Vec2::new(z.arena_center.x, z.arena_center.y + 92.0)
-        } else if checkpoint.0 != DEFAULT_PLAYER_SPAWN {
+        } else if checkpoint.0 != DEFAULT_PLAYER_SPAWN
+            && checkpoint.0.distance_squared(spawn_point.0) > 1.0
+        {
             checkpoint.0 + Vec2::new(0.0, 52.0)
         } else {
             spawn_point.0 + Vec2::new(0.0, 68.0)
@@ -399,11 +477,24 @@ fn respawn_if_fallen_out_of_bounds(
         body.state = MovementState::Grounded;
         body.visual_angle = 0.0;
         body.ground_normal = Vec2::Y;
+        body.gravity_sign = 1.0;
+        body.gravity_scale = 1.0;
+        body.gravity_flip_cooldown = 0.0;
         body.drop_through_timer = 0.0;
         body.loop_exit_cooldown = 0.0;
         body.air_jumps_remaining = 1;
         transform.translation.x = hover_pos.x;
         transform.translation.y = hover_pos.y;
+
+        // If Levy Ring-Outs during Architect Phase 2 while gravity is inverted, restore normal
+        // arena gravity cleanly so respawn never drops him back into empty sky!
+        for mut boss in &mut bosses {
+            if boss.gravity_inverted_active {
+                boss.gravity_inverted_active = false;
+                boss.gravity_warn_timer = 0.0;
+                boss.gravity_cycle_timer = boss.gravity_cycle_timer.max(6.0);
+            }
+        }
 
         percent.0 = 0.0;
         attack.up_special_used = false;
@@ -415,16 +506,33 @@ fn respawn_if_fallen_out_of_bounds(
         *smash_charge = SmashChargeState::default();
         *counter = CounterStance::default();
         *dive = MeteorDiveState::default();
-
-        respawn.active = true;
-        respawn.timer = RESPAWN_ANGEL_PLATFORM_SECS;
-        respawn.lock_timer = 0.35;
-        respawn.platform_pos = angel_pos;
+        overcharge.reset();
+        if snow_cp.respawn_mounted && enc_status.camera_lock_center.is_none() {
+            rider.mount(&mut body);
+            body.velocity = Vec2::ZERO;
+            body.ground_speed = 0.0;
+        } else {
+            rider.reset(&mut body);
+        }
 
         commands
             .entity(entity)
             .remove::<Hitstun>()
-            .remove::<Hitstop>()
-            .insert(Invulnerable::new(RESPAWN_INVULN_SECS));
+            .remove::<StunImmunity>()
+            .remove::<Hitstop>();
+
+        if stocks_left == 0 {
+            // Out of Smash Stocks -> transition cleanly to Stage Failed / Game Over!
+            respawn.active = false;
+            state_commands.write(GameStateCommand::TriggerGameOver);
+        } else {
+            respawn.active = true;
+            respawn.timer = RESPAWN_ANGEL_PLATFORM_SECS;
+            respawn.lock_timer = 0.35;
+            respawn.platform_pos = angel_pos;
+            commands
+                .entity(entity)
+                .insert(Invulnerable::new(RESPAWN_INVULN_SECS));
+        }
     }
 }

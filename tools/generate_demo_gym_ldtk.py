@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 LEVEL_W = 10000
-LEVEL_H = 960
+LEVEL_H = 1240
 ORIGIN_X = -360.0
 ORIGIN_Y = -260.0
 GRID_SIZE = 16
@@ -201,42 +201,49 @@ def build_demo_gym() -> dict[str, Any]:
         )
 
     # =========================================================================
-    # SECTOR 1 — OUTER FOUNDRY DECK (-320 .. 470)
+    # SECTOR 1 — OVERHEAD SMELTER CATWALK & INDUSTRIAL CASCADE (-320 .. 470)
+    # Opens high on a bustling elevated overhead smelter catwalk over glowing
+    # molten chutes, immediately plunging down a staggered industrial cascade!
     # =========================================================================
-    add_entity("PlayerSpawn", bevy_point_to_ldtk(-230, 20, 24), [], "spawn")
-    add_entity("SolidBlock", bevy_rect_to_ldtk(-348, -40, -320, 300), [], "s1_left_wall")
-    add_entity("SolidBlock", bevy_rect_to_ldtk(-320, -40, -10, 0), [], "s1_start_deck")
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(-244, 58, -138, 64), [], "s1_start_catwalk")
-    add_core(-190, 82, "s1_core_1")
+    add_entity("PlayerSpawn", bevy_point_to_ldtk(-240, 174, 24), [], "spawn")
+    add_entity("SolidBlock", bevy_rect_to_ldtk(-348, 80, -320, 360), [], "s1_left_wall")
+    # Elevated overhead smelter launch catwalk (y = 148) over distant molten abyss
+    add_entity("SolidBlock", bevy_rect_to_ldtk(-320, 126, -110, 148), [], "s1_overhead_catwalk")
+    add_entity("OneWayPlatform", bevy_rect_to_ldtk(-250, 212, -148, 218), [], "s1_upper_rafter")
+    add_core(-198, 236, "s1_core_1")
+    add_core(-82, 168, "s1_core_cascade_drop")
+
+    # Staggered mid-cascade smelter grating (y = 96) -> steep industrial chute slope!
+    add_entity("SolidBlock", bevy_rect_to_ldtk(-60, 74, 62, 96), [], "s1_cascade_mid_deck")
     add_entity(
         "EnemySpawn",
-        bevy_point_to_ldtk(-78, 22, 24),
+        bevy_point_to_ldtk(4, 118, 24),
         [field_inst("archetype", "String", "light", 540)],
         "s1_opener_rogue",
     )
+    add_slope(62, 96, 188, 0, "s1_cascade_chute_slope")
+    add_core(125, 80, "s1_core_gap")
 
-    # Jump Gap 1 (-10 .. 64) guided by Energy Core arc -> Mid Concourse (64 .. 300)
-    add_core(26, 46, "s1_core_gap")
-    add_entity("SolidBlock", bevy_rect_to_ldtk(64, -40, 300, 0), [], "s1_mid_concourse")
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(108, 64, 248, 70), [], "s1_mid_upper")
-    # Cracked Breakable Bulkhead right under the catwalk guarding a secret storage bay!
+    # Lower Mid Concourse (188 .. 320, y=0) with Breakable Bay + Arc Weaver overhead!
+    add_entity("SolidBlock", bevy_rect_to_ldtk(188, -40, 320, 0), [], "s1_mid_concourse")
+    add_entity("OneWayPlatform", bevy_rect_to_ldtk(196, 68, 316, 74), [], "s1_mid_upper")
     add_entity(
         "BreakableWall",
-        bevy_rect_to_ldtk(168, 0, 192, 62),
+        bevy_rect_to_ldtk(222, 0, 246, 62),
         [field_inst("hp", "Float", 20.0, 640)],
         "s1_breakable_bay",
     )
-    add_core(216, 22, "s1_core_bay")
-    add_heal(248, 22, "s1_heal_bay")
+    add_core(268, 22, "s1_core_bay")
+    add_heal(296, 22, "s1_heal_bay")
     add_entity(
         "EnemySpawn",
-        bevy_point_to_ldtk(178, 88, 24),
+        bevy_point_to_ldtk(256, 94, 24),
         [field_inst("archetype", "String", "mage", 540)],
         "s1_concourse_mage",
     )
 
-    # Smooth Uphill Foundry Ramp (300,0 -> 380,28) into Shaft Approach (380 .. 650, y=28)
-    add_slope(300, 0, 380, 28, "s1_uphill_ramp")
+    # Smooth Uphill Foundry Ramp (320,0 -> 380,28) into Shaft Approach (380 .. 650, y=28)
+    add_slope(320, 0, 380, 28, "s1_uphill_ramp")
     add_entity("SolidBlock", bevy_rect_to_ldtk(380, -12, 650, 28), [], "s1_shaft_approach")
     add_entity(
         "EnemySpawn",
@@ -295,11 +302,19 @@ def build_demo_gym() -> dict[str, Any]:
 
     # =========================================================================
     # SECTOR 3 — LOCKDOWN ARENA #1: "THE SMELTER CAGE" (1100 .. 1740)
+    # Asymmetric stepped foundry deck: raised left smelter tower, single right
+    # catwalk, upper-left overhang, and a timed molten floor grate on lower right!
     # =========================================================================
     add_entity("SolidBlock", bevy_rect_to_ldtk(1100, 196, 1740, 220), [], "s3_smelter_deck")
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(1175, 286, 1295, 292), [], "s3_plat_left")
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(1545, 286, 1665, 292), [], "s3_plat_right")
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(1355, 354, 1485, 360), [], "s3_plat_top")
+    add_entity("SolidBlock", bevy_rect_to_ldtk(1124, 220, 1286, 274), [], "s3_smelter_tower_l")
+    add_entity("OneWayPlatform", bevy_rect_to_ldtk(1230, 344, 1370, 350), [], "s3_plat_overhang_l")
+    add_entity("OneWayPlatform", bevy_rect_to_ldtk(1510, 296, 1670, 302), [], "s3_plat_right_catwalk")
+    add_entity(
+        "TimedHazardBeam",
+        bevy_rect_to_ldtk(1450, 220, 1620, 248),
+        [field_inst("phase", "Float", 0.4, 650)],
+        "s3_molten_floor_grate",
+    )
     add_entity(
         "EncounterZone",
         bevy_rect_to_ldtk(1100, 220, 1740, 520),
@@ -333,7 +348,7 @@ def build_demo_gym() -> dict[str, Any]:
         ],
         "s4_boost_pad",
     )
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(2395, 182, 2475, 188), [], "s4_chasm_safety")
+    add_entity("SolidBlock", bevy_rect_to_ldtk(2395, 166, 2475, 188), [], "s4_chasm_safety")
     add_core(2435, 226, "s4_core_chasm_arc")
 
     # Branching Fork Hub (2510 .. 2650, y=140) with Foundry Spring Launcher to High Route!
@@ -363,7 +378,7 @@ def build_demo_gym() -> dict[str, Any]:
     )
     add_relic(3082, 326, "s4_secret_relic_2")
     add_core(3115, 324, "s4_core_high2")
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(3175, 286, 3365, 292), [], "s4_high_beam_3")
+    add_entity("SolidBlock", bevy_rect_to_ldtk(3175, 268, 3365, 292), [], "s4_high_beam_3")
     add_entity(
         "TimedHazardBeam",
         bevy_rect_to_ldtk(3255, 292, 3275, 382),
@@ -484,7 +499,7 @@ def build_demo_gym() -> dict[str, Any]:
     # =========================================================================
     # SECTOR 6 — FOUNDRY CONVEYOR TOWER & HIDDEN FOREMAN'S VAULT (5280 .. 6780)
     # =========================================================================
-    add_entity("SolidBlock", bevy_rect_to_ldtk(5280, 422, 5306, 584), [], "s6_tower_wall_l")
+    add_entity("SolidBlock", bevy_rect_to_ldtk(5280, 446, 5306, 640), [], "s6_tower_wall_l")
     add_entity("SolidBlock", bevy_rect_to_ldtk(5480, 340, 5506, 500), [], "s6_tower_wall_r")
     add_entity("SpikeHazard", bevy_rect_to_ldtk(5436, 340, 5478, 352), [], "s6_tower_spike")
     add_entity(
@@ -509,18 +524,18 @@ def build_demo_gym() -> dict[str, Any]:
         [field_inst("facing", "Float", 1.0, 530)],
         "s6_tower_turret_high",
     )
-    # Summit Bridge (5480 .. 5720, y=500) + Left Hidden Foreman's Vault (5060 .. 5280, y=500)!
+    # Summit Bridge (5480 .. 5720, y=500) + Left Hidden Foreman's Vault (5040 .. 5280, y=556, >=192px above y=340 deck!)
     add_entity("OneWayPlatform", bevy_rect_to_ldtk(5312, 496, 5476, 502), [], "s6_summit_bridge")
-    add_entity("SolidBlock", bevy_rect_to_ldtk(5040, 476, 5280, 500), [], "s6_secret_vault_floor")
+    add_entity("SolidBlock", bevy_rect_to_ldtk(5040, 532, 5280, 556), [], "s6_secret_vault_floor")
     add_entity(
         "BreakableWall",
-        bevy_rect_to_ldtk(5254, 500, 5280, 576),
+        bevy_rect_to_ldtk(5254, 556, 5280, 632),
         [field_inst("hp", "Float", 26.0, 640)],
         "s6_vault_breakable_door",
     )
-    add_relic(5115, 528, "s6_secret_relic_3")
-    add_heal(5175, 524, "s6_vault_heal")
-    add_core(5215, 524, "s6_core_vault")
+    add_relic(5115, 584, "s6_secret_relic_3")
+    add_heal(5175, 580, "s6_vault_heal")
+    add_core(5215, 580, "s6_core_vault")
 
     # Stepped Descent Cascade (5480 .. 6780, y = 500 -> 400 -> 310 -> 220)
     add_entity("SolidBlock", bevy_rect_to_ldtk(5480, 476, 5700, 500), [], "s6_summit_exit")
@@ -554,12 +569,32 @@ def build_demo_gym() -> dict[str, Any]:
 
     # =========================================================================
     # SECTOR 7 — LOCKDOWN ARENA #2: "THE REACTOR CRUCIBLE" (6780 .. 7440)
+    # Central elevated reactor bridge flanked by two counter-oscillating vertical
+    # shuttle platforms + twin corner Spring Launchers for vertical Smash shifts!
     # =========================================================================
     add_entity("SolidBlock", bevy_rect_to_ldtk(6780, 196, 7440, 220), [], "s7_crucible_deck")
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(6860, 288, 6970, 294), [], "s7_plat_bl")
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(7250, 288, 7360, 294), [], "s7_plat_br")
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(6975, 356, 7090, 362), [], "s7_plat_tl")
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(7130, 356, 7245, 362), [], "s7_plat_tr")
+    add_entity("OneWayPlatform", bevy_rect_to_ldtk(7015, 322, 7205, 328), [], "s7_reactor_bridge")
+    add_entity("OneWayPlatform", bevy_rect_to_ldtk(7045, 398, 7175, 404), [], "s7_reactor_crown")
+    add_entity(
+        "MovingPlatform",
+        bevy_rect_to_ldtk(6865, 264, 6960, 270),
+        [
+            field_inst("travel_x", "Float", 0.0, 520),
+            field_inst("travel_y", "Float", 88.0, 521),
+            field_inst("speed", "Float", 1.65, 522),
+        ],
+        "s7_shuttle_left",
+    )
+    add_entity(
+        "MovingPlatform",
+        bevy_rect_to_ldtk(7260, 352, 7355, 358),
+        [
+            field_inst("travel_x", "Float", 0.0, 520),
+            field_inst("travel_y", "Float", -88.0, 521),
+            field_inst("speed", "Float", 1.65, 522),
+        ],
+        "s7_shuttle_right",
+    )
     # Twin Corner Foundry Spring Launchers for high-flying aerial Smash combos!
     add_entity(
         "JumpPad",
@@ -600,7 +635,7 @@ def build_demo_gym() -> dict[str, Any]:
         "s8a_boost_pad",
     )
     # Reactor Trench (7900 .. 8050) with glowing Energy Core arc & mid safety beam
-    add_entity("OneWayPlatform", bevy_rect_to_ldtk(7938, 254, 8012, 260), [], "s8a_trench_safety")
+    add_entity("SolidBlock", bevy_rect_to_ldtk(7938, 236, 8012, 260), [], "s8a_trench_safety")
     add_core(7935, 294, "s8a_core_trench1")
     add_core(7975, 306, "s8a_core_trench2")
     add_core(8015, 294, "s8a_core_trench3")
@@ -664,10 +699,10 @@ def build_demo_gym() -> dict[str, Any]:
         "s8b_encounter_boss",
     )
 
-    # Full-stage BlastZone framing all 8 Sectors cleanly
+    # Full-stage BlastZone framing all 8 Sectors cleanly (generous >= 960px ceiling headroom!)
     add_entity(
         "BlastZone",
-        bevy_rect_to_ldtk(-360, -180, 9340, 690),
+        bevy_rect_to_ldtk(-360, -180, 9340, 960),
         [
             field_inst("arena_center_x", "Float", 1420.0, 550),
             field_inst("arena_center_y", "Float", 312.0, 551),

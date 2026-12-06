@@ -29,6 +29,70 @@ pub const COMMS_CHIME_PATH: &str = "audio/sfx/comms_chime.wav";
 /// over combat: it is a UI prompt, not a gameplay sound.
 pub const COMMS_CHIME_GAIN: f32 = 0.90;
 
+/// Half the visible world, in px (the 640x360 pixel canvas).
+pub const SFX_VIEW_HALF: Vec2 = Vec2::new(320.0, 180.0);
+/// World sounds play at full level out to this fraction of the half-view...
+pub const SFX_FULL_UNTIL: f32 = 0.95;
+/// ...fade out past the screen edge, and are silent beyond this fraction (1.15x half-view).
+pub const SFX_SILENT_BEYOND: f32 = 1.15;
+
+/// Where the player is hearing from: the world camera's centre, refreshed every frame.
+/// `None` (no camera, e.g. headless tests) plays everything at full level.
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct SfxListener {
+    pub center: Option<Vec2>,
+}
+
+/// Level for a world sound at `pos`: 1 on screen, fading near the edges, 0 once it is more than
+/// 15% of a half-screen past the edge, so enemies and hazards off screen stay silent.
+pub fn spatial_sfx_gain(listener: Option<Vec2>, pos: Vec2) -> f32 {
+    let Some(center) = listener else {
+        return 1.0;
+    };
+    let d = (pos - center).abs() / SFX_VIEW_HALF;
+    let reach = d.x.max(d.y);
+    if reach <= SFX_FULL_UNTIL {
+        1.0
+    } else if reach >= SFX_SILENT_BEYOND {
+        0.0
+    } else {
+        1.0 - (reach - SFX_FULL_UNTIL) / (SFX_SILENT_BEYOND - SFX_FULL_UNTIL)
+    }
+}
+
+/// Where a combat visual happens, for spatial culling. `None` for screen-wide cues.
+pub fn combat_visual_pos(ev: &CombatVisualEvent) -> Option<Vec2> {
+    match *ev {
+        CombatVisualEvent::SlashArc { pos, .. }
+        | CombatVisualEvent::ShockwaveRing { pos, .. }
+        | CombatVisualEvent::CounterTrigger { pos }
+        | CombatVisualEvent::GroundSlam { pos }
+        | CombatVisualEvent::SideBlitz { pos, .. }
+        | CombatVisualEvent::CycloneSpin { pos, .. }
+        | CombatVisualEvent::SmashChargeRelease { pos, .. }
+        | CombatVisualEvent::ArcanePillarTelegraph { pos, .. }
+        | CombatVisualEvent::ArcanePillarErupt { pos }
+        | CombatVisualEvent::SingularityNovaDetonate { pos }
+        | CombatVisualEvent::KillSpark { pos, .. }
+        | CombatVisualEvent::FrostShatter { pos }
+        | CombatVisualEvent::BreakerArtStart { pos, .. }
+        | CombatVisualEvent::BreakerArtFinish { pos, .. } => Some(pos),
+        CombatVisualEvent::EnemyBlink { to, .. }
+        | CombatVisualEvent::ChainLightningArc { to, .. }
+        | CombatVisualEvent::BreakerArtStrike { to, .. } => Some(to),
+        CombatVisualEvent::BossLaserTelegraph { origin, .. } => Some(origin),
+        CombatVisualEvent::BlinkReticle { target, .. } => Some(target),
+        CombatVisualEvent::GravityFlipWave { .. } => None,
+    }
+}
+
+fn update_sfx_listener(
+    mut listener: ResMut<SfxListener>,
+    cameras: Query<&Transform, With<crate::rendering::PixelWorldCamera>>,
+) {
+    listener.center = cameras.single().ok().map(|t| t.translation.truncate());
+}
+
 /// Minimum cooldown (`70ms`) between identical combat SFX triggers to eliminate audio spam
 /// during multi-hit attacks (e.g. Hurricane Sword Spin / Cyclone hits).
 pub const COMBAT_SFX_COOLDOWN_SECS: f32 = 0.070;
@@ -147,15 +211,20 @@ impl Plugin for GameAudioPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<GameAudioAssets>()
             .init_resource::<SfxGateState>()
+            .init_resource::<SfxListener>()
             .add_plugins(MusicPlugin)
             .add_systems(Startup, load_sfx_with_procedural_fallback)
             .add_systems(
                 Update,
                 (
-                    play_combat_and_ko_sfx,
-                    play_combat_visual_sfx,
-                    play_movement_sfx,
+                    update_sfx_listener,
+                    (
+                        play_combat_and_ko_sfx,
+                        play_combat_visual_sfx,
+                        play_movement_sfx,
+                    ),
                 )
+                    .chain()
                     .run_if(in_state(AppState::Playing)),
             )
             .add_systems(Update, (sync_snowmobile_engine_audio, play_comms_chime));
@@ -693,17 +762,30 @@ fn play_gated_sfx(
     play_sfx_with_speed(commands, handle, volume, speed);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn play_movement_sfx(
     mut commands: Commands,
     time: Res<Time>,
     sfx: Res<GameAudioAssets>,
     settings: Res<AudioSettings>,
     mut gate: ResMut<SfxGateState>,
+    listener: Res<SfxListener>,
+    players: Query<Entity, With<Player>>,
     mut move_events: MessageReader<MovementEvent>,
 ) {
-    let vol = settings.effective_sfx();
+    let base_vol = settings.effective_sfx();
     let now = time.elapsed_secs();
     for ev in move_events.read() {
+        // Levy is always on screen; anything else is heard only near the camera.
+        let gain = if players.contains(ev.entity) {
+            1.0
+        } else {
+            spatial_sfx_gain(listener.center, ev.pos)
+        };
+        let vol = base_vol * gain;
+        if vol <= 0.005 {
+            continue;
+        }
         match ev.kind {
             MovementFxKind::Jump | MovementFxKind::WallJump => {
                 // Subtle cloth/air whoosh at -6 dB with natural pitch variation (zero fatiguing chirp!)
@@ -814,11 +896,17 @@ fn play_combat_visual_sfx(
     sfx: Res<GameAudioAssets>,
     settings: Res<AudioSettings>,
     mut gate: ResMut<SfxGateState>,
+    listener: Res<SfxListener>,
     mut vis_events: MessageReader<CombatVisualEvent>,
 ) {
-    let vol = settings.effective_sfx();
+    let base_vol = settings.effective_sfx();
     let now = time.elapsed_secs();
     for ev in vis_events.read() {
+        let vol = base_vol
+            * combat_visual_pos(ev).map_or(1.0, |p| spatial_sfx_gain(listener.center, p));
+        if vol <= 0.005 {
+            continue;
+        }
         match ev {
             CombatVisualEvent::SlashArc { heavy, .. } => {
                 if *heavy {
@@ -1073,13 +1161,18 @@ fn play_combat_and_ko_sfx(
     sfx: Res<GameAudioAssets>,
     settings: Res<AudioSettings>,
     mut gate: ResMut<SfxGateState>,
+    listener: Res<SfxListener>,
     mut hit_events: MessageReader<CombatHitEvent>,
     mut shot_events: MessageReader<BusterShotEvent>,
     mut ko_events: MessageReader<BlastZoneKoEvent>,
 ) {
-    let vol = settings.effective_sfx();
+    let base_vol = settings.effective_sfx();
     let now = time.elapsed_secs();
     for ev in hit_events.read() {
+        let vol = base_vol * spatial_sfx_gain(listener.center, ev.hit_pos);
+        if vol <= 0.005 {
+            continue;
+        }
         // Hit files are the densest in the set (hit_heavy -9.7 dB RMS, hit_light -12.8 dB vs
         // slash_light -31 dB) and fire on every multi-hit tick, so they sit well under unity.
         if ev.attacker == ev.target {
@@ -1119,6 +1212,10 @@ fn play_combat_and_ko_sfx(
     }
 
     for shot in shot_events.read() {
+        let vol = base_vol * spatial_sfx_gain(listener.center, shot.origin);
+        if vol <= 0.005 {
+            continue;
+        }
         if shot.charged {
             play_gated_sfx(
                 &mut commands,
@@ -1144,6 +1241,8 @@ fn play_combat_and_ko_sfx(
         }
     }
 
+    // KOs happen past the screen edge by definition, so the blast is never culled.
+    let vol = base_vol;
     for _ko in ko_events.read() {
         // Gated so a multi-KO (e.g. BREAKER ART) doesn't stack several 1.5s blasts at once.
         play_gated_sfx(

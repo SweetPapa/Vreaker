@@ -468,7 +468,7 @@ impl CameraShake {
 }
 
 /// Marker for the low-res `640x360` world camera (HDR + Bloom, `Msaa::Off`).
-#[derive(Component, Debug)]
+#[derive(Component, Debug, Default)]
 pub struct PixelWorldCamera {
     smooth_pos: Vec2,
     look_ahead: Vec2,
@@ -2358,6 +2358,35 @@ fn create_soft_radial_glow_image(images: &mut Assets<Image>) -> Handle<Image> {
     images.add(img)
 }
 
+/// Length (along the beam) and width (at the far end) of the snowmobile headlight, in px.
+pub const HEADLIGHT_BEAM_LENGTH: f32 = 150.0;
+pub const HEADLIGHT_BEAM_WIDTH: f32 = 64.0;
+
+/// The snowmobile headlight: a lamp cone (narrow at the lamp, soft-edged, fading with distance).
+pub fn headlight_cone_material(boosting: bool) -> VfxEnergyMaterial {
+    VfxEnergyMaterial {
+        data: VfxEnergyUniform {
+            params0: Vec4::new(
+                vfx_mode::LAMP_LIGHT_CONE,
+                0.0,
+                0.0,
+                if boosting { 1.0 } else { 0.82 },
+            ),
+            params1: Vec4::new(1.0, 1.0, 0.0, 1.0),
+            color_a: Vec4::new(1.25, 1.45, 1.7, if boosting { 0.34 } else { 0.26 }),
+            color_b: Vec4::new(1.4, 1.4, 1.4, 1.0),
+        },
+    }
+}
+
+/// Places the unit lamp-cone quad so its narrow end (the quad's top edge) sits at the sled's
+/// lamp and the beam opens forward along +x.
+pub fn headlight_cone_transform() -> Transform {
+    Transform::from_xyz(30.0 + HEADLIGHT_BEAM_LENGTH * 0.5, -2.0, -0.3)
+        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2 - 0.05))
+        .with_scale(Vec3::new(HEADLIGHT_BEAM_WIDTH, HEADLIGHT_BEAM_LENGTH, 1.0))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn decorate_added_player(
     mut commands: Commands,
@@ -2376,6 +2405,7 @@ fn decorate_added_player(
     for (player_entity, body) in &added_players {
         let foot_pivot_y = -body.half_extents.y;
         let glow_tex = create_soft_radial_glow_image(&mut images);
+        let headlight_mat = vfx_materials.add(headlight_cone_material(false));
         let charge_mat = vfx_materials.add(VfxEnergyMaterial {
             data: VfxEnergyUniform {
                 params0: Vec4::new(vfx_mode::CHARGE_VORTEX, 0.0, 0.0, 0.0),
@@ -2590,17 +2620,16 @@ fn decorate_added_player(
                                 world_layer.clone(),
                             ))
                             .with_children(|sled| {
-                                // Warm ice-white 2D headlight cone beam illuminating snowy mountain ledges ahead!
+                                // Ice-white headlight beam: the lamp-cone shader turned on its side, so it
+                                // starts narrow at the lamp and fades out ahead. A flat sprite here read as
+                                // a solid rectangle in front of the sled.
                                 sled.spawn((
                                     Name::new("SnowmobileHeadlightCone"),
                                     SnowmobileHeadlightCone,
-                                    Sprite {
-                                        color: Color::linear_rgba(1.9, 2.2, 2.6, 0.24),
-                                        custom_size: Some(Vec2::new(138.0, 42.0)),
-                                        ..default()
-                                    },
-                                    Transform::from_xyz(94.0, -2.0, -0.3)
-                                        .with_rotation(Quat::from_rotation_z(-0.07)),
+                                    AnimatedVfxEnergy { phase_offset: 0.0 },
+                                    Mesh2d(shared_quad.0.clone()),
+                                    MeshMaterial2d(headlight_mat.clone()),
+                                    headlight_cone_transform(),
                                     Visibility::Hidden,
                                     world_layer.clone(),
                                 ));
@@ -9871,7 +9900,7 @@ fn update_snowmobile_and_alpine_visuals(
         ),
     >,
     mut cone_vis: Query<
-        (&mut Visibility, &mut Sprite),
+        (&mut Visibility, &MeshMaterial2d<VfxEnergyMaterial>),
         (
             With<SnowmobileHeadlightCone>,
             Without<SnowmobileSpawnVisual>,
@@ -9880,6 +9909,7 @@ fn update_snowmobile_and_alpine_visuals(
         ),
     >,
     mut headlight_lights: Query<&mut PointLight2d, With<SnowmobileHeadlightLight>>,
+    mut vfx_materials: ResMut<Assets<VfxEnergyMaterial>>,
     mut flame_vis: Query<
         (&mut Visibility, &mut Sprite, &mut Transform),
         (
@@ -9920,20 +9950,17 @@ fn update_snowmobile_and_alpine_visuals(
             Visibility::Hidden
         };
     }
-    for (mut vis, mut sp) in &mut cone_vis {
+    for (mut vis, mat_handle) in &mut cone_vis {
         *vis = if mounted {
             Visibility::Visible
         } else {
             Visibility::Hidden
         };
-        if mounted {
+        if mounted && let Some(mut mat) = vfx_materials.get_mut(&mat_handle.0) {
             let flicker = 0.94 + 0.06 * (t * 28.0).sin();
-            sp.color = Color::linear_rgba(
-                1.9 * flicker,
-                2.2 * flicker,
-                2.7 * flicker,
-                if boosting { 0.30 } else { 0.22 },
-            );
+            let lit = headlight_cone_material(boosting);
+            mat.data.color_a = lit.data.color_a;
+            mat.data.params0.w = lit.data.params0.w * flicker;
         }
     }
     for mut light in &mut headlight_lights {

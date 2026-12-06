@@ -2325,6 +2325,15 @@ fn step_single_body(
         }
     }
 
+    // Boost pads, spring pads and mag-rails are Levy's movement tech. Enemies walk over them
+    // untouched: an enemy pacing against a pad used to be flung back each time it turned,
+    // re-firing the pad (and its sound) every second from wherever it was, on or off screen.
+    let (boost_pads, jump_pads, mag_rails) = if is_player {
+        (boost_pads, jump_pads, mag_rails)
+    } else {
+        (&[][..], &[][..], &[][..])
+    };
+
     // 4. Boost pads (Sonic speed boosters)
     for pad in boost_pads {
         if pad.overlaps(body.position, body.half_extents) {

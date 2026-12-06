@@ -149,9 +149,14 @@ pub mod armor {
 pub mod outline {
     use bevy::prelude::*;
 
-    /// Levy: cyan, matching his saber and Rift cyan. Kept below ~0.75 so bloom doesn't wash a
-    /// halo into his body: at double this he read as a translucent hologram, like Vex-9's decoys.
-    pub const PLAYER: Vec4 = Vec4::new(0.31, 0.65, 0.71, 1.0);
+    /// Levy: a dark cyan keyline, matching his saber and Rift cyan. Kept dark on purpose: a
+    /// bright line around his dark coat read as a wireframe hologram (2026-12 playtest: "Levy
+    /// looks faded"). It separates him from dark stages without outshining his own colours.
+    pub const PLAYER: Vec4 = Vec4::new(0.17, 0.36, 0.39, 1.0);
+    /// Levy's ambient fill (`rgb` colour, `a` strength): a warm key that shows his true colours
+    /// (steel-navy coat, brown boots, skin). Under the stock cool ambient his dark art flattened
+    /// to the backdrop's grey-teal and he read as see-through. Enemies keep the stock ambient.
+    pub const PLAYER_FILL: Vec4 = Vec4::new(1.0, 0.94, 0.88, 0.80);
     /// Regular enemies: warm red-orange.
     pub const ENEMY: Vec4 = Vec4::new(1.25, 0.34, 0.10, 1.0);
     /// Bosses (and their clones / hologram echoes): stronger, brighter amber-red.

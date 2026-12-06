@@ -241,3 +241,39 @@ fn test_sprite_lit_shader_uniform_layout_matches_rust() {
         "vfx_energy.wgsl must implement the crisp rim mode"
     );
 }
+
+/// 2026-12 playtest: "Levy looks faded". His dark coat under the stock cool ambient flattened
+/// to the backdrop's grey-teal, and a bright cyan line around it read as a see-through hologram.
+#[test]
+fn test_levy_reads_as_a_solid_figure() {
+    use crate::rendering::palette::outline::PLAYER_FILL;
+
+    let stock = SpriteLitUniform::default();
+    let levy = SpriteLitUniform::default()
+        .with_team(OutlineTeam::Player)
+        .with_hero_fill();
+    let foe = SpriteLitUniform::default().with_team(OutlineTeam::Enemy);
+
+    let fill = |u: &SpriteLitUniform| luminance(u.ambient) * u.ambient.w;
+    assert!(
+        fill(&levy) >= fill(&stock) * 4.0,
+        "Levy's ambient fill shows his own colours: {:.3} vs stock {:.3}",
+        fill(&levy),
+        fill(&stock)
+    );
+    assert!(
+        PLAYER_FILL.x >= PLAYER_FILL.z,
+        "the fill is warm or neutral, never the stage's cool blue"
+    );
+    assert_eq!(foe.ambient, stock.ambient, "enemies keep the stock ambient");
+    assert_eq!(levy.outline, outline::PLAYER, "the fill leaves the outline alone");
+
+    // The keyline stays cyan (checked above) but darker than the fill-lit body, so it frames
+    // him instead of reading as a glowing wireframe.
+    assert!(
+        luminance(outline::PLAYER) < 0.4,
+        "Levy's outline is a dark keyline, got luminance {:.3}",
+        luminance(outline::PLAYER)
+    );
+}
+

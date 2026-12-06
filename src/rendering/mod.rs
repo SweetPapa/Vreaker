@@ -2323,11 +2323,14 @@ fn load_baked_sprite_handles(
         ));
 
     let animator = SpriteSheetAnimator::new(manifest, initial_anim);
-    let uniform = SpriteLitUniform {
+    let mut uniform = SpriteLitUniform {
         atlas_rect: animator.current_uv_rect(),
         ..default()
     }
     .with_team(team);
+    if team == OutlineTeam::Player {
+        uniform = uniform.with_hero_fill();
+    }
     let material = sprite_materials.add(SpriteLitMaterial {
         data: uniform,
         diffuse: diffuse.clone(),

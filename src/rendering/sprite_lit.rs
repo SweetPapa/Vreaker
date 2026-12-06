@@ -114,6 +114,13 @@ impl SpriteLitUniform {
         self.rim_tint = team.rim();
         self
     }
+
+    /// Levy's warm ambient fill ([`palette::outline::PLAYER_FILL`]), so his own colours read
+    /// instead of the stage's cool ambient.
+    pub fn with_hero_fill(mut self) -> Self {
+        self.ambient = palette::outline::PLAYER_FILL;
+        self
+    }
 }
 
 /// Custom Bevy `Material2d` rendering synchronized `_diffuse`, `_normal`, and `_emission` sprite atlases.

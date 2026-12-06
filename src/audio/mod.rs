@@ -10,7 +10,7 @@ use bevy::audio::Volume;
 use bevy::prelude::*;
 
 use crate::combat::{BusterShotEvent, CombatHitEvent, CombatVisualEvent};
-use crate::enemies::BlastZoneKoEvent;
+use crate::enemies::{ArmorStrainBand, BlastZoneKoEvent, BossArmorStrainEvent};
 use crate::physics::{KinematicBody, MovementEvent, MovementFxKind, SnowmobileRider};
 use crate::player::Player;
 use crate::state::AppState;
@@ -133,6 +133,23 @@ impl SfxGateState {
         true
     }
 
+    /// Like [`Self::try_acquire`] for a one-shot cue that needs a longer per-key cooldown:
+    /// `true` only if `key` hasn't played within `min_gap_secs` (never less than `70ms`).
+    pub fn try_acquire_spaced(
+        &mut self,
+        key: &'static str,
+        now_secs: f32,
+        min_gap_secs: f32,
+    ) -> bool {
+        if let Some(&prev) = self.last_played.get(key)
+            && now_secs - prev < min_gap_secs.max(COMBAT_SFX_COOLDOWN_SECS)
+        {
+            return false;
+        }
+        self.last_played.insert(key, now_secs);
+        true
+    }
+
     /// Deterministic `±8%` playback speed/pitch factor (`0.92..=1.08`) for natural combo feel!
     pub fn next_pitch(&mut self) -> f32 {
         // Golden-ratio Weyl sequence gives well-spread non-repeating pitch offsets cleanly!
@@ -140,6 +157,22 @@ impl SfxGateState {
         let frac = ((self.pitch_step as f32) * 0.618_034).fract();
         0.92 + frac * 0.16
     }
+}
+
+/// Boss armor-strain critical tick level on the SFX bus: a warning cue, kept under the hits.
+pub const ARMOR_STRAIN_TICK_GAIN: f32 = 0.42;
+/// The tick is the boss laser charge sped up to the playback cap, so it is short and higher
+/// than the laser telegraph it is borrowed from.
+pub const ARMOR_STRAIN_TICK_SPEED: f32 = 1.35;
+/// Minimum spacing between two armor-strain ticks (s), on top of the once-per-combo-window
+/// edge trigger.
+pub const ARMOR_STRAIN_TICK_MIN_GAP_SECS: f32 = 0.6;
+
+/// Level of the armor-strain tick for a boss strain event in `band`, given the event's
+/// (master- and spatially-scaled) SFX level `vol`: only the step into
+/// [`ArmorStrainBand::Critical`] ticks.
+pub fn armor_strain_tick_volume(band: ArmorStrainBand, vol: f32) -> Option<f32> {
+    (band == ArmorStrainBand::Critical).then_some(vol * ARMOR_STRAIN_TICK_GAIN)
 }
 
 /// Loaded (or procedurally synthesized) gameplay SFX handles.
@@ -212,6 +245,8 @@ impl Plugin for GameAudioPlugin {
         app.init_resource::<GameAudioAssets>()
             .init_resource::<SfxGateState>()
             .init_resource::<SfxListener>()
+            // Sent by the enemies plugin; registered here too (idempotent) since audio reads it.
+            .add_message::<BossArmorStrainEvent>()
             .add_plugins(MusicPlugin)
             .add_systems(Startup, load_sfx_with_procedural_fallback)
             .add_systems(
@@ -222,6 +257,7 @@ impl Plugin for GameAudioPlugin {
                         play_combat_and_ko_sfx,
                         play_combat_visual_sfx,
                         play_movement_sfx,
+                        play_boss_armor_strain_sfx,
                     ),
                 )
                     .chain()
@@ -1151,6 +1187,38 @@ fn play_combat_visual_sfx(
             }
             CombatVisualEvent::ShockwaveRing { .. } => {}
         }
+    }
+}
+
+/// Short rising tick when a boss's armor strains into the critical band (one more solid hit
+/// breaks it out of the combo).
+fn play_boss_armor_strain_sfx(
+    mut commands: Commands,
+    time: Res<Time>,
+    sfx: Res<GameAudioAssets>,
+    settings: Res<AudioSettings>,
+    mut gate: ResMut<SfxGateState>,
+    listener: Res<SfxListener>,
+    mut strain_events: MessageReader<BossArmorStrainEvent>,
+) {
+    let base_vol = settings.effective_sfx();
+    let now = time.elapsed_secs();
+    for ev in strain_events.read() {
+        let vol = base_vol * spatial_sfx_gain(listener.center, ev.pos);
+        let Some(vol) = armor_strain_tick_volume(ev.band, vol) else {
+            continue;
+        };
+        if vol <= 0.005
+            || !gate.try_acquire_spaced("boss_armor_strain", now, ARMOR_STRAIN_TICK_MIN_GAP_SECS)
+        {
+            continue;
+        }
+        play_sfx_with_speed(
+            &mut commands,
+            &sfx.boss_laser_charge,
+            vol,
+            ARMOR_STRAIN_TICK_SPEED,
+        );
     }
 }
 

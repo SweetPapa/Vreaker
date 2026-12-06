@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+pub mod boss_armor_meter;
 pub mod dev_capture;
 pub(crate) mod dispatch_log;
 pub mod fonts;
@@ -366,6 +367,7 @@ impl Plugin for GameUiPlugin {
         fonts::install_full_default_font(app);
         dispatch_log::register(app);
         dev_capture::register(app);
+        boss_armor_meter::register(app);
         app.init_resource::<UiAudioAssets>()
             .init_resource::<PromptIconAssets>()
             .init_resource::<StoryUiAssets>()
@@ -1157,6 +1159,8 @@ fn spawn_playing_hud(
                                                 BackgroundColor(Color::srgb(0.96, 0.24, 0.20)),
                                             ));
                                         });
+                                    // Super-Armor Breakout pressure meter under the HP bar.
+                                    boss_armor_meter::spawn_boss_armor_meter(boss_box);
                                 });
                         });
 

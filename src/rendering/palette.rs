@@ -87,6 +87,26 @@ pub mod nova {
     ];
 }
 
+/// Boss Super-Armor **strain** telegraph (the build-up to a Combo-Breakout): pale white-gold,
+/// the colour of the breakout flash it leads into. Deliberately desaturated so it never reads
+/// as the saturated red / orange attack telegraphs or the amber-red boss outline.
+pub mod armor {
+    use bevy::prelude::*;
+
+    /// Boss outline / rim while the armor strains (warning band, steady). About as luminous
+    /// as the stock boss outline: only the hue changes. Brighter outlines bloom a pale haze over
+    /// the whole sprite and the boss reads as a translucent hologram (seen in capture).
+    pub const STRAIN: Vec4 = Vec4::new(0.95, 0.84, 0.55, 1.0);
+    /// Peak of the critical pulse (brighter, whiter; only ever a brief throb).
+    pub const STRAIN_HOT: Vec4 = Vec4::new(1.35, 1.2, 0.82, 1.0);
+    /// Contracting crack ring around the boss (`VfxEnergyUniform::color_a`).
+    pub const RING: Vec4 = Vec4::new(4.2, 3.7, 2.3, 0.95);
+    /// One-pixel dark keyline on both sides of the crack ring, so it reads on every arena.
+    pub const RING_KEYLINE: Vec4 = Vec4::new(0.05, 0.03, 0.0, 0.92);
+    /// Crack ring thickness in world pixels (warning band; one more at critical).
+    pub const RING_THICKNESS_PX: f32 = 2.0;
+}
+
 /// Team colours for the 1-texel character silhouette outline (`SpriteLitUniform::outline`)
 /// and the Fresnel rim light (`SpriteLitUniform::rim_tint`).
 pub mod outline {

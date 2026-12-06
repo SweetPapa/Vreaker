@@ -4,6 +4,7 @@
 //! afterimage ghost trails, baked normal-mapped AI fighters, Smash KO flash beams,
 //! and velocity look-ahead + Zone C arena framing camera).
 
+pub mod armor_strain;
 pub mod launch_indicators;
 pub mod moveset_fx;
 pub mod palette;
@@ -656,6 +657,7 @@ impl Plugin for RenderingPlugin {
 /// schedule validation tests can verify zero Bevy `B0001` query conflicts across every system).
 pub(crate) fn register_rendering_systems(app: &mut App) {
     launch_indicators::register(app);
+    armor_strain::register(app);
     app.init_resource::<FoundryArtAssets>()
             .init_resource::<CryoArtAssets>()
             .init_resource::<SpireArtAssets>()

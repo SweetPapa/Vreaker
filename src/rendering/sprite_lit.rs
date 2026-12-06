@@ -1,11 +1,13 @@
 //! Custom Bevy `Material2d` for normal-mapped, HDR-emissive pixel-art sprites
-//! with up to 16 dynamic 2D point lights (`assets/shaders/sprite_lit.wgsl`).
+//! with up to 16 dynamic 2D point lights and a crisp 1-texel team silhouette outline
+//! (`assets/shaders/sprite_lit.wgsl`).
 
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 use bevy::sprite_render::{AlphaMode2d, Material2d, MeshMaterial2d};
 
+use crate::rendering::palette::{self, OutlineTeam};
 use crate::sprite_manifest::SpriteSheetManifest;
 
 /// Maximum number of dynamic 2D point lights supported simultaneously by `sprite_lit.wgsl`.
@@ -80,6 +82,12 @@ pub struct SpriteLitUniform {
     pub fx_params: Vec4,
     /// `rgb` = tint multiplier, `a` = alpha multiplier.
     pub tint: Vec4,
+    /// Crisp 1-texel silhouette outline: `rgb` = linear outline colour, `a` = opacity
+    /// (`0.0` = no outline). A transparent texel touching an opaque texel (4-neighbour, same
+    /// frame) is painted this colour. See [`crate::rendering::palette::OutlineTeam`].
+    pub outline: Vec4,
+    /// Fresnel rim light: `rgb` = rim colour, `a` = rim strength multiplier (`1.0` = stock).
+    pub rim_tint: Vec4,
     /// Up to 16 active dynamic 2D point lights.
     pub lights: [PointLight2dUniform; MAX_POINT_LIGHTS_2D],
 }
@@ -92,8 +100,19 @@ impl Default for SpriteLitUniform {
             transform_params: Vec4::new(1.0, 1.0, 0.0, 0.0),
             fx_params: Vec4::new(3.6, 0.0, 4.0, 0.22),
             tint: Vec4::ONE,
+            outline: palette::outline::NONE,
+            rim_tint: palette::outline::STOCK_RIM,
             lights: [PointLight2dUniform::default(); MAX_POINT_LIGHTS_2D],
         }
+    }
+}
+
+impl SpriteLitUniform {
+    /// Applies `team`'s silhouette outline and rim-light colours.
+    pub fn with_team(mut self, team: OutlineTeam) -> Self {
+        self.outline = team.outline();
+        self.rim_tint = team.rim();
+        self
     }
 }
 

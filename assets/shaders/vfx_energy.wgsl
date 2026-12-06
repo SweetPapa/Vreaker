@@ -10,6 +10,7 @@
 //   4.0 = Sculpted Curved Crescent Blade Smear (tapered anime sword arc + white-hot edge)
 //   5.0 = Volumetric Foundry Lamp Light Cone (soft downward beam + drifting dust shimmer)
 //   6.0 = Segmented Hexagonal Lockdown Containment Energy Grid (outer rails + hex mesh + caution chevrons)
+//   7.0 = Crisp Pixel-Snapped Danger Rim Ring (hazard singularity edge: hard rim + dark keylines)
 
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
@@ -18,7 +19,7 @@ struct VertexOutput {
 };
 
 struct VfxEnergyUniform {
-    // x = mode (0..5), y = elapsed time (secs), z = progress/health (0..1), w = intensity/alpha (0..1)
+    // x = mode (0..7), y = elapsed time (secs), z = progress/health (0..1), w = intensity/alpha (0..1)
     params0: vec4<f32>,
     // x = aspect (width/height), y = sweep/speed/extra, z = telegraph_flag (0/1), w = flip_x (+1/-1)
     params1: vec4<f32>,
@@ -255,6 +256,34 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         }
         let rgb = mix(vfx.color_a.rgb, vfx.color_b.rgb, clamp(razor_edge * 0.95 + across * 0.25, 0.0, 1.0));
         return vec4<f32>(rgb, clamp(alpha * vfx.color_a.a, 0.0, 0.98));
+    }
+
+    // -------------------------------------------------------------------------
+    // MODE 7: CRISP PIXEL-SNAPPED DANGER RIM RING
+    // (Outer edge of environmental / boss singularity wells. Every fragment is snapped to the
+    // quad's own pixel grid and banded with hard thresholds: zero anti-aliasing, zero blur.)
+    //   params1.x = quad diameter in world px, params1.y = rim thickness in px,
+    //   color_a = rim colour (a = opacity), color_b = keyline colour (a = opacity).
+    // -------------------------------------------------------------------------
+    if mode == 7 {
+        let diam = max(vfx.params1.x, 6.0);
+        let thick = max(vfx.params1.y, 1.0);
+        let px = floor(uv * diam) + vec2<f32>(0.5);
+        let d = length(px - vec2<f32>(diam * 0.5));
+        let outer = diam * 0.5 - 1.0;
+        let inner = outer - thick;
+        if d >= outer + 1.0 || d < inner - 1.0 {
+            discard;
+        }
+        if d >= outer || d < inner {
+            // One-pixel dark keylines either side of the rim.
+            return vec4<f32>(vfx.color_b.rgb, clamp(vfx.color_b.a * min(master, 1.0), 0.0, 1.0));
+        }
+        // Stepped marching hazard dashes: brightness alternates between two hard levels.
+        let ang = atan2(px.y - diam * 0.5, px.x - diam * 0.5);
+        let dash = step(0.5, fract(ang / TAU * 12.0 - t * 0.9));
+        let rgb = vfx.color_a.rgb * (0.78 + 0.22 * dash) * master;
+        return vec4<f32>(rgb, clamp(vfx.color_a.a, 0.0, 1.0));
     }
 
     // -------------------------------------------------------------------------

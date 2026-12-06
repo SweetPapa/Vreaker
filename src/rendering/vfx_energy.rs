@@ -18,6 +18,8 @@ pub mod vfx_mode {
     pub const CRESCENT_SLASH: f32 = 4.0;
     pub const LAMP_LIGHT_CONE: f32 = 5.0;
     pub const LOCKDOWN_GRID: f32 = 6.0;
+    /// Crisp pixel-snapped danger rim ring (`params1.x` = diameter px, `params1.y` = thickness px).
+    pub const CRISP_RING: f32 = 7.0;
 }
 
 /// Uniform payload bound at `@group(2) @binding(0)` in `assets/shaders/vfx_energy.wgsl`.

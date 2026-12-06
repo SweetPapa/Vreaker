@@ -5,6 +5,7 @@
 //! and velocity look-ahead + Zone C arena framing camera).
 
 pub mod moveset_fx;
+pub mod palette;
 pub mod sprite_lit;
 pub mod vfx_energy;
 
@@ -54,6 +55,7 @@ use crate::state::{
     StageSwitchEvent, StageWorldEntity,
 };
 
+pub use palette::OutlineTeam;
 pub use sprite_lit::{
     MAX_POINT_LIGHTS_2D, PointLight2d, SpriteLitMaterial, SpriteLitUniform, SpriteSheetAnimator,
 };
@@ -236,14 +238,21 @@ struct GravityFlipGateChevron {
     index: u32,
 }
 
-/// Swirling crimson-gold vortex ring child of a Stage 4 [`SingularityWell`].
+/// Orbiting violet-to-crimson shard ring child of a hazard [`SingularityWell`]
+/// (Stage 4 orbs and THE ARCHITECT's boss wells).
 #[derive(Component, Debug, Clone, Copy)]
 struct SingularityWellVisual {
     owner: Entity,
     ring_idx: u32,
 }
 
-/// Swirling crimson-gold orb child of a Core Diamond [`SingularityNovaOrb`].
+/// Crisp pixel-snapped magenta "danger zone" rim ring child of a hazard [`SingularityWell`].
+#[derive(Component, Debug, Clone, Copy)]
+struct SingularityWellRim {
+    owner: Entity,
+}
+
+/// Swirling crimson-orange / gold orb child of Levy's Core Diamond [`SingularityNovaOrb`].
 #[derive(Component, Debug, Clone, Copy)]
 struct SingularityNovaVisual {
     owner: Entity,
@@ -2253,6 +2262,7 @@ fn load_baked_sprite_handles(
     sprite_materials: &mut Assets<SpriteLitMaterial>,
     folder_and_name: &str,
     initial_anim: &str,
+    team: OutlineTeam,
 ) -> Option<BakedSpriteHandles> {
     let ron_path = format!("assets/sprites/{}/{}.ron", folder_and_name, folder_and_name);
     let manifest = SpriteSheetManifest::load_from_file(Path::new(&ron_path)).ok()?;
@@ -2293,7 +2303,8 @@ fn load_baked_sprite_handles(
     let uniform = SpriteLitUniform {
         atlas_rect: animator.current_uv_rect(),
         ..default()
-    };
+    }
+    .with_team(team);
     let material = sprite_materials.add(SpriteLitMaterial {
         data: uniform,
         diffuse: diffuse.clone(),
@@ -2525,6 +2536,7 @@ fn decorate_added_player(
             &mut sprite_materials,
             "hero",
             "idle",
+            OutlineTeam::Player,
         ) {
             commands.insert_resource(HeroSpriteCache {
                 mesh: baked.mesh.clone(),
@@ -4473,6 +4485,7 @@ fn decorate_added_enemy_fighters(
             &mut sprite_materials,
             pack,
             "idle",
+            OutlineTeam::for_enemy(is_boss),
         ) {
             commands.entity(entity).with_children(|parent| {
                 // Ground contact shadow anchoring enemy boots firmly onto every platform!
@@ -6167,6 +6180,7 @@ fn spawn_movement_particles(
                 }
             }
             MovementFxKind::SingularityPulse => {
+                // THE ARCHITECT casting a hazard singularity: violet / crimson danger sparks.
                 for i in 0..10 {
                     let a = (i as f32 / 10.0) * std::f32::consts::TAU;
                     commands.spawn((
@@ -6176,7 +6190,7 @@ fn spawn_movement_particles(
                             max_lifetime: 0.24,
                         },
                         Sprite {
-                            color: Color::linear_rgb(5.5, 1.5, 0.5),
+                            color: palette::linear_color(palette::hazard::PULSE_SPARKS[i % 2]),
                             custom_size: Some(Vec2::new(5.0, 5.0)),
                             ..default()
                         },
@@ -6348,13 +6362,14 @@ fn spawn_movement_particles(
                 }
             }
             MovementFxKind::SingularityOvercharge => {
-                // Stage 4 Singularity Orb hit: blazing crimson-gold & cyan radial RIFT OVERCHARGE surge!
+                // Stage 4 hazard Singularity Orb struck: magenta / violet & Rift cyan OVERCHARGE surge
+                // (hazard palette, so it never reads as Levy's own orange Singularity Nova).
                 shake.add_impulse(0.36, Vec2::Y);
                 for i in 0..18 {
                     let a = (i as f32 / 18.0) * std::f32::consts::TAU;
                     let col = match i % 3 {
-                        0 => Color::linear_rgb(5.8, 1.8, 0.45),
-                        1 => Color::linear_rgb(5.8, 4.6, 1.3),
+                        0 => palette::linear_color(palette::hazard::RIM),
+                        1 => palette::linear_color(palette::hazard::PULSE_SPARKS[1]),
                         _ => Color::linear_rgb(0.45, 4.6, 5.8),
                     };
                     let sp = if let Some(ref img) = vfx.star_spark {
@@ -6396,7 +6411,7 @@ fn spawn_movement_particles(
                         },
                         Sprite {
                             color: if i % 2 == 0 {
-                                Color::linear_rgb(5.8, 2.2, 0.55)
+                                palette::linear_color(palette::hazard::RIM)
                             } else {
                                 Color::linear_rgb(0.45, 4.4, 5.6)
                             },
@@ -8067,18 +8082,16 @@ fn handle_combat_visual_events(
                 spawn_ring(&mut commands, &mut vfx_materials, to, 26.0, [3.6, 1.4, 5.8]);
             }
             CombatVisualEvent::SingularityNovaDetonate { pos } => {
-                // Core Diamond Crimson-Gold Singularity Nova detonation!
+                // Levy's Core Diamond Singularity Nova detonation (player palette: orange / gold)!
                 shake.add_impulse(0.82, Vec2::Y);
-                spawn_ring(&mut commands, &mut vfx_materials, pos, 92.0, [5.8, 1.45, 0.45]);
-                spawn_ring(&mut commands, &mut vfx_materials, pos, 58.0, [6.0, 4.6, 1.4]);
+                let outer = palette::nova::BURST_OUTER.truncate().to_array();
+                let inner = palette::nova::BURST_INNER.truncate().to_array();
+                spawn_ring(&mut commands, &mut vfx_materials, pos, 92.0, outer);
+                spawn_ring(&mut commands, &mut vfx_materials, pos, 58.0, inner);
                 for i in 0..16 {
                     let a = (i as f32 / 16.0) * std::f32::consts::TAU;
                     let spd = if i % 2 == 0 { 290.0 } else { 190.0 };
-                    let col = if i % 2 == 0 {
-                        Color::linear_rgb(5.8, 1.5, 0.45)
-                    } else {
-                        Color::linear_rgb(6.0, 4.5, 1.2)
-                    };
+                    let col = palette::linear_color(palette::nova::BURST_SPARKS[i % 2]);
                     let sp = if let Some(ref img) = vfx.star_spark {
                         Sprite {
                             image: img.clone(),
@@ -8650,24 +8663,36 @@ fn decorate_added_singularity_wells(
     mut vfx_materials: ResMut<Assets<VfxEnergyMaterial>>,
     added: Query<(Entity, &SingularityWell), Added<SingularityWell>>,
 ) {
+    use palette::hazard;
+
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
     for (entity, well) in &added {
+        // Hazard palette (violet-to-crimson body + crisp magenta rim), never Levy's orange Nova.
         let vortex_mat = vfx_materials.add(VfxEnergyMaterial {
             data: VfxEnergyUniform {
                 params0: Vec4::new(vfx_mode::CHARGE_VORTEX, 0.0, 1.0, 1.25),
                 params1: Vec4::new(1.0, 1.0, 0.0, 1.0),
-                color_a: Vec4::new(5.2, 1.2, 0.45, 0.85),
-                color_b: Vec4::new(6.0, 4.4, 1.4, 1.0),
+                color_a: hazard::VORTEX_BODY,
+                color_b: hazard::VORTEX_CORE,
             },
         });
-        let diam = (well.radius * 0.78).clamp(52.0, 128.0);
+        // Even whole-pixel diameter so the pixel-snapped rim ring lands on the world pixel grid.
+        let diam = ((well.radius * 0.78).clamp(52.0, 128.0) * 0.5).round() * 2.0;
+        let rim_mat = vfx_materials.add(VfxEnergyMaterial {
+            data: VfxEnergyUniform {
+                params0: Vec4::new(vfx_mode::CRISP_RING, 0.0, 1.0, 1.0),
+                params1: Vec4::new(diam, hazard::RIM_THICKNESS_PX, 0.0, 1.0),
+                color_a: hazard::RIM,
+                color_b: hazard::KEYLINE,
+            },
+        });
         commands
             .entity(entity)
             .insert((
                 Transform::from_xyz(well.center.x, well.center.y, -1.5),
                 Visibility::default(),
                 PointLight2d {
-                    color: LinearRgba::new(1.0, 0.34, 0.22, 1.0),
+                    color: palette::linear_light(hazard::LIGHT),
                     intensity: 2.5,
                     radius: well.radius.clamp(120.0, 260.0),
                     height: 26.0,
@@ -8678,7 +8703,7 @@ fn decorate_added_singularity_wells(
                 // Dark singularity event-horizon core
                 parent.spawn((
                     Sprite {
-                        color: Color::srgba(0.04, 0.01, 0.07, 0.96),
+                        color: hazard::EVENT_HORIZON,
                         custom_size: Some(Vec2::splat(18.0)),
                         ..default()
                     },
@@ -8686,7 +8711,7 @@ fn decorate_added_singularity_wells(
                         .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
                     world_layer.clone(),
                 ));
-                // GPU-shader swirling crimson-gold accretion vortex!
+                // GPU-shader swirling violet-to-crimson accretion vortex!
                 parent.spawn((
                     AnimatedVfxEnergy {
                         phase_offset: well.center.x * 0.02,
@@ -8696,6 +8721,17 @@ fn decorate_added_singularity_wells(
                     Transform::from_xyz(0.0, 0.0, 0.1).with_scale(Vec3::new(diam, diam, 1.0)),
                     world_layer.clone(),
                 ));
+                // Crisp, bright, pixel-snapped "danger zone" rim ring around the vortex.
+                parent.spawn((
+                    SingularityWellRim { owner: entity },
+                    AnimatedVfxEnergy {
+                        phase_offset: well.center.x * 0.02,
+                    },
+                    Mesh2d(shared_quad.0.clone()),
+                    MeshMaterial2d(rim_mat),
+                    Transform::from_xyz(0.0, 0.0, 0.35).with_scale(Vec3::new(diam, diam, 1.0)),
+                    world_layer.clone(),
+                ));
                 for r in 0..3u32 {
                     parent.spawn((
                         SingularityWellVisual {
@@ -8703,11 +8739,7 @@ fn decorate_added_singularity_wells(
                             ring_idx: r,
                         },
                         Sprite {
-                            color: if r == 0 {
-                                Color::linear_rgba(5.6, 1.4, 0.45, 0.72)
-                            } else {
-                                Color::linear_rgba(5.8, 3.8, 0.95, 0.55)
-                            },
+                            color: palette::linear_color(hazard_ring_color(r, false, false)),
                             custom_size: Some(Vec2::new(26.0 + r as f32 * 12.0, 2.0)),
                             ..default()
                         },
@@ -8716,6 +8748,24 @@ fn decorate_added_singularity_wells(
                     ));
                 }
             });
+    }
+}
+
+/// Hazard well orbiting shard colour for ring `ring_idx` in its idle / surging / flaring state.
+fn hazard_ring_color(ring_idx: u32, surging: bool, flaring: bool) -> Vec4 {
+    use palette::hazard;
+    if flaring {
+        if ring_idx == 0 {
+            hazard::RIM.with_w(0.96)
+        } else {
+            hazard::RING_FLARE_CYAN
+        }
+    } else if surging {
+        hazard::RING_SURGE
+    } else if ring_idx == 0 {
+        hazard::RING_CRIMSON
+    } else {
+        hazard::RING_VIOLET
     }
 }
 
@@ -8731,15 +8781,15 @@ fn decorate_added_singularity_nova_orbs(
             data: VfxEnergyUniform {
                 params0: Vec4::new(vfx_mode::CHARGE_VORTEX, 0.0, 1.0, 1.45),
                 params1: Vec4::new(1.0, 1.0, 0.0, 1.0),
-                color_a: Vec4::new(5.8, 1.35, 0.42, 0.96),
-                color_b: Vec4::new(6.0, 4.8, 1.8, 1.0),
+                color_a: palette::nova::ORB_BODY,
+                color_b: palette::nova::ORB_CORE,
             },
         });
         commands
             .entity(entity)
             .insert((
                 PointLight2d {
-                    color: LinearRgba::new(1.0, 0.40, 0.20, 1.0),
+                    color: palette::linear_light(palette::nova::LIGHT),
                     intensity: 3.4,
                     radius: 195.0,
                     height: 24.0,
@@ -8758,7 +8808,7 @@ fn decorate_added_singularity_nova_orbs(
                 ));
                 parent.spawn((
                     Sprite {
-                        color: Color::srgba(0.06, 0.01, 0.08, 0.95),
+                        color: palette::nova::NUCLEUS,
                         custom_size: Some(Vec2::splat(12.0)),
                         ..default()
                     },
@@ -8791,6 +8841,7 @@ fn decorate_added_boss_hologram_echoes(
             &mut sprite_materials,
             pack,
             "telegraph",
+            OutlineTeam::Boss,
         ) {
             commands
                 .entity(entity)
@@ -8884,8 +8935,8 @@ fn update_temporal_phase_visuals(
     }
 }
 
-/// Animates Stage 4 Chrono Bells, Gravity Flip Gates, Singularity Wells, Singularity Nova orbs,
-/// and THE ARCHITECT's floating crimson-gold halo!
+/// Animates Stage 4 Chrono Bells, Gravity Flip Gates, hazard Singularity Wells (violet-to-crimson
+/// with a crisp magenta rim), Singularity Nova orbs, and THE ARCHITECT's floating crimson-gold halo!
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_stage4_mechanic_visuals(
     time: Res<Time>,
@@ -8942,7 +8993,11 @@ fn update_stage4_mechanic_visuals(
             Without<SingularityNovaVisual>,
         ),
     >,
+    well_rims: Query<(&SingularityWellRim, &MeshMaterial2d<VfxEnergyMaterial>)>,
+    mut vfx_materials: ResMut<Assets<VfxEnergyMaterial>>,
 ) {
+    use palette::hazard;
+
     if *state.get() == AppState::Paused {
         return;
     }
@@ -8984,16 +9039,35 @@ fn update_stage4_mechanic_visuals(
         if let Some(mut light) = light_opt {
             if well.flare_timer > 0.0 {
                 let flare = (well.flare_timer / 0.55).clamp(0.0, 1.0);
-                light.color = LinearRgba::new(1.0, 0.62 + 0.30 * flare, 0.25 + 0.25 * flare, 1.0);
+                light.color = palette::linear_light(hazard::LIGHT.lerp(hazard::LIGHT_HOT, flare));
                 light.intensity = 2.8 + 3.2 * flare;
             } else if well.surge_timer > 0.0 {
                 let pulse = 0.5 + 0.5 * (t * 20.0).sin();
-                light.color = LinearRgba::new(1.0, 0.45 + 0.30 * pulse, 0.25, 1.0);
+                light.color =
+                    palette::linear_light(hazard::LIGHT_SURGE.lerp(hazard::LIGHT_HOT, 0.5 * pulse));
                 light.intensity = 3.2 + 1.2 * pulse;
             } else {
-                light.color = LinearRgba::new(1.0, 0.34, 0.22, 1.0);
+                light.color = palette::linear_light(hazard::LIGHT);
                 light.intensity = 2.5;
             }
+        }
+    }
+
+    // Crisp danger rim: flashes Rift cyan when Levy strikes the orb, throbs while surging.
+    for (rim, mat_handle) in &well_rims {
+        let Ok((well, _)) = wells.get(rim.owner) else {
+            continue;
+        };
+        let (color, intensity) = if well.flare_timer > 0.0 {
+            (hazard::RIM_FLARE, 1.4)
+        } else if well.surge_timer > 0.0 {
+            (hazard::RIM, 1.15 + 0.25 * (0.5 + 0.5 * (t * 20.0).sin()))
+        } else {
+            (hazard::RIM, 1.0)
+        };
+        if let Some(mut mat) = vfx_materials.get_mut(&mat_handle.0) {
+            mat.data.color_a = color;
+            mat.data.params0.w = intensity;
         }
     }
 
@@ -9019,19 +9093,11 @@ fn update_stage4_mechanic_visuals(
             1.0
         };
         tf.scale = Vec3::new(scale_mult, scale_mult, 1.0);
-        sp.color = if well.flare_timer > 0.0 {
-            if vis.ring_idx == 0 {
-                Color::linear_rgba(6.2, 4.4, 1.2, 0.96)
-            } else {
-                Color::linear_rgba(0.85, 5.2, 6.0, 0.88)
-            }
-        } else if well.surge_timer > 0.0 {
-            Color::linear_rgba(6.0, 2.8, 0.75, 0.84)
-        } else if vis.ring_idx == 0 {
-            Color::linear_rgba(5.6, 1.4, 0.45, 0.72)
-        } else {
-            Color::linear_rgba(5.8, 3.8, 0.95, 0.55)
-        };
+        sp.color = palette::linear_color(hazard_ring_color(
+            vis.ring_idx,
+            well.surge_timer > 0.0,
+            well.flare_timer > 0.0,
+        ));
     }
 
     for (vis, mut tf) in &mut nova_vis {
@@ -9327,6 +9393,7 @@ fn decorate_added_boss_arena_hazards(
             &mut sprite_materials,
             "vex9",
             "telegraph",
+            OutlineTeam::Boss,
         ) {
             commands
                 .entity(entity)

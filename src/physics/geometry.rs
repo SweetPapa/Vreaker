@@ -1162,7 +1162,7 @@ impl LowGZone {
     }
 }
 
-/// Stage 4 swirling crimson-gold Singularity Well applying smooth inverse-distance pull forces
+/// Stage 4 swirling violet-to-crimson hazard Singularity Well applying smooth inverse-distance pull forces
 /// to fighters and Buster projectiles within `radius`.
 /// Striking an active orb with a melee slash, dash attack, or Charged Buster grants Levy
 /// **RIFT OVERCHARGE** (`1.5x` damage & `1.3x` Smash KB for `6.0s`) and surges enemy pull (`1.6x`)!
@@ -1178,7 +1178,7 @@ pub struct SingularityWell {
     pub overcharge_cooldown: f32,
     /// Remaining duration (`1.5s`) of intensified `1.6x` enemy gravity pull after orb activation!
     pub surge_timer: f32,
-    /// Visual crimson-gold flare animation timer (`0.55s`) on activation.
+    /// Visual rim flare animation timer (`0.55s`) on activation.
     pub flare_timer: f32,
 }
 
@@ -1207,7 +1207,7 @@ impl SingularityWell {
         }
     }
 
-    /// Triggers this Singularity Orb's crimson-gold Overcharge flare, `2.0s` re-trigger cooldown,
+    /// Triggers this Singularity Orb's Overcharge flare, `2.0s` re-trigger cooldown,
     /// and `1.5s` intensified `1.6x` gravity pull surge on nearby enemies!
     pub fn trigger_overcharge(&mut self) {
         self.overcharge_cooldown = 2.0;

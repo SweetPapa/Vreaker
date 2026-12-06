@@ -73,6 +73,7 @@ impl Plugin for VelocityBreakerPlugin {
 mod tests {
     mod level_designer;
     mod moveset_v2;
+    mod readability;
 
     use std::time::Duration;
 

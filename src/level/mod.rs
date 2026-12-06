@@ -93,7 +93,7 @@ impl Plugin for LevelPlugin {
 /// Environment variable naming a compiled `.ldtk` (relative to `assets/`) to load in place of a
 /// stage's own level, for playtesting levels from `tools/level_designer`.
 pub const LEVEL_OVERRIDE_ENV: &str = "VB_LEVEL_OVERRIDE";
-/// Stage number (1-4) the override replaces; defaults to 1.
+/// Stage number the override replaces (0 = the Prologue, 1-4); defaults to 1.
 pub const LEVEL_OVERRIDE_STAGE_ENV: &str = "VB_LEVEL_OVERRIDE_STAGE";
 
 /// The `.ldtk` asset path to load for `stage`, honoring a designer override.
@@ -552,11 +552,21 @@ fn build_encounter_waves(
 /// right before the Boss Chamber while mid-stage Heal Canisters restore `-40%`!).
 fn is_final_pre_boss_heal(stage: StageId, x: f32) -> bool {
     match stage {
+        StageId::Prologue => false,
         StageId::Stage1Foundry => x >= 8100.0,
         StageId::Stage2Cryo => x >= 18400.0,
         StageId::Stage3OrbitalSpire => x >= 8400.0,
         StageId::Stage4AegisPrime => x >= 10500.0,
     }
+}
+
+/// A named stretch of a level (LDtk `ZoneLabel`, one per designer room). The HUD shows the
+/// title of the zone Levy is in.
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct ZoneLabel {
+    pub min_x: f32,
+    pub max_x: f32,
+    pub title: String,
 }
 
 /// Hydrates every newly loaded (or hot-reloaded) LDtk [`EntityInstance`] into
@@ -998,6 +1008,29 @@ fn hydrate_ldtk_entities(
                 };
                 dynamic_spawns.encounters.push(encounter.clone());
                 commands.spawn((Name::new(format!("EncounterZone_{id}")), encounter));
+            }
+            "StoryTrigger" => {
+                let id = string_field(inst, "beat", "");
+                if let Some(beat) = crate::story::StoryBeat::from_trigger_id(id) {
+                    commands.spawn((
+                        Name::new(format!("StoryTrigger_{id}")),
+                        StageWorldEntity,
+                        crate::story::StoryTriggerZone { min, max, beat },
+                    ));
+                } else {
+                    warn!("StoryTrigger: unknown beat id '{id}'; ignoring it");
+                }
+            }
+            "ZoneLabel" => {
+                commands.spawn((
+                    Name::new(format!("ZoneLabel_{}", inst.iid)),
+                    StageWorldEntity,
+                    ZoneLabel {
+                        min_x: min.x,
+                        max_x: max.x,
+                        title: string_field(inst, "title", "").to_string(),
+                    },
+                ));
             }
             "BossSpawn" => {
                 // Visual marker / schema confirmation; actual Boss spawns on Vulcanus Sanctum lockdown!

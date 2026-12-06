@@ -8321,6 +8321,7 @@ SpriteSheetManifest(
             spawn_ys.push(sy);
 
             match stage_id {
+                StageId::Prologue => unreachable!("this test covers the four Diamond stages"),
                 StageId::Stage1Foundry => {
                     assert!(
                         sy >= 160.0 && opening_slopes >= 1,

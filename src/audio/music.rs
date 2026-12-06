@@ -180,12 +180,14 @@ pub fn resolve_desired_track_for_stage(
     current_desired: Option<MusicTrackId>,
 ) -> Option<MusicTrackId> {
     let stage_track = match stage {
-        StageId::Stage1Foundry => MusicTrackId::Stage1,
+        StageId::Prologue | StageId::Stage1Foundry => MusicTrackId::Stage1,
         StageId::Stage2Cryo => MusicTrackId::Stage2,
         StageId::Stage3OrbitalSpire => MusicTrackId::Stage3,
         StageId::Stage4AegisPrime => MusicTrackId::Stage4,
     };
     let boss_track = match stage {
+        // The Prologue's Gatekeeper is a lockdown, not a boss: the stage theme keeps playing.
+        StageId::Prologue => MusicTrackId::Stage1,
         StageId::Stage1Foundry => MusicTrackId::Boss,
         StageId::Stage2Cryo => MusicTrackId::BossBorealis,
         StageId::Stage3OrbitalSpire => MusicTrackId::BossVex9,

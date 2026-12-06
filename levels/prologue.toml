@@ -6,7 +6,7 @@ id = "prologue"
 title = "PROLOGUE: THE UNDERCITY"
 idea = "Speed is a weapon: brake it, then hit with it."
 theme = "slum"
-stage_slot = 1
+stage_slot = 0
 target_minutes = 1.4
 
 [[room]]
@@ -109,6 +109,12 @@ map = """
 ########################################
 ########################################
 """
+
+# The Architect's bounty broadcast plays once the turret is dealt with, on the calm ledge.
+[[room.entity]]
+type = "StoryTrigger"
+rect = [27, 6, 39, 15]
+fields = { beat = "prologue_broadcast" }
 
 [[room]]
 name = "Runway"
@@ -213,6 +219,12 @@ map = """
 ######################
 ######################
 """
+
+# Mina's talk starts at the '!' marker, in the rest room before the gate.
+[[room.entity]]
+type = "StoryTrigger"
+rect = [0, 0, 8, 18]
+fields = { beat = "prologue_mina_roof" }
 
 [[room]]
 name = "Gatekeeper"

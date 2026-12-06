@@ -276,7 +276,7 @@ def load_level(path: Path) -> Level:
         title=str(meta["title"]),
         idea=str(meta["idea"]),
         theme=str(meta.get("theme", "foundry")),
-        stage_slot=int(meta.get("stage_slot", 1)),
+        stage_slot=int(meta.get("stage_slot", 0)),
         target_minutes=float(meta.get("target_minutes", 0)),
         rooms=rooms,
         arc=[str(b).lower() for b in meta.get("arc", DEFAULT_ARC)],

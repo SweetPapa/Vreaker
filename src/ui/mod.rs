@@ -127,6 +127,7 @@ struct MenuFocus {
 /// Action triggered by an interactive UI menu button.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum MenuButtonAction {
+    PlayPrologue,
     PlayStage1,
     PlayStage2,
     PlayStage3,
@@ -598,7 +599,7 @@ fn spawn_title_screen(
     dpad_cal: Res<DpadCalibration>,
 ) {
     focus.index = 0;
-    focus.count = 7;
+    focus.count = 8;
     focus.show_moveset_guide = false;
 
     commands
@@ -684,41 +685,47 @@ fn spawn_title_screen(
                 .with_children(|btns| {
                     spawn_menu_button(
                         btns,
-                        "STAGE 1: IRON FOUNDRY  [ENTER / A]",
-                        MenuButtonAction::PlayStage1,
+                        "PROLOGUE: THE UNDERCITY  [ENTER / A]",
+                        MenuButtonAction::PlayPrologue,
                         0,
+                    );
+                    spawn_menu_button(
+                        btns,
+                        "STAGE 1: IRON FOUNDRY",
+                        MenuButtonAction::PlayStage1,
+                        1,
                     );
                     spawn_menu_button(
                         btns,
                         "STAGE 2: CRYO CONDUIT",
                         MenuButtonAction::PlayStage2,
-                        1,
+                        2,
                     );
                     spawn_menu_button(
                         btns,
                         "STAGE 3: ORBITAL SPIRE",
                         MenuButtonAction::PlayStage3,
-                        2,
+                        3,
                     );
                     spawn_menu_button(
                         btns,
                         "STAGE 4: AEGIS PRIME  (FINALE!)",
                         MenuButtonAction::PlayStage4,
-                        3,
+                        4,
                     );
                     spawn_menu_button(
                         btns,
                         "SMASH MOVESET & PAD MONITOR  [F1]",
                         MenuButtonAction::ToggleMovesetGuide,
-                        4,
+                        5,
                     );
                     let cal_label = if dpad_cal.is_active() {
                         "RE-CALIBRATE D-PAD  [F2]  (OK)"
                     } else {
                         "CALIBRATE D-PAD  [F2]"
                     };
-                    spawn_menu_button(btns, cal_label, MenuButtonAction::CalibrateDpad, 5);
-                    spawn_menu_button(btns, "QUIT", MenuButtonAction::Quit, 6);
+                    spawn_menu_button(btns, cal_label, MenuButtonAction::CalibrateDpad, 6);
+                    spawn_menu_button(btns, "QUIT", MenuButtonAction::Quit, 7);
                 });
             });
 
@@ -1889,8 +1896,13 @@ fn spawn_victory_screen(
         .collect::<Vec<_>>()
         .join("   •   ");
 
-    let stage_header = format!("STAGE {} CLEAR!   •   RANK  {rank}", stage.number());
+    let stage_header = if stage == StageId::Prologue {
+        format!("PROLOGUE CLEAR!   •   RANK  {rank}")
+    } else {
+        format!("STAGE {} CLEAR!   •   RANK  {rank}", stage.number())
+    };
     let diamond_subtitle = match stage {
+        StageId::Prologue => "THE RIFT DIAMOND IS AWAKE  •  THE SLUM GATE IS OPEN",
         StageId::Stage1Foundry => {
             "FORGE DIAMOND UNLOCKED  (1 / 4 ASPECT DIAMONDS)  •  VULCANUS DEFEATED"
         }
@@ -2022,6 +2034,13 @@ fn spawn_victory_screen(
                 ));
 
                 let epilogue = match stage {
+                    StageId::Prologue => {
+                        if score.relics_collected >= 1 {
+                            "LEVY: \"Her ribbon's safe in my coat. Now point me at that Foundry.\""
+                        } else {
+                            "MINA: \"Next stop: the Foundry Citadel. Try not to fall out of any more skies.\""
+                        }
+                    }
                     StageId::Stage4AegisPrime => {
                         "LEVY: \"All five Diamonds aligned. The Temporal Gate is ours—I'm heading home.\""
                     }
@@ -2065,6 +2084,20 @@ fn spawn_victory_screen(
                 })
                 .with_children(|btns| {
                     match stage {
+                        StageId::Prologue => {
+                            spawn_menu_button(
+                                btns,
+                                "NEXT STAGE: IRON FOUNDRY  [ENTER / A]",
+                                MenuButtonAction::PlayStage1,
+                                0,
+                            );
+                            spawn_menu_button(
+                                btns,
+                                "REPLAY PROLOGUE",
+                                MenuButtonAction::RestartStage,
+                                1,
+                            );
+                        }
                         StageId::Stage1Foundry => {
                             spawn_menu_button(
                                 btns,
@@ -2732,6 +2765,9 @@ fn dispatch_menu_action(
     state_commands: &mut MessageWriter<GameStateCommand>,
 ) {
     match action {
+        MenuButtonAction::PlayPrologue => {
+            state_commands.write(GameStateCommand::SelectStageAndPlay(StageId::Prologue));
+        }
         MenuButtonAction::PlayStage1 => {
             state_commands.write(GameStateCommand::SelectStageAndPlay(StageId::Stage1Foundry));
         }
@@ -3580,6 +3616,7 @@ fn update_zone_and_ko_banner(
     campaign: Res<CampaignState>,
     score: Res<ArenaScore>,
     players: Query<&KinematicBody, With<Player>>,
+    zone_labels: Query<&crate::level::ZoneLabel>,
     mut ko_events: MessageReader<BlastZoneKoEvent>,
     mut stage_labels: Query<
         &mut Text,
@@ -3618,9 +3655,17 @@ fn update_zone_and_ko_banner(
     >,
 ) {
     let stage = campaign.active_stage;
+    // Designed levels name their rooms with ZoneLabel entities; the older stages use x ranges.
+    let labelled_zone = players.single().ok().and_then(|b| {
+        zone_labels
+            .iter()
+            .find(|z| b.position.x >= z.min_x && b.position.x < z.max_x)
+            .map(|z| z.title.clone())
+    });
     let zone_name = players
         .single()
         .map(|b| match stage {
+            StageId::Prologue => "THE UNDERCITY",
             StageId::Stage1Foundry => {
                 if b.position.x >= 8520.0 {
                     "FINAL SANCTUM: IRON TITAN VULCANUS"
@@ -3717,15 +3762,14 @@ fn update_zone_and_ko_banner(
             }
         })
         .unwrap_or("SECTOR 1");
+    let zone_name = labelled_zone.as_deref().unwrap_or(zone_name);
 
-    let stage_num = match stage {
-        StageId::Stage1Foundry => 1,
-        StageId::Stage2Cryo => 2,
-        StageId::Stage3OrbitalSpire => 3,
-        StageId::Stage4AegisPrime => 4,
-    };
     if let Ok(mut st) = stage_labels.single_mut() {
-        **st = format!("STAGE {stage_num}  •  {}", stage.short_name());
+        **st = if stage == StageId::Prologue {
+            format!("PROLOGUE  •  {}", stage.short_name())
+        } else {
+            format!("STAGE {}  •  {}", stage.number(), stage.short_name())
+        };
     }
     if let Ok(mut header) = header_labels.single_mut() {
         **header = zone_name.to_string();

@@ -30,7 +30,8 @@ The user reviews and playtests; you author.
 6. **Prove it loads.** `cargo test --lib level_designer` hydrates every compiled level through
    the game's real loader and checks the spawn, blast zone, checkpoints and boss lockdown.
 7. **Hand it over for a playtest.** Give the user the command
-   `VB_LEVEL_OVERRIDE=levels/designed/<id>.ldtk VB_LEVEL_OVERRIDE_STAGE=<slot> cargo run`,
+   `VB_LEVEL_OVERRIDE=levels/designed/<id>.ldtk VB_LEVEL_OVERRIDE_STAGE=0 cargo run` (slot 0 is
+   the Prologue's, which has no stage-specific scripting; pick PROLOGUE on the title screen),
    plus what to watch for in each room. Then stop and wait for their notes. Behaviour beats
    opinion: ask where they died, hesitated or got lost, not whether they liked it.
 
@@ -74,8 +75,14 @@ timed beams, lightning, wind, low gravity, collapsing platforms, mag rails, boos
   platforms, wind or enemies, so a section built around those needs a playtest and a line in
   `notes`.
 - **Ending a level.** A stage ends when a lockdown with `boss = true` is cleared, so every level
-  needs exactly one (the hydration test enforces it). In a stage slot the clear also plays that
+  needs exactly one (the hydration test enforces it). In slots 1-4 the clear also plays that
   slot's boss lines, until levels get their own story data (PRODUCTION_PLAN P2).
+- **Story beats are placed, not timed.** A `StoryTrigger` entity (`[[room.entity]]` with
+  `fields = { beat = "<id>" }`) plays a comms beat the first time Levy enters it. Put them in
+  rooms of intensity 1-2, never mid-fight: players can't read comms while dodging. Beat ids
+  are listed in `StoryBeat::from_trigger_id` (`src/story.rs`).
+- **Room names show on the HUD.** Every room compiles to a `ZoneLabel` with its `name` in
+  capitals, so name rooms the way a player would ("Mina's Roof", not "rest 2").
 - **Anything else the loader reads** (moving platforms, wind, low-g zones, beams, loops, gravity
   gates) goes in `[[room.entity]]` or a custom `[legend]` character; fields are checked against
   `src/level/mod.rs`. See `references/format.md`.

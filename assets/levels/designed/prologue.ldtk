@@ -11,7 +11,7 @@
  "iid": "77e3c8e7-0a97-5e2e-80fe-694074937103",
  "jsonVersion": "1.5.3",
  "appBuildId": 473703,
- "nextUid": 35,
+ "nextUid": 37,
  "identifierStyle": "Capitalize",
  "toc": [],
  "worldLayout": "Free",
@@ -46,7 +46,7 @@
     "__type": "Entities",
     "identifier": "Entities",
     "type": "Entities",
-    "uid": 33,
+    "uid": 35,
     "doc": null,
     "uiColor": null,
     "gridSize": 16,
@@ -1060,7 +1060,7 @@
     "fieldDefs": []
    },
    {
-    "identifier": "TemporalPulseZone",
+    "identifier": "StoryTrigger",
     "doc": null,
     "tags": [],
     "exportToToc": false,
@@ -1095,7 +1095,7 @@
     "fieldDefs": []
    },
    {
-    "identifier": "TimedHazardBeam",
+    "identifier": "TemporalPulseZone",
     "doc": null,
     "tags": [],
     "exportToToc": false,
@@ -1130,12 +1130,47 @@
     "fieldDefs": []
    },
    {
-    "identifier": "WallTurret",
+    "identifier": "TimedHazardBeam",
     "doc": null,
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
     "uid": 31,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "WallTurret",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 32,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -1170,7 +1205,42 @@
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
-    "uid": 32,
+    "uid": 33,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "ZoneLabel",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 34,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -1209,7 +1279,7 @@
   {
    "identifier": "Prologue",
    "iid": "29b9d023-be10-574d-82bc-ef409ae021a1",
-   "uid": 34,
+   "uid": 36,
    "worldX": 0,
    "worldY": 0,
    "worldDepth": 0,
@@ -1239,8 +1309,8 @@
      "__tilesetDefUid": null,
      "__tilesetRelPath": null,
      "iid": "2c1a54b5-b510-55e5-bdce-2dc73ea34d56",
-     "levelId": 34,
-     "layerDefUid": 33,
+     "levelId": 36,
+     "layerDefUid": 35,
      "pxOffsetX": 0,
      "pxOffsetY": 0,
      "visible": true,
@@ -2726,7 +2796,7 @@
        "iid": "66150859-b387-5b17-b3a1-40b8d6887fbb",
        "width": 20,
        "height": 20,
-       "defUid": 31,
+       "defUid": 32,
        "px": [
         1622,
         818
@@ -2777,6 +2847,312 @@
        ]
       },
       {
+       "__identifier": "ZoneLabel",
+       "__grid": [
+        2,
+        42
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#94A3B8",
+       "__worldX": 40,
+       "__worldY": 676,
+       "iid": "884cd88f-822f-5b69-b94c-80c6b4a00ff6",
+       "width": 544,
+       "height": 352,
+       "defUid": 34,
+       "px": [
+        40,
+        676
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "title",
+         "__type": "String",
+         "__value": "DROP-IN",
+         "__tile": null,
+         "defUid": 9028,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "ZoneLabel",
+       "__grid": [
+        36,
+        42
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#94A3B8",
+       "__worldX": 584,
+       "__worldY": 676,
+       "iid": "fdcf60e4-551e-51b1-896e-f5d94dc0de85",
+       "width": 640,
+       "height": 432,
+       "defUid": 34,
+       "px": [
+        584,
+        676
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "title",
+         "__type": "String",
+         "__value": "TIN ROOFS",
+         "__tile": null,
+         "defUid": 9029,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "ZoneLabel",
+       "__grid": [
+        76,
+        35
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#94A3B8",
+       "__worldX": 1224,
+       "__worldY": 564,
+       "iid": "15b1e2b2-d641-558c-9738-a4bcbb140b1e",
+       "width": 640,
+       "height": 352,
+       "defUid": 34,
+       "px": [
+        1224,
+        564
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "title",
+         "__type": "String",
+         "__value": "SIGNAL TURRET",
+         "__tile": null,
+         "defUid": 9030,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "StoryTrigger",
+       "__grid": [
+        103,
+        41
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#94A3B8",
+       "__worldX": 1656,
+       "__worldY": 660,
+       "iid": "36aa762a-b332-5c55-a399-3cf2dd8b6906",
+       "width": 208,
+       "height": 160,
+       "defUid": 29,
+       "px": [
+        1656,
+        660
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "beat",
+         "__type": "String",
+         "__value": "prologue_broadcast",
+         "__tile": null,
+         "defUid": 9031,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "ZoneLabel",
+       "__grid": [
+        116,
+        32
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#94A3B8",
+       "__worldX": 1864,
+       "__worldY": 516,
+       "iid": "c0adf35b-e1dc-5f32-97f9-8fd30deea14a",
+       "width": 800,
+       "height": 448,
+       "defUid": 34,
+       "px": [
+        1864,
+        516
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "title",
+         "__type": "String",
+         "__value": "RUNWAY",
+         "__tile": null,
+         "defUid": 9032,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "ZoneLabel",
+       "__grid": [
+        166,
+        38
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#94A3B8",
+       "__worldX": 2664,
+       "__worldY": 612,
+       "iid": "7c32bcfd-5b22-5f77-8e4c-64b596ac6c16",
+       "width": 736,
+       "height": 352,
+       "defUid": 34,
+       "px": [
+        2664,
+        612
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "title",
+         "__type": "String",
+         "__value": "MOMENTUM",
+         "__tile": null,
+         "defUid": 9033,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "ZoneLabel",
+       "__grid": [
+        212,
+        38
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#94A3B8",
+       "__worldX": 3400,
+       "__worldY": 612,
+       "iid": "aa23076a-f68a-5108-970e-edf4aa30b474",
+       "width": 352,
+       "height": 352,
+       "defUid": 34,
+       "px": [
+        3400,
+        612
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "title",
+         "__type": "String",
+         "__value": "MINA'S ROOF",
+         "__tile": null,
+         "defUid": 9034,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "StoryTrigger",
+       "__grid": [
+        212,
+        38
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#94A3B8",
+       "__worldX": 3400,
+       "__worldY": 612,
+       "iid": "a3fd5cef-31b4-51bd-b43d-b4c4d30a24f6",
+       "width": 144,
+       "height": 304,
+       "defUid": 29,
+       "px": [
+        3400,
+        612
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "beat",
+         "__type": "String",
+         "__value": "prologue_mina_roof",
+         "__tile": null,
+         "defUid": 9035,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "ZoneLabel",
+       "__grid": [
+        234,
+        38
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#94A3B8",
+       "__worldX": 3752,
+       "__worldY": 612,
+       "iid": "845037c5-93b0-5507-bad3-a63ee43d99d0",
+       "width": 704,
+       "height": 352,
+       "defUid": 34,
+       "px": [
+        3752,
+        612
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "title",
+         "__type": "String",
+         "__value": "GATEKEEPER",
+         "__tile": null,
+         "defUid": 9036,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
        "__identifier": "EncounterZone",
        "__grid": [
         234,
@@ -2791,7 +3167,7 @@
        "__smartColor": "#BE123C",
        "__worldX": 3752,
        "__worldY": 612,
-       "iid": "65a37ecd-2ce4-5300-8cb0-e3538c0eafe8",
+       "iid": "45c10ee8-e173-5ef5-96f3-457149a34d24",
        "width": 704,
        "height": 304,
        "defUid": 12,
@@ -2805,7 +3181,7 @@
          "__type": "Int",
          "__value": 1,
          "__tile": null,
-         "defUid": 9028,
+         "defUid": 9037,
          "realEditorValues": []
         },
         {
@@ -2813,7 +3189,7 @@
          "__type": "String",
          "__value": "SLUM GATEKEEPER",
          "__tile": null,
-         "defUid": 9029,
+         "defUid": 9038,
          "realEditorValues": []
         },
         {
@@ -2821,7 +3197,7 @@
          "__type": "String",
          "__value": "designed",
          "__tile": null,
-         "defUid": 9030,
+         "defUid": 9039,
          "realEditorValues": []
         },
         {
@@ -2829,7 +3205,7 @@
          "__type": "Float",
          "__value": 3472.0,
          "__tile": null,
-         "defUid": 9031,
+         "defUid": 9040,
          "realEditorValues": []
         },
         {
@@ -2837,7 +3213,7 @@
          "__type": "Float",
          "__value": 64.0,
          "__tile": null,
-         "defUid": 9032,
+         "defUid": 9041,
          "realEditorValues": []
         },
         {
@@ -2845,7 +3221,7 @@
          "__type": "Bool",
          "__value": true,
          "__tile": null,
-         "defUid": 9033,
+         "defUid": 9042,
          "realEditorValues": []
         },
         {
@@ -2853,7 +3229,7 @@
          "__type": "Bool",
          "__value": false,
          "__tile": null,
-         "defUid": 9034,
+         "defUid": 9043,
          "realEditorValues": []
         },
         {
@@ -2861,7 +3237,7 @@
          "__type": "String",
          "__value": "light@3816,88;light@3976,88|heavy@3752,88;light@4008,88",
          "__tile": null,
-         "defUid": 9035,
+         "defUid": 9044,
          "realEditorValues": []
         }
        ]
@@ -2881,7 +3257,7 @@
        "__smartColor": "#9F1239",
        "__worldX": 8,
        "__worldY": 96,
-       "iid": "df04dae6-b500-5ce5-9b03-4fda930c26a3",
+       "iid": "dc35c6a8-e0a2-5ae2-a80d-aa26e8b3adc6",
        "width": 4544,
        "height": 1136,
        "defUid": 2,
@@ -2895,7 +3271,7 @@
          "__type": "Float",
          "__value": 3744.0,
          "__tile": null,
-         "defUid": 9036,
+         "defUid": 9045,
          "realEditorValues": []
         },
         {
@@ -2903,7 +3279,7 @@
          "__type": "Float",
          "__value": 224.0,
          "__tile": null,
-         "defUid": 9037,
+         "defUid": 9046,
          "realEditorValues": []
         }
        ]

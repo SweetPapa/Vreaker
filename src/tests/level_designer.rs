@@ -175,3 +175,102 @@ fn test_every_designed_level_hydrates_into_a_playable_stage() {
         assert!(score.cores_total > 0, "{name}: no energy cores to collect");
     }
 }
+
+/// Hydrates the first level of a compiled `.ldtk` through the game's loader.
+fn hydrate_designed_level(path: &str) -> App {
+    use bevy_ecs_ldtk::EntityInstance;
+    use bevy_ecs_ldtk::ldtk::LdtkJson;
+
+    let raw = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let project: LdtkJson = serde_json::from_str(&raw).unwrap();
+    let instances: Vec<EntityInstance> = project.levels[0].layer_instances.as_ref().unwrap()[0]
+        .entity_instances
+        .clone();
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins);
+    crate::level::add_ldtk_hydration_for_tests(&mut app);
+    for inst in instances {
+        app.world_mut().spawn(inst);
+    }
+    app.update();
+    app
+}
+
+/// The Prologue is a campaign stage of its own: its level file, spawn, story triggers and HUD
+/// zone names all come from `levels/prologue.toml`.
+#[test]
+fn test_prologue_is_its_own_stage_with_placed_story_beats() {
+    use crate::level::ZoneLabel;
+    use crate::player::PlayerSpawnPoint;
+    use crate::state::{CAMPAIGN_ORDER, STAGE_REGISTRY};
+    use crate::story::{StoryBeat, StoryTriggerZone};
+
+    assert_eq!(CAMPAIGN_ORDER[0], StageId::Prologue, "the campaign opens on the Prologue");
+    assert_eq!(StageId::Prologue.next_in_campaign(), Some(StageId::Stage1Foundry));
+    assert_eq!(StageId::Stage4AegisPrime.next_in_campaign(), None);
+    assert_eq!(StageId::Prologue.art_stage(), StageId::Stage1Foundry);
+    assert!(!STAGE_REGISTRY.iter().any(|m| m.id == StageId::Prologue));
+    let mut slots: Vec<usize> = CAMPAIGN_ORDER.iter().map(|s| s.index()).collect();
+    slots.sort_unstable();
+    slots.dedup();
+    assert_eq!(slots.len(), CAMPAIGN_ORDER.len(), "every stage has its own save slot");
+
+    let path = format!("assets/{}", StageId::Prologue.ldtk_asset_path());
+    let mut app = hydrate_designed_level(&path);
+    let world = app.world_mut();
+
+    let spawn = world.resource::<PlayerSpawnPoint>().0;
+    assert!(
+        spawn.distance(StageId::Prologue.default_spawn()) <= 16.0,
+        "default_spawn {:?} must match the compiled PlayerSpawn {spawn:?}",
+        StageId::Prologue.default_spawn()
+    );
+
+    let mut triggers: Vec<StoryTriggerZone> =
+        world.query::<&StoryTriggerZone>().iter(world).copied().collect();
+    triggers.sort_by(|a, b| a.min.x.total_cmp(&b.min.x));
+    let beats: Vec<StoryBeat> = triggers.iter().map(|t| t.beat).collect();
+    assert_eq!(beats, vec![StoryBeat::PrologueBroadcast, StoryBeat::PrologueMinaRoof]);
+
+    let mut zones: Vec<ZoneLabel> = world.query::<&ZoneLabel>().iter(world).cloned().collect();
+    zones.sort_by(|a, b| a.min_x.total_cmp(&b.min_x));
+    assert_eq!(zones.len(), 7, "one HUD zone per room");
+    assert_eq!(zones[0].title, "DROP-IN");
+    assert_eq!(zones[6].title, "GATEKEEPER");
+    assert!(zones[0].min_x <= spawn.x && spawn.x < zones[0].max_x);
+    for pair in zones.windows(2) {
+        assert_eq!(pair[0].max_x, pair[1].min_x, "zones tile the level with no gaps");
+    }
+}
+
+/// A `StoryTrigger` whose `beat` id the game doesn't know would silently do nothing.
+#[test]
+fn test_every_designed_story_trigger_names_a_known_beat() {
+    use bevy_ecs_ldtk::ldtk::{FieldValue, LdtkJson};
+
+    use crate::story::StoryBeat;
+
+    for entry in std::fs::read_dir("assets/levels/designed").unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|x| x != "ldtk") {
+            continue;
+        }
+        let project: LdtkJson =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        for inst in &project.levels[0].layer_instances.as_ref().unwrap()[0].entity_instances {
+            if inst.identifier != "StoryTrigger" {
+                continue;
+            }
+            let beat = inst.field_instances.iter().find_map(|f| match &f.value {
+                FieldValue::String(Some(s)) if f.identifier == "beat" => Some(s.clone()),
+                _ => None,
+            });
+            let beat = beat.unwrap_or_default();
+            assert!(
+                StoryBeat::from_trigger_id(&beat).is_some(),
+                "{}: StoryTrigger beat '{beat}' is not in StoryBeat::from_trigger_id",
+                path.display()
+            );
+        }
+    }
+}

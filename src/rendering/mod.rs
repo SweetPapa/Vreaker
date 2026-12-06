@@ -1168,31 +1168,31 @@ fn spawn_stage_biome_backdrop(
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
 
     let bg_far = match stage {
-        StageId::Stage1Foundry => foundry.bg_far.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.bg_far.as_ref(),
         StageId::Stage2Cryo => cryo.bg_far.as_ref().or(foundry.bg_far.as_ref()),
         StageId::Stage3OrbitalSpire => spire.bg_far.as_ref().or(foundry.bg_far.as_ref()),
         StageId::Stage4AegisPrime => aegis.bg_far.as_ref().or(foundry.bg_far.as_ref()),
     };
     let bg_mid = match stage {
-        StageId::Stage1Foundry => foundry.bg_mid.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.bg_mid.as_ref(),
         StageId::Stage2Cryo => cryo.bg_mid.as_ref().or(foundry.bg_mid.as_ref()),
         StageId::Stage3OrbitalSpire => spire.bg_mid.as_ref().or(foundry.bg_mid.as_ref()),
         StageId::Stage4AegisPrime => aegis.bg_mid.as_ref().or(foundry.bg_mid.as_ref()),
     };
     let bg_near = match stage {
-        StageId::Stage1Foundry => foundry.bg_near.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.bg_near.as_ref(),
         StageId::Stage2Cryo => cryo.bg_near.as_ref().or(foundry.bg_near.as_ref()),
         StageId::Stage3OrbitalSpire => spire.bg_near.as_ref().or(foundry.bg_near.as_ref()),
         StageId::Stage4AegisPrime => aegis.bg_near.as_ref().or(foundry.bg_near.as_ref()),
     };
     let horizon_strip = match stage {
-        StageId::Stage1Foundry => foundry.lava_strip.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.lava_strip.as_ref(),
         StageId::Stage2Cryo => cryo.lava_strip.as_ref().or(foundry.lava_strip.as_ref()),
         StageId::Stage3OrbitalSpire => spire.storm_horizon.as_ref().or(foundry.lava_strip.as_ref()),
         StageId::Stage4AegisPrime => aegis.void_horizon.as_ref().or(foundry.lava_strip.as_ref()),
     };
     let cascade_img = match stage {
-        StageId::Stage1Foundry => foundry.molten_cascade.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.molten_cascade.as_ref(),
         StageId::Stage2Cryo => cryo
             .molten_cascade
             .as_ref()
@@ -1207,7 +1207,7 @@ fn spawn_stage_biome_backdrop(
             .or(foundry.molten_cascade.as_ref()),
     };
     let lamp_hood = match stage {
-        StageId::Stage1Foundry => foundry.lamp_fixture.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.lamp_fixture.as_ref(),
         StageId::Stage2Cryo => cryo.lamp_fixture.as_ref().or(foundry.lamp_fixture.as_ref()),
         StageId::Stage3OrbitalSpire => spire
             .lamp_fixture
@@ -1237,7 +1237,7 @@ fn spawn_stage_biome_backdrop(
                         StageId::Stage2Cryo => Color::srgba(0.94, 0.96, 1.0, 1.0),
                         StageId::Stage3OrbitalSpire => Color::srgba(0.62, 0.58, 0.76, 1.0),
                         StageId::Stage4AegisPrime => Color::srgba(0.66, 0.58, 0.72, 1.0),
-                        StageId::Stage1Foundry => Color::srgba(0.72, 0.76, 0.88, 1.0),
+                        StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.72, 0.76, 0.88, 1.0),
                     },
                     custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
                     ..default()
@@ -1292,7 +1292,7 @@ fn spawn_stage_biome_backdrop(
                         StageId::Stage2Cryo => Color::srgba(0.90, 0.94, 1.0, 0.96),
                         StageId::Stage3OrbitalSpire => Color::srgba(0.56, 0.54, 0.70, 0.92),
                         StageId::Stage4AegisPrime => Color::srgba(0.58, 0.52, 0.64, 0.90),
-                        StageId::Stage1Foundry => Color::srgba(0.74, 0.78, 0.88, 0.92),
+                        StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.74, 0.78, 0.88, 0.92),
                     },
                     custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
                     ..default()
@@ -1321,7 +1321,7 @@ fn spawn_stage_biome_backdrop(
                         StageId::Stage2Cryo => Color::srgba(0.84, 0.88, 0.96, 0.88),
                         StageId::Stage3OrbitalSpire => Color::srgba(0.46, 0.44, 0.60, 0.74),
                         StageId::Stage4AegisPrime => Color::srgba(0.50, 0.44, 0.56, 0.72),
-                        StageId::Stage1Foundry => Color::srgba(0.60, 0.65, 0.78, 0.74),
+                        StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.60, 0.65, 0.78, 0.74),
                     },
                     custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
                     ..default()
@@ -1338,19 +1338,19 @@ fn spawn_stage_biome_backdrop(
             StageId::Stage2Cryo => Color::srgba(0.56, 0.76, 0.92, 0.86),
             StageId::Stage3OrbitalSpire => Color::srgba(0.46, 0.42, 0.66, 0.88),
             StageId::Stage4AegisPrime => Color::srgba(0.64, 0.36, 0.44, 0.88),
-            StageId::Stage1Foundry => Color::srgba(0.66, 0.48, 0.35, 0.90),
+            StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.66, 0.48, 0.35, 0.90),
         };
         let pool_col = match stage {
             StageId::Stage2Cryo => Color::srgb(0.08, 0.22, 0.38),
             StageId::Stage3OrbitalSpire => Color::srgb(0.08, 0.07, 0.16),
             StageId::Stage4AegisPrime => Color::srgb(0.10, 0.04, 0.12),
-            StageId::Stage1Foundry => Color::srgb(0.44, 0.18, 0.08),
+            StageId::Prologue | StageId::Stage1Foundry => Color::srgb(0.44, 0.18, 0.08),
         };
         let (horizon_center_x, horizon_width) = match stage {
             StageId::Stage2Cryo => (9800.0_f32, 21800.0_f32),
             StageId::Stage3OrbitalSpire => (5000.0_f32, 11800.0_f32),
             StageId::Stage4AegisPrime => (6000.0_f32, 14200.0_f32),
-            StageId::Stage1Foundry => (4500.0_f32, 10400.0_f32),
+            StageId::Prologue | StageId::Stage1Foundry => (4500.0_f32, 10400.0_f32),
         };
         commands.spawn((
             Name::new("StageAbyssHorizon"),
@@ -1394,19 +1394,19 @@ fn spawn_stage_biome_backdrop(
             StageId::Stage2Cryo => Color::srgba(0.36, 0.52, 0.70, 0.34),
             StageId::Stage3OrbitalSpire => Color::srgba(0.54, 0.42, 0.82, 0.26),
             StageId::Stage4AegisPrime => Color::srgba(0.76, 0.32, 0.34, 0.24),
-            StageId::Stage1Foundry => Color::srgba(0.62, 0.46, 0.34, 0.58),
+            StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.62, 0.46, 0.34, 0.58),
         };
         let cas_light = match stage {
             StageId::Stage2Cryo => LinearRgba::new(0.26, 0.76, 1.0, 1.0),
             StageId::Stage3OrbitalSpire => LinearRgba::new(0.62, 0.36, 1.0, 1.0),
             StageId::Stage4AegisPrime => LinearRgba::new(0.95, 0.34, 0.22, 1.0),
-            StageId::Stage1Foundry => LinearRgba::new(0.95, 0.46, 0.16, 1.0),
+            StageId::Prologue | StageId::Stage1Foundry => LinearRgba::new(0.95, 0.46, 0.16, 1.0),
         };
         let mist_col = match stage {
             StageId::Stage2Cryo => Color::srgba(0.56, 0.82, 0.98, 0.48),
             StageId::Stage3OrbitalSpire => Color::srgba(0.64, 0.46, 0.96, 0.36),
             StageId::Stage4AegisPrime => Color::srgba(0.92, 0.48, 0.28, 0.34),
-            StageId::Stage1Foundry => Color::srgba(0.84, 0.52, 0.28, 0.48),
+            StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.84, 0.52, 0.28, 0.48),
         };
         let cascade_positions: &[(f32, bool)] = match stage {
             StageId::Stage2Cryo => &[
@@ -1447,7 +1447,7 @@ fn spawn_stage_biome_backdrop(
                 (10820.0, true),
                 (11920.0, false),
             ],
-            StageId::Stage1Foundry => &[
+            StageId::Prologue | StageId::Stage1Foundry => &[
                 (26.0, true),
                 (340.0, true),
                 (1260.0, false),
@@ -1608,7 +1608,7 @@ fn spawn_stage_biome_backdrop(
             (11480.0, 550.0, LinearRgba::new(1.0, 0.40, 0.26, 1.0), 470.0),
             (11880.0, 550.0, LinearRgba::new(1.0, 0.84, 0.46, 1.0), 470.0),
         ],
-        StageId::Stage1Foundry => &[
+        StageId::Prologue | StageId::Stage1Foundry => &[
             (-220.0, 130.0, LinearRgba::new(0.24, 0.88, 1.0, 1.0), 290.0),
             (140.0, 165.0, LinearRgba::new(0.32, 0.84, 1.0, 1.0), 300.0),
             (540.0, 240.0, LinearRgba::new(1.0, 0.56, 0.18, 1.0), 320.0),
@@ -2133,7 +2133,7 @@ fn spawn_foundry_backdrop(
 
     spawn_stage_biome_backdrop(
         &mut commands,
-        campaign.active_stage,
+        campaign.active_stage.art_stage(),
         &foundry,
         &cryo,
         &spire,
@@ -2222,7 +2222,7 @@ fn swap_stage_backdrop_on_switch(
     mut vfx_materials: ResMut<Assets<VfxEnergyMaterial>>,
     existing: Query<Entity, With<StageBackdropEntity>>,
 ) {
-    let Some(target_stage) = switches.read().last().map(|ev| ev.0) else {
+    let Some(target_stage) = switches.read().last().map(|ev| ev.0.art_stage()) else {
         return;
     };
     for e in &existing {
@@ -2722,18 +2722,18 @@ fn decorate_added_solids(
     >,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let stage = campaign.active_stage;
+    let stage = campaign.active_stage.art_stage();
     let wall_tex = match stage {
         StageId::Stage2Cryo => cryo.tile_wall.as_ref().or(foundry.tile_wall.as_ref()),
         StageId::Stage3OrbitalSpire => spire.tile_wall.as_ref().or(foundry.tile_wall.as_ref()),
         StageId::Stage4AegisPrime => aegis.tile_wall.as_ref().or(foundry.tile_wall.as_ref()),
-        StageId::Stage1Foundry => foundry.tile_wall.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.tile_wall.as_ref(),
     };
     let metal_tex = match stage {
         StageId::Stage2Cryo => cryo.tile_metal.as_ref().or(foundry.tile_metal.as_ref()),
         StageId::Stage3OrbitalSpire => spire.tile_metal.as_ref().or(foundry.tile_metal.as_ref()),
         StageId::Stage4AegisPrime => aegis.tile_2085.as_ref().or(foundry.tile_metal.as_ref()),
-        StageId::Stage1Foundry => foundry.tile_metal.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.tile_metal.as_ref(),
     };
     let default_trim = match stage {
         StageId::Stage2Cryo => cryo
@@ -2748,7 +2748,7 @@ fn decorate_added_solids(
             .trim_2085
             .as_ref()
             .or(foundry.tile_trim_top.as_ref()),
-        StageId::Stage1Foundry => foundry.tile_trim_top.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.tile_trim_top.as_ref(),
     };
 
     for (entity, rect, is_ice, maybe_era, is_ceiling) in &added {
@@ -2840,7 +2840,7 @@ fn decorate_added_solids(
                 StageId::Stage3OrbitalSpire => Color::linear_rgb(3.6, 2.6, 0.35),
                 StageId::Stage4AegisPrime if is_1700 => Color::linear_rgb(3.4, 2.2, 0.62),
                 StageId::Stage4AegisPrime => Color::linear_rgb(4.2, 1.15, 0.45),
-                StageId::Stage1Foundry => Color::linear_rgb(2.2, 1.0, 0.22),
+                StageId::Prologue | StageId::Stage1Foundry => Color::linear_rgb(2.2, 1.0, 0.22),
             };
             for side in [-1.0_f32, 1.0_f32] {
                 let mut e = commands.spawn((
@@ -3022,7 +3022,7 @@ fn decorate_added_lockdown_gates(
     added: Query<(Entity, &LockdownGate, &SolidRect), Added<LockdownGate>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let stage = campaign.active_stage;
+    let stage = campaign.active_stage.art_stage();
     for (entity, gate, rect) in &added {
         let size = rect.half_extents * 2.0;
         let (col_a, col_b, light_col, pylon_led) = match stage {
@@ -3057,7 +3057,7 @@ fn decorate_added_lockdown_gates(
                 LinearRgba::new(1.0, 0.36, 0.22, 1.0),
                 Color::linear_rgb(5.8, 2.2, 0.55),
             ),
-            StageId::Stage1Foundry => {
+            StageId::Prologue | StageId::Stage1Foundry => {
                 if gate.is_boss {
                     // Vivid crimson-magenta containment grid (distinct from orange/amber foundry lava!)
                     (
@@ -3157,7 +3157,7 @@ fn decorate_added_slopes(
     added: Query<(Entity, &SlopeSegment, Has<IceSurface>, Option<&PhaseEra>), Added<SlopeSegment>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let stage = campaign.active_stage;
+    let stage = campaign.active_stage.art_stage();
     for (entity, slope, is_ice, maybe_era) in &added {
         let era = maybe_era.copied().unwrap_or(PhaseEra::Both);
         let is_1700 = stage == StageId::Stage4AegisPrime && era == PhaseEra::Era1700;
@@ -3190,7 +3190,7 @@ fn decorate_added_slopes(
                     .trim_2085
                     .as_ref()
                     .or(foundry.tile_trim_top.as_ref()),
-                StageId::Stage1Foundry => foundry.tile_trim_top.as_ref(),
+                StageId::Prologue | StageId::Stage1Foundry => foundry.tile_trim_top.as_ref(),
             }
         };
 
@@ -3269,7 +3269,7 @@ fn decorate_added_solid_elevators(
     added: Query<(Entity, &SolidRect), (Added<ElevatorShaft>, With<SolidRect>)>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let stage = campaign.active_stage;
+    let stage = campaign.active_stage.art_stage();
     let moving_tex = match stage {
         StageId::Stage2Cryo => cryo
             .platform_moving
@@ -3283,7 +3283,7 @@ fn decorate_added_solid_elevators(
             .platform_moving
             .as_ref()
             .or(foundry.platform_moving.as_ref()),
-        StageId::Stage1Foundry => foundry.platform_moving.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.platform_moving.as_ref(),
     };
     let top_glow = Color::linear_rgba(3.8, 3.0, 0.72, 0.94);
     let cap_col = Color::srgb(0.32, 0.38, 0.50);
@@ -3366,7 +3366,7 @@ fn decorate_added_one_ways(
     >,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let stage = campaign.active_stage;
+    let stage = campaign.active_stage.art_stage();
     let moving_tex = match stage {
         StageId::Stage2Cryo => cryo
             .platform_moving
@@ -3380,7 +3380,7 @@ fn decorate_added_one_ways(
             .platform_moving
             .as_ref()
             .or(foundry.platform_moving.as_ref()),
-        StageId::Stage1Foundry => foundry.platform_moving.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.platform_moving.as_ref(),
     };
     let oneway_tex = match stage {
         StageId::Stage2Cryo => cryo
@@ -3395,7 +3395,7 @@ fn decorate_added_one_ways(
             .platform_2085
             .as_ref()
             .or(foundry.platform_oneway.as_ref()),
-        StageId::Stage1Foundry => foundry.platform_oneway.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.platform_oneway.as_ref(),
     };
 
     for (entity, plat, maybe_moving, is_elevator, is_elev_child, maybe_era) in &added {
@@ -3579,11 +3579,11 @@ fn decorate_added_boost_pads(
     added: Query<(Entity, &BoostPad), Added<BoostPad>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let tex = match campaign.active_stage {
+    let tex = match campaign.active_stage.art_stage() {
         StageId::Stage2Cryo => cryo.boost_pad.as_ref().or(foundry.boost_pad.as_ref()),
         StageId::Stage3OrbitalSpire => spire.boost_pad.as_ref().or(foundry.boost_pad.as_ref()),
         StageId::Stage4AegisPrime => spire.boost_pad.as_ref().or(foundry.boost_pad.as_ref()),
-        StageId::Stage1Foundry => foundry.boost_pad.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.boost_pad.as_ref(),
     };
     for (entity, pad) in &added {
         let size = pad.half_extents * 2.0;
@@ -3631,12 +3631,12 @@ fn decorate_added_jump_pads(
     added: Query<(Entity, &JumpPad), Added<JumpPad>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
-    let tex = match campaign.active_stage {
+    let is_cryo = campaign.active_stage.art_stage() == StageId::Stage2Cryo;
+    let tex = match campaign.active_stage.art_stage() {
         StageId::Stage2Cryo => cryo.jump_pad.as_ref().or(foundry.jump_pad.as_ref()),
         StageId::Stage3OrbitalSpire => spire.jump_pad.as_ref().or(foundry.jump_pad.as_ref()),
         StageId::Stage4AegisPrime => spire.jump_pad.as_ref().or(foundry.jump_pad.as_ref()),
-        StageId::Stage1Foundry => foundry.jump_pad.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.jump_pad.as_ref(),
     };
     for (entity, pad) in &added {
         let size = pad.half_extents * 2.0;
@@ -3902,11 +3902,11 @@ fn decorate_added_checkpoint_beacons(
     added: Query<(Entity, &CheckpointBeacon), Added<CheckpointBeacon>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let cp_tex = match campaign.active_stage {
+    let cp_tex = match campaign.active_stage.art_stage() {
         StageId::Stage2Cryo => cryo.checkpoint.as_ref().or(foundry.checkpoint.as_ref()),
         StageId::Stage3OrbitalSpire => spire.checkpoint.as_ref().or(foundry.checkpoint.as_ref()),
         StageId::Stage4AegisPrime => aegis.checkpoint.as_ref().or(foundry.checkpoint.as_ref()),
-        StageId::Stage1Foundry => foundry.checkpoint.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.checkpoint.as_ref(),
     };
     for (entity, _beacon) in &added {
         commands.entity(entity).with_children(|parent| {
@@ -4063,7 +4063,7 @@ fn decorate_added_breakable_walls(
     added: Query<(Entity, &BreakableWall), Added<BreakableWall>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let stage = campaign.active_stage;
+    let stage = campaign.active_stage.art_stage();
     let wall_tex = match stage {
         StageId::Stage2Cryo => cryo
             .breakable_wall
@@ -4077,7 +4077,7 @@ fn decorate_added_breakable_walls(
             .breakable_wall
             .as_ref()
             .or(foundry.breakable_wall.as_ref()),
-        StageId::Stage1Foundry => foundry.breakable_wall.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.breakable_wall.as_ref(),
     };
     for (entity, wall) in &added {
         let sp = if let Some(img) = wall_tex {
@@ -4087,7 +4087,7 @@ fn decorate_added_breakable_walls(
                     StageId::Stage2Cryo => Color::linear_rgb(1.10, 1.35, 1.55),
                     StageId::Stage3OrbitalSpire => Color::linear_rgb(1.20, 1.10, 1.45),
                     StageId::Stage4AegisPrime => Color::linear_rgb(1.32, 1.12, 1.05),
-                    StageId::Stage1Foundry => Color::linear_rgb(1.25, 1.15, 1.05),
+                    StageId::Prologue | StageId::Stage1Foundry => Color::linear_rgb(1.25, 1.15, 1.05),
                 },
                 custom_size: Some(wall.size),
                 image_mode: SpriteImageMode::Tiled {
@@ -4103,7 +4103,7 @@ fn decorate_added_breakable_walls(
                     StageId::Stage2Cryo => Color::srgb(0.20, 0.42, 0.62),
                     StageId::Stage3OrbitalSpire => Color::srgb(0.32, 0.24, 0.48),
                     StageId::Stage4AegisPrime => Color::srgb(0.42, 0.22, 0.24),
-                    StageId::Stage1Foundry => Color::srgb(0.32, 0.20, 0.16),
+                    StageId::Prologue | StageId::Stage1Foundry => Color::srgb(0.32, 0.20, 0.16),
                 },
                 custom_size: Some(wall.size),
                 ..default()
@@ -4118,7 +4118,7 @@ fn decorate_added_breakable_walls(
                         StageId::Stage2Cryo => LinearRgba::new(0.28, 0.88, 1.0, 1.0),
                         StageId::Stage3OrbitalSpire => LinearRgba::new(0.76, 0.34, 1.0, 1.0),
                         StageId::Stage4AegisPrime => LinearRgba::new(1.0, 0.36, 0.24, 1.0),
-                        StageId::Stage1Foundry => LinearRgba::new(1.0, 0.45, 0.14, 1.0),
+                        StageId::Prologue | StageId::Stage1Foundry => LinearRgba::new(1.0, 0.45, 0.14, 1.0),
                     },
                     intensity: 1.8,
                     radius: 130.0,
@@ -4132,7 +4132,7 @@ fn decorate_added_breakable_walls(
                     StageId::Stage2Cryo => Color::linear_rgb(0.45, 3.8, 5.4),
                     StageId::Stage3OrbitalSpire => Color::linear_rgb(3.6, 1.4, 5.8),
                     StageId::Stage4AegisPrime => Color::linear_rgb(5.2, 1.5, 0.45),
-                    StageId::Stage1Foundry => Color::linear_rgb(4.6, 1.9, 0.32),
+                    StageId::Prologue | StageId::Stage1Foundry => Color::linear_rgb(4.6, 1.9, 0.32),
                 };
                 for (y_off, rot) in [(-14.0, 0.45_f32), (0.0, -0.48), (14.0, 0.40)] {
                     parent.spawn((
@@ -4160,7 +4160,7 @@ fn decorate_added_timed_hazard_beams(
     added: Query<(Entity, &TimedHazardBeam), Added<TimedHazardBeam>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let stage = campaign.active_stage;
+    let stage = campaign.active_stage.art_stage();
     for (entity, beam) in &added {
         let size = beam.half_extents * 2.0;
         let beam_mat = vfx_materials.add(VfxEnergyMaterial {
@@ -4171,13 +4171,13 @@ fn decorate_added_timed_hazard_beams(
                     StageId::Stage2Cryo => Vec4::new(0.40, 3.6, 5.6, 0.96),
                     StageId::Stage3OrbitalSpire => Vec4::new(3.6, 1.2, 6.0, 0.98),
                     StageId::Stage4AegisPrime => Vec4::new(5.6, 1.35, 0.38, 0.98),
-                    StageId::Stage1Foundry => Vec4::new(5.2, 1.2, 0.32, 0.96),
+                    StageId::Prologue | StageId::Stage1Foundry => Vec4::new(5.2, 1.2, 0.32, 0.96),
                 },
                 color_b: match stage {
                     StageId::Stage2Cryo => Vec4::new(4.2, 5.6, 5.8, 1.0),
                     StageId::Stage3OrbitalSpire => Vec4::new(5.8, 5.0, 6.0, 1.0),
                     StageId::Stage4AegisPrime => Vec4::new(6.0, 4.8, 2.0, 1.0),
-                    StageId::Stage1Foundry => Vec4::new(5.8, 4.8, 2.4, 1.0),
+                    StageId::Prologue | StageId::Stage1Foundry => Vec4::new(5.8, 4.8, 2.4, 1.0),
                 },
             },
         });
@@ -4300,12 +4300,12 @@ fn decorate_added_spike_hazards(
     added: Query<(Entity, &SpikeHazard, Option<&PhaseEra>), Added<SpikeHazard>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let stage = campaign.active_stage;
+    let stage = campaign.active_stage.art_stage();
     let spike_tex = match stage {
         StageId::Stage2Cryo => cryo.spikes.as_ref().or(foundry.spikes.as_ref()),
         StageId::Stage3OrbitalSpire => spire.spikes.as_ref().or(foundry.spikes.as_ref()),
         StageId::Stage4AegisPrime => aegis.spikes.as_ref().or(foundry.spikes.as_ref()),
-        StageId::Stage1Foundry => foundry.spikes.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.spikes.as_ref(),
     };
     for (entity, spike, maybe_era) in &added {
         let era = maybe_era.copied().unwrap_or(PhaseEra::Both);
@@ -4314,7 +4314,7 @@ fn decorate_added_spike_hazards(
             StageId::Stage2Cryo => Color::linear_rgb(1.1, 1.35, 1.55),
             StageId::Stage3OrbitalSpire => Color::linear_rgb(1.40, 1.15, 1.75),
             StageId::Stage4AegisPrime => Color::linear_rgb(1.65, 1.05, 0.85),
-            StageId::Stage1Foundry => Color::linear_rgb(1.45, 1.05, 1.05),
+            StageId::Prologue | StageId::Stage1Foundry => Color::linear_rgb(1.45, 1.05, 1.05),
         };
         if let Some(img) = spike_tex {
             commands.entity(entity).insert((
@@ -4389,11 +4389,11 @@ fn decorate_added_wall_turrets(
     added: Query<(Entity, &WallTurret), Added<WallTurret>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let turret_tex = match campaign.active_stage {
+    let turret_tex = match campaign.active_stage.art_stage() {
         StageId::Stage2Cryo => cryo.turret.as_ref().or(foundry.turret.as_ref()),
         StageId::Stage3OrbitalSpire => spire.turret.as_ref().or(foundry.turret.as_ref()),
         StageId::Stage4AegisPrime => aegis.turret.as_ref().or(foundry.turret.as_ref()),
-        StageId::Stage1Foundry => foundry.turret.as_ref(),
+        StageId::Prologue | StageId::Stage1Foundry => foundry.turret.as_ref(),
     };
     for (entity, turret) in &added {
         commands.entity(entity).with_children(|parent| {
@@ -5738,7 +5738,7 @@ fn spawn_movement_particles(
     mut shake: ResMut<CameraShake>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let is_alpine = campaign.active_stage == StageId::Stage2Cryo;
+    let is_alpine = campaign.active_stage.art_stage() == StageId::Stage2Cryo;
 
     for ev in move_events.read() {
         match ev.kind {
@@ -6722,7 +6722,7 @@ fn update_stage_feature_visuals(
         return;
     }
     let t = time.elapsed_secs();
-    let stage = campaign.active_stage;
+    let stage = campaign.active_stage.art_stage();
     let is_cryo = stage == StageId::Stage2Cryo;
     let is_spire = stage == StageId::Stage3OrbitalSpire;
     let is_aegis = stage == StageId::Stage4AegisPrime;
@@ -7080,7 +7080,7 @@ fn update_ground_contact_shadows_and_molten_fx(
                 StageId::Stage4AegisPrime => {
                     Color::srgba(0.68 * glow, 0.36 * glow, 0.44 * glow, 0.88)
                 }
-                StageId::Stage1Foundry => Color::srgba(0.66 * glow, 0.48 * glow, 0.35 * glow, 0.90),
+                StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.66 * glow, 0.48 * glow, 0.35 * glow, 0.90),
             };
         } else {
             let shimmer = 0.90 + 0.10 * (t * 6.5 + flow.phase).sin();
@@ -7108,7 +7108,7 @@ fn update_ground_contact_shadows_and_molten_fx(
                     let rift_pulse = 0.14 + 0.16 * (0.5 + 0.5 * (t * 2.4 + flow.phase).sin());
                     Color::srgba(0.84 * shimmer, 0.36 * shimmer, 0.32 * shimmer, rift_pulse)
                 }
-                StageId::Stage1Foundry => {
+                StageId::Prologue | StageId::Stage1Foundry => {
                     Color::srgba(0.62 * shimmer, 0.46 * shimmer, 0.34 * shimmer, 0.58)
                 }
             };
@@ -7134,7 +7134,7 @@ fn spawn_ambient_foundry_embers(
     if embers.timer > 0.0 {
         return;
     }
-    let stage = campaign.active_stage;
+    let stage = campaign.active_stage.art_stage();
     embers.timer = match stage {
         StageId::Stage2Cryo => 0.042,
         StageId::Stage3OrbitalSpire => 0.11,
@@ -7147,7 +7147,7 @@ fn spawn_ambient_foundry_embers(
                 0.10
             }
         }
-        StageId::Stage1Foundry => 0.18,
+        StageId::Prologue | StageId::Stage1Foundry => 0.18,
     };
     embers.seed = embers.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
 
@@ -7243,7 +7243,7 @@ fn spawn_ambient_foundry_embers(
             let tilt = ((embers.seed & 0xFF) as f32 / 255.0) * std::f32::consts::TAU;
             (pos, Vec2::new(swirl_x, fall_y), col, sz, tilt)
         }
-        StageId::Stage1Foundry => {
+        StageId::Prologue | StageId::Stage1Foundry => {
             let pos = Vec2::new(cam_tf.translation.x + rx, cam_tf.translation.y + ry_raw * 90.0 - 175.0);
             let vel = Vec2::new((rx * 0.08).clamp(-18.0, 18.0), 34.0 + (embers.seed % 26) as f32);
             let col = if embers.seed.is_multiple_of(3) {
@@ -7497,7 +7497,7 @@ fn handle_combat_visual_events(
     mut shake: ResMut<CameraShake>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
-    let is_cryo = campaign.active_stage == StageId::Stage2Cryo;
+    let is_cryo = campaign.active_stage.art_stage() == StageId::Stage2Cryo;
 
     let spawn_ring = |commands: &mut Commands,
                       vfx_materials: &mut Assets<VfxEnergyMaterial>,
@@ -9580,7 +9580,7 @@ fn update_architect_warp_backdrop(
         ),
     >,
 ) {
-    if *state.get() == AppState::Paused || campaign.active_stage != StageId::Stage4AegisPrime {
+    if *state.get() == AppState::Paused || campaign.active_stage.art_stage() != StageId::Stage4AegisPrime {
         return;
     }
     let arch_phase = bosses
@@ -9909,7 +9909,7 @@ fn update_snowmobile_and_alpine_visuals(
 
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
     let speed = body.speed();
-    let is_alpine = campaign.active_stage == StageId::Stage2Cryo;
+    let is_alpine = campaign.active_stage.art_stage() == StageId::Stage2Cryo;
 
     if mounted && body.state == MovementState::Grounded && speed >= 110.0 {
         // Continuous Snowmobile rear snow-spray roostertail + turbo exhaust sparks!
@@ -10244,7 +10244,7 @@ fn update_stage3_sky_barge_fx(
         (Without<PixelWorldCamera>, Without<Stage3SkyBargeBackdrop>),
     >,
 ) {
-    if *state.get() == AppState::Paused || campaign.active_stage != StageId::Stage3OrbitalSpire {
+    if *state.get() == AppState::Paused || campaign.active_stage.art_stage() != StageId::Stage3OrbitalSpire {
         return;
     }
     let Ok(cam_tf) = cameras.single() else {

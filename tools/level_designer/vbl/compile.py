@@ -237,6 +237,10 @@ def compile_level(level: S.Level) -> list[WorldEntity]:
     boss_center: tuple[float, float] | None = None
     for room in level.rooms:
         where = f"room {room.index + 1} ({room.name})"
+        # Each room names its stretch of the level on the HUD.
+        add("ZoneLabel", (room.x0 * TILE, max(room.base_row * TILE, frame.world_min_y),
+                          room.x1 * TILE, min((room.top_row + 1) * TILE, frame.world_max_y)),
+            {"title": room.name.upper()}, f"zone{room.index}", where)
         for j, spec in enumerate(room.entities):
             ident = spec.get("type")
             if not ident:

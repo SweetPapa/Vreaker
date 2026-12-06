@@ -99,8 +99,12 @@ def cmd_build(args) -> int:
     print(f"wrote {out.relative_to(REPO)} ({len(ents)} entities: "
           + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + ")")
     print(f"wrote {png.relative_to(REPO)}")
-    print(f"play: VB_LEVEL_OVERRIDE=levels/designed/{level.id}.ldtk "
-          f"VB_LEVEL_OVERRIDE_STAGE={level.stage_slot} cargo run")
+    if level.id == "prologue":
+        print("play: cargo run, then pick PROLOGUE: THE UNDERCITY on the title screen")
+    else:
+        print(f"play: VB_LEVEL_OVERRIDE=levels/designed/{level.id}.ldtk "
+              f"VB_LEVEL_OVERRIDE_STAGE={level.stage_slot} cargo run   "
+              f"(then pick {'PROLOGUE' if level.stage_slot == 0 else f'STAGE {level.stage_slot}'})")
     return 1 if any(f.severity == "error" for f in findings) else 0
 
 
@@ -172,7 +176,7 @@ def cmd_new(args) -> int:
         f'title = "{args.id.replace("_", " ").upper()}"',
         'idea = "ONE SENTENCE: the single idea this level introduces, develops, twists and tests."',
         'theme = "foundry"',
-        "stage_slot = 1",
+        "stage_slot = 0",
         "arc = [" + ", ".join(f'"{b}"' for b in ARCS[args.act]) + "]",
         f"target_minutes = {sum(r[3] for r in rooms) / 60:.0f}",
         "",

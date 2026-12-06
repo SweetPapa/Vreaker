@@ -275,3 +275,74 @@ fn test_launch_markers_sit_on_the_right_screen_edge_in_whole_pixels() {
     assert!((pos - cam).x >= -half.x && (pos - cam).y < half.y && (pos - cam).y > half.y - 16.0);
     assert!((angle - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
 }
+
+/// Adding the Prologue's save slot must not wipe existing progress: a save written before it
+/// (4 slots, RON tuples) loads into Stages 1-4 with an empty Prologue slot.
+#[test]
+fn test_pre_prologue_saves_still_load() {
+    use crate::state::{CampaignSaveData, STAGE_SLOTS, StageId, parse_campaign_save};
+
+    let legacy = r#"(
+    stage1_cleared: true,
+    stage2_cleared: true,
+    stage3_cleared: true,
+    stage4_cleared: true,
+    last_diamond: Core,
+    stage_best_ranks: (Some("S"), Some("A"), Some("S"), Some("A")),
+    found_keepsakes: ((true, true, true), (true, true, false), (true, true, true), (true, true, true)),
+    total_playtime_secs: 3613.875,
+)"#;
+    let save = parse_campaign_save(legacy).expect("a pre-Prologue save still parses");
+    assert!(save.stage4_cleared && !save.prologue_cleared);
+    assert_eq!(save.stage_best_ranks[StageId::Stage1Foundry.index()].as_deref(), Some("S"));
+    assert_eq!(save.stage_best_ranks[StageId::Stage4AegisPrime.index()].as_deref(), Some("A"));
+    assert_eq!(save.stage_best_ranks[StageId::Prologue.index()], None);
+    assert_eq!(save.found_keepsakes[StageId::Stage2Cryo.index()], [true, true, false]);
+    assert_eq!(save.found_keepsakes[StageId::Prologue.index()], [false; 3]);
+    assert_eq!(save.total_playtime_secs, 3613.875);
+
+    // A current save round-trips, Prologue slot included.
+    let mut current = save.clone();
+    current.prologue_cleared = true;
+    current.stage_best_ranks[StageId::Prologue.index()] = Some("B".into());
+    current.found_keepsakes[StageId::Prologue.index()] = [true, false, false];
+    let text = ron::ser::to_string_pretty(&current, ron::ser::PrettyConfig::default()).unwrap();
+    let back: CampaignSaveData = parse_campaign_save(&text).expect("current saves parse");
+    assert_eq!(back, current);
+    assert_eq!(back.stage_best_ranks.len(), STAGE_SLOTS);
+
+    // A save from before ranks existed at all still loads.
+    let bare = "(stage1_cleared: true)";
+    let save = parse_campaign_save(bare).expect("missing fields default");
+    assert!(save.stage1_cleared);
+    assert!(save.stage_best_ranks.iter().all(Option::is_none));
+}
+
+#[test]
+fn test_story_trigger_zone_plays_its_beat_once_when_levy_enters() {
+    use crate::story::{StoryBeat, StoryCommsState, StoryTriggerZone};
+
+    let (mut app, _player) = open_stage(Vec2::new(0.0, 18.0));
+    app.world_mut().resource_mut::<StoryCommsState>().reset();
+    app.world_mut().spawn(StoryTriggerZone {
+        min: Vec2::new(-40.0, -10.0),
+        max: Vec2::new(40.0, 120.0),
+        beat: StoryBeat::PrologueBroadcast,
+    });
+    app.world_mut().spawn(StoryTriggerZone {
+        min: Vec2::new(900.0, -10.0),
+        max: Vec2::new(1000.0, 120.0),
+        beat: StoryBeat::PrologueMinaRoof,
+    });
+    step_fixed_ticks(&mut app, 2);
+
+    let comms = app.world().resource::<StoryCommsState>();
+    assert!(comms.triggered.contains(&StoryBeat::PrologueBroadcast), "Levy is inside this one");
+    assert!(!comms.triggered.contains(&StoryBeat::PrologueMinaRoof), "and nowhere near this one");
+    assert_eq!(comms.active_beat, Some(StoryBeat::PrologueBroadcast));
+    let lines_queued = comms.queue.len();
+
+    // Standing in it doesn't queue the beat again.
+    step_fixed_ticks(&mut app, 30);
+    assert!(app.world().resource::<StoryCommsState>().queue.len() <= lines_queued);
+}

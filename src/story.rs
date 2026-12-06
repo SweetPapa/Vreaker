@@ -86,7 +86,27 @@ pub enum StoryBeat {
     Stage4Relic3Key,
     BossArchitectIntro,
     BossArchitectDefeated,
+    PrologueIntro,
+    PrologueBroadcast,
+    PrologueMinaRoof,
+    PrologueRelicRibbon,
+    PrologueGatekeeper,
+    PrologueCleared,
 }
+
+impl StoryBeat {
+    /// Beats a level can place with a `StoryTrigger` entity, by the id in its `beat` field.
+    pub fn from_trigger_id(id: &str) -> Option<StoryBeat> {
+        match id.trim() {
+            "prologue_broadcast" => Some(StoryBeat::PrologueBroadcast),
+            "prologue_mina_roof" => Some(StoryBeat::PrologueMinaRoof),
+            _ => None,
+        }
+    }
+}
+
+/// The Prologue's single keepsake (the other two slots stay empty).
+pub const PROLOGUE_RELIC_NAMES: [&str; 3] = ["DAUGHTER'S BLUE HAIR RIBBON", "", ""];
 
 /// Named Stage 1 1700s keepsakes yanked through the time rift alongside Levy.
 pub const STAGE1_RELIC_NAMES: [&str; 3] = [
@@ -123,6 +143,7 @@ pub fn stage_relic_names(stage: StageId) -> &'static [&'static str; 3] {
         StageId::Stage2Cryo => &STAGE2_RELIC_NAMES,
         StageId::Stage3OrbitalSpire => &STAGE3_RELIC_NAMES,
         StageId::Stage4AegisPrime => &STAGE4_RELIC_NAMES,
+        StageId::Prologue => &PROLOGUE_RELIC_NAMES,
     }
 }
 
@@ -168,6 +189,7 @@ pub fn stage_relic_index_for_x(stage: StageId, x: f32) -> usize {
                 2
             }
         }
+        StageId::Prologue => 0,
     }
 }
 
@@ -186,6 +208,7 @@ pub fn relic_beat_for_stage(stage: StageId, idx: usize) -> StoryBeat {
         (StageId::Stage4AegisPrime, 0) => StoryBeat::Stage4Relic1Ring,
         (StageId::Stage4AegisPrime, 1) => StoryBeat::Stage4Relic2Wildflower,
         (StageId::Stage4AegisPrime, _) => StoryBeat::Stage4Relic3Key,
+        (StageId::Prologue, _) => StoryBeat::PrologueRelicRibbon,
     }
 }
 
@@ -429,6 +452,106 @@ pub fn script_for_beat(beat: StoryBeat) -> &'static [DialogueLine] {
             text: "The Architect's down—all Five Diamonds are resonating! The Temporal Gate is stabilizing, Levy—go home!",
             duration_secs: 5.8,
         }],
+        StoryBeat::PrologueIntro => &[
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "Hey—you in the coat. You just fell out of a hole in the sky onto my roof. You alive?",
+                duration_secs: 5.0,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Reckon so. Where's my horse? And what in God's name is that humming?",
+                duration_secs: 4.6,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Barnaby,
+                text: "Greetings! I am Unit-04. The humming is the city: picture a mill wheel that never stops turning. And is armed.",
+                duration_secs: 5.8,
+            },
+        ],
+        StoryBeat::PrologueBroadcast => &[
+            DialogueLine {
+                speaker: SpeakerId::Architect,
+                text: "CITIZENS OF SECTOR NINE. AN UNREGISTERED TEMPORAL ANOMALY HAS ENTERED THE UNDERCITY.",
+                duration_secs: 5.2,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Architect,
+                text: "IT CARRIES DIRECTORATE PROPERTY. SURRENDER IT AND YOUR RATION TIER RISES BY TWO. SHELTER IT AND YOU WILL BE CORRECTED.",
+                duration_secs: 6.4,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "That voice in the sky means me, doesn't it.",
+                duration_secs: 3.6,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "Congratulations, cowboy. You're the most wanted man in the slums. Keep moving.",
+                duration_secs: 4.8,
+            },
+        ],
+        StoryBeat::PrologueMinaRoof => &[
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "That rock in your arm is a Rift Diamond. There are four more, and the Directorate's sitting on every one.",
+                duration_secs: 5.8,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Can they get me home? I've a wife and little ones waiting supper on me.",
+                duration_secs: 4.8,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "Maybe. First we get you through the slum gate. It's just ahead.",
+                duration_secs: 4.4,
+            },
+        ],
+        StoryBeat::PrologueRelicRibbon => &[DialogueLine {
+            speaker: SpeakerId::Levy,
+            text: "My girl's blue hair ribbon. She tied it to my saber for luck the morning I rode out. Came through the hole with me.",
+            duration_secs: 6.4,
+        }],
+        StoryBeat::PrologueGatekeeper => &[
+            DialogueLine {
+                speaker: SpeakerId::Barnaby,
+                text: "Lockdown! The Directorate's gatekeepers have sealed the road out of the slums!",
+                duration_secs: 4.4,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Then I'll unseal it.",
+                duration_secs: 2.8,
+            },
+        ],
+        StoryBeat::PrologueCleared => &[
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "Gate's open. Next stop's the Foundry Citadel: the Forge Diamond's burning in its furnace.",
+                duration_secs: 5.2,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Then let's go fetch it. The sooner I'm home, the sooner I can forget this place.",
+                duration_secs: 4.8,
+            },
+        ],
+    }
+}
+
+/// A level-placed area (LDtk `StoryTrigger`) that plays `beat` the first time Levy enters it
+/// in a stage run. Levels put their story beats where the pacing has room for them.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct StoryTriggerZone {
+    pub min: Vec2,
+    pub max: Vec2,
+    pub beat: StoryBeat,
+}
+
+impl StoryTriggerZone {
+    pub fn contains(&self, p: Vec2) -> bool {
+        p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y
     }
 }
 
@@ -472,7 +595,8 @@ impl StoryCommsState {
             StoryBeat::Relic1Compass
             | StoryBeat::Stage2Relic1Horn
             | StoryBeat::Stage3Relic1Cup
-            | StoryBeat::Stage4Relic1Ring => self.found_relics[0] = true,
+            | StoryBeat::Stage4Relic1Ring
+            | StoryBeat::PrologueRelicRibbon => self.found_relics[0] = true,
             StoryBeat::Relic2Portrait
             | StoryBeat::Stage2Relic2Handkerchief
             | StoryBeat::Stage3Relic2Horse
@@ -494,6 +618,8 @@ impl StoryCommsState {
                 | StoryBeat::BossVex9Defeated
                 | StoryBeat::BossArchitectIntro
                 | StoryBeat::BossArchitectDefeated
+                | StoryBeat::PrologueGatekeeper
+                | StoryBeat::PrologueCleared
         ) {
             self.current = None;
             self.queue.clear();
@@ -576,6 +702,7 @@ impl Plugin for StoryPlugin {
                 FixedUpdate,
                 (
                     process_story_trigger_events,
+                    fire_story_trigger_zones,
                     detect_sanctum_boss_comms,
                     tick_story_comms,
                 )
@@ -595,6 +722,7 @@ fn intro_beat_for_stage(stage: StageId) -> StoryBeat {
         StageId::Stage2Cryo => StoryBeat::Stage2Intro,
         StageId::Stage3OrbitalSpire => StoryBeat::Stage3Intro,
         StageId::Stage4AegisPrime => StoryBeat::Stage4Intro,
+        StageId::Prologue => StoryBeat::PrologueIntro,
     }
 }
 
@@ -632,6 +760,23 @@ fn process_story_trigger_events(
     }
 }
 
+/// Plays a [`StoryTriggerZone`]'s beat when Levy is inside it (once per stage run: `trigger`
+/// ignores beats that already played).
+fn fire_story_trigger_zones(
+    zones: Query<&StoryTriggerZone>,
+    players: Query<&KinematicBody, With<Player>>,
+    mut comms: ResMut<StoryCommsState>,
+) {
+    let Ok(body) = players.single() else {
+        return;
+    };
+    for zone in &zones {
+        if zone.contains(body.position) && !comms.triggered.contains(&zone.beat) {
+            comms.trigger(zone.beat);
+        }
+    }
+}
+
 /// Fires the stage Boss confrontation as Levy crosses into the Boss Sanctum arena.
 fn detect_sanctum_boss_comms(
     campaign: Res<CampaignState>,
@@ -641,19 +786,15 @@ fn detect_sanctum_boss_comms(
     let Ok(body) = players.single() else {
         return;
     };
-    let threshold_x = match campaign.active_stage {
-        StageId::Stage1Foundry => 8605.0,
-        StageId::Stage2Cryo => 19160.0,
-        StageId::Stage3OrbitalSpire => 9180.0,
-        StageId::Stage4AegisPrime => 11240.0,
+    let (threshold_x, boss_beat) = match campaign.active_stage {
+        StageId::Stage1Foundry => (8605.0, StoryBeat::BossVulcanusIntro),
+        StageId::Stage2Cryo => (19160.0, StoryBeat::BossBorealisIntro),
+        StageId::Stage3OrbitalSpire => (9180.0, StoryBeat::BossVex9Intro),
+        StageId::Stage4AegisPrime => (11240.0, StoryBeat::BossArchitectIntro),
+        // The Prologue's Gatekeeper beat plays when its lockdown starts.
+        StageId::Prologue => return,
     };
     if body.position.x >= threshold_x {
-        let boss_beat = match campaign.active_stage {
-            StageId::Stage1Foundry => StoryBeat::BossVulcanusIntro,
-            StageId::Stage2Cryo => StoryBeat::BossBorealisIntro,
-            StageId::Stage3OrbitalSpire => StoryBeat::BossVex9Intro,
-            StageId::Stage4AegisPrime => StoryBeat::BossArchitectIntro,
-        };
         comms.trigger(boss_beat);
     }
 }

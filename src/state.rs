@@ -107,7 +107,22 @@ pub enum StageId {
     Stage2Cryo,
     Stage3OrbitalSpire,
     Stage4AegisPrime,
+    /// The tutorial level in Mina's undercity, played before Stage 1. It is built with the level
+    /// designer (`levels/prologue.toml`) and borrows the Foundry's art until the slum has its own.
+    Prologue,
 }
+
+/// Save-file slots per stage: Stages 1-4, then the Prologue (see [`StageId::index`]).
+pub const STAGE_SLOTS: usize = 5;
+
+/// The campaign in play order.
+pub const CAMPAIGN_ORDER: [StageId; 5] = [
+    StageId::Prologue,
+    StageId::Stage1Foundry,
+    StageId::Stage2Cryo,
+    StageId::Stage3OrbitalSpire,
+    StageId::Stage4AegisPrime,
+];
 
 /// Static metadata registry entry describing a playable campaign stage.
 #[derive(Debug, Clone, Copy)]
@@ -120,6 +135,18 @@ pub struct StageMeta {
     pub ldtk_path: &'static str,
     pub reward_diamond: AspectDiamond,
 }
+
+/// The Prologue's metadata. It sits outside [`STAGE_REGISTRY`], which lists the four Diamond
+/// stages. It awards no Diamond (Levy arrives with the Rift Diamond).
+pub const PROLOGUE_META: StageMeta = StageMeta {
+    id: StageId::Prologue,
+    number: 0,
+    short_name: "THE UNDERCITY",
+    full_title: "PROLOGUE: THE UNDERCITY",
+    boss_title: "SLUM GATEKEEPER",
+    ldtk_path: "levels/designed/prologue.ldtk",
+    reward_diamond: AspectDiamond::Rift,
+};
 
 /// Canonical multi-stage registry powering Stage Select, LDtk routing, music & rewards.
 pub const STAGE_REGISTRY: [StageMeta; 4] = [
@@ -168,16 +195,35 @@ impl StageId {
             StageId::Stage2Cryo => &STAGE_REGISTRY[1],
             StageId::Stage3OrbitalSpire => &STAGE_REGISTRY[2],
             StageId::Stage4AegisPrime => &STAGE_REGISTRY[3],
+            StageId::Prologue => &PROLOGUE_META,
         }
     }
 
+    /// Save-file slot. Stages 1-4 keep slots 0-3 from before the Prologue existed; the Prologue
+    /// is slot 4. For play order use [`CAMPAIGN_ORDER`].
     pub fn index(self) -> usize {
         match self {
             StageId::Stage1Foundry => 0,
             StageId::Stage2Cryo => 1,
             StageId::Stage3OrbitalSpire => 2,
             StageId::Stage4AegisPrime => 3,
+            StageId::Prologue => 4,
         }
+    }
+
+    /// The stage whose art, lighting and backdrop this stage uses. The Prologue borrows the
+    /// Foundry's until the undercity has a tileset of its own.
+    pub fn art_stage(self) -> StageId {
+        match self {
+            StageId::Prologue => StageId::Stage1Foundry,
+            other => other,
+        }
+    }
+
+    /// The stage that follows this one in the campaign, if any.
+    pub fn next_in_campaign(self) -> Option<StageId> {
+        let pos = CAMPAIGN_ORDER.iter().position(|&s| s == self)?;
+        CAMPAIGN_ORDER.get(pos + 1).copied()
     }
 
     pub fn ldtk_asset_path(self) -> &'static str {
@@ -204,6 +250,8 @@ impl StageId {
             StageId::Stage2Cryo => Vec2::new(-230.0, 412.0),
             StageId::Stage3OrbitalSpire => Vec2::new(-240.0, 136.0),
             StageId::Stage4AegisPrime => Vec2::new(-240.0, 56.0),
+            // Matches the PlayerSpawn compiled into `levels/designed/prologue.ldtk`.
+            StageId::Prologue => Vec2::new(-264.0, 20.0),
         }
     }
 }
@@ -306,13 +354,39 @@ pub struct CampaignSaveData {
     #[serde(default)]
     pub stage4_cleared: bool,
     #[serde(default)]
+    pub prologue_cleared: bool,
+    #[serde(default)]
     pub last_diamond: AspectDiamond,
-    #[serde(default)]
-    pub stage_best_ranks: [Option<String>; 4],
-    #[serde(default)]
-    pub found_keepsakes: [[bool; 3]; 4],
+    #[serde(default, deserialize_with = "stage_slots")]
+    pub stage_best_ranks: [Option<String>; STAGE_SLOTS],
+    #[serde(default, deserialize_with = "stage_slots")]
+    pub found_keepsakes: [[bool; 3]; STAGE_SLOTS],
     #[serde(default)]
     pub total_playtime_secs: f32,
+}
+
+/// Reads a per-stage save field. Saves written before the Prologue existed hold 4 slots
+/// (Stages 1-4); they load into slots 0-3 and the Prologue's slot starts empty.
+fn stage_slots<'de, D, T>(deserializer: D) -> Result<[T; STAGE_SLOTS], D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Slots<T> {
+        Current([T; STAGE_SLOTS]),
+        Legacy([T; 4]),
+    }
+    Ok(match Slots::<T>::deserialize(deserializer)? {
+        Slots::Current(all) => all,
+        Slots::Legacy([s1, s2, s3, s4]) => [s1, s2, s3, s4, T::default()],
+    })
+}
+
+/// Parses save-file text (see [`CampaignSaveData`]); `None` if it is unreadable.
+pub fn parse_campaign_save(text: &str) -> Option<CampaignSaveData> {
+    ron::from_str::<CampaignSaveData>(text).ok()
 }
 
 fn rank_tier(rank: &str) -> u8 {
@@ -334,9 +408,10 @@ pub struct CampaignState {
     pub stage2_cleared: bool,
     pub stage3_cleared: bool,
     pub stage4_cleared: bool,
+    pub prologue_cleared: bool,
     pub active_diamond: AspectDiamond,
-    pub stage_best_ranks: [Option<String>; 4],
-    pub found_keepsakes: [[bool; 3]; 4],
+    pub stage_best_ranks: [Option<String>; STAGE_SLOTS],
+    pub found_keepsakes: [[bool; 3]; STAGE_SLOTS],
     pub total_playtime_secs: f32,
 }
 
@@ -345,7 +420,7 @@ impl CampaignState {
     pub fn load_from_disk() -> Self {
         let path = Path::new(CAMPAIGN_SAVE_PATH);
         if let Ok(text) = std::fs::read_to_string(path)
-            && let Ok(save) = ron::from_str::<CampaignSaveData>(&text)
+            && let Some(save) = parse_campaign_save(&text)
         {
             let mut state = Self {
                 active_stage: StageId::Stage1Foundry,
@@ -353,6 +428,7 @@ impl CampaignState {
                 stage2_cleared: save.stage2_cleared,
                 stage3_cleared: save.stage3_cleared,
                 stage4_cleared: save.stage4_cleared,
+                prologue_cleared: save.prologue_cleared,
                 active_diamond: save.last_diamond,
                 stage_best_ranks: save.stage_best_ranks,
                 found_keepsakes: save.found_keepsakes,
@@ -377,6 +453,7 @@ impl CampaignState {
             stage2_cleared: self.stage2_cleared,
             stage3_cleared: self.stage3_cleared,
             stage4_cleared: self.stage4_cleared,
+            prologue_cleared: self.prologue_cleared,
             last_diamond: self.active_diamond,
             stage_best_ranks: self.stage_best_ranks.clone(),
             found_keepsakes: self.found_keepsakes,
@@ -463,6 +540,9 @@ impl CampaignState {
     /// Marks `stage` cleared and unlocks its boss's Aspect Diamond!
     pub fn mark_stage_cleared(&mut self, stage: StageId) {
         match stage {
+            StageId::Prologue => {
+                self.prologue_cleared = true;
+            }
             StageId::Stage1Foundry => {
                 self.stage1_cleared = true;
             }

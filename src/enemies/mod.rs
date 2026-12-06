@@ -1164,6 +1164,8 @@ fn update_player_checkpoint(
         return;
     }
     let stage_cps: &[(f32, Vec2, bool)] = match campaign.active_stage {
+        // Designed levels place CheckpointBeacons instead of using an x-position table.
+        StageId::Prologue => &[],
         StageId::Stage1Foundry => &[
             (335.0, Vec2::new(380.0, 56.0), false),
             (680.0, Vec2::new(720.0, 248.0), false),
@@ -1945,7 +1947,7 @@ fn update_lockdown_encounters(
 ) {
     let stage = campaign.active_stage;
     let gate_ring_rgb = match stage {
-        StageId::Stage1Foundry => [4.8, 0.55, 0.45],
+        StageId::Prologue | StageId::Stage1Foundry => [4.8, 0.55, 0.45],
         StageId::Stage2Cryo => [0.45, 3.8, 5.6],
         StageId::Stage3OrbitalSpire => [3.6, 1.4, 5.8],
         StageId::Stage4AegisPrime => [5.5, 1.55, 0.55],
@@ -2051,6 +2053,7 @@ fn update_lockdown_encounters(
                             StageId::Stage2Cryo => StoryBeat::BossBorealisIntro,
                             StageId::Stage3OrbitalSpire => StoryBeat::BossVex9Intro,
                             StageId::Stage4AegisPrime => StoryBeat::BossArchitectIntro,
+                            StageId::Prologue => StoryBeat::PrologueGatekeeper,
                         };
                         story_events.write(StoryTriggerEvent(intro_beat));
                     }
@@ -2103,6 +2106,12 @@ fn update_lockdown_encounters(
 
                         if enc.is_boss {
                             match stage {
+                                StageId::Prologue => {
+                                    story_events
+                                        .write(StoryTriggerEvent(StoryBeat::PrologueCleared));
+                                    status.banner_text =
+                                        "SLUM GATE OPEN  •  PROLOGUE CLEAR!".to_string();
+                                }
                                 StageId::Stage1Foundry => {
                                     story_events.write(StoryTriggerEvent(
                                         StoryBeat::BossVulcanusDefeated,

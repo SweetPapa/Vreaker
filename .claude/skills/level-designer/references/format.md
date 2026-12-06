@@ -24,7 +24,7 @@ stitched left to right into one world; `vbl.py build` compiles them into an LDtk
 | `title` | shown in previews |
 | `idea` | the single idea, in one sentence (principle 1) |
 | `theme` | biome label (`slum`, `foundry`, `cryo`, `spire`, `aegis`, ...); informational for now |
-| `stage_slot` | which stage slot `VB_LEVEL_OVERRIDE_STAGE` loads it into for playtests (1-4) |
+| `stage_slot` | which slot `VB_LEVEL_OVERRIDE_STAGE` loads it into for playtests. Default `0`, the Prologue slot: it has no stage-specific scripting (no hard-coded checkpoints or boss triggers), so a designed level plays exactly as compiled. `1`-`4` replace a Diamond stage and inherit its scripting |
 | `target_minutes` | planned length; the lint compares it with the rooms' `target_secs` |
 | `arc` | beats that must appear, in order. Default `["introduce","develop","twist","test"]`; Act 2 uses `["recap","arena","setpiece","boss"]` |
 | `base_row` | world row of the first room's bottom map row. Default `-3`, so a first room with 3 floor rows has its floor top at y = 0 |

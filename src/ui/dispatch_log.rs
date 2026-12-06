@@ -9,7 +9,10 @@ use super::{
     COLOR_TEXT_PRIMARY, MenuFocus,
 };
 use crate::state::{AppState, CAMPAIGN_ORDER, CampaignState, StageId};
-use crate::story::{SpeakerId, StoryBeat, beats_for_stage, script_for_beat, stage_relic_names};
+use crate::story::{
+    SpeakerId, StoryBeat, act_relic_names, beats_for_stage, keepsake_found, script_for_beat,
+    zone_keepsake_counts,
+};
 
 /// What a row of a Dispatch Log page shows.
 #[derive(Debug, Clone, PartialEq)]
@@ -67,14 +70,24 @@ pub(crate) fn campaign_dispatch_counts(campaign: &CampaignState) -> (usize, usiz
 pub(crate) fn build_dispatch_page(stage: StageId, campaign: &CampaignState) -> DispatchPage {
     let heard = |beat: StoryBeat| campaign.heard_dispatches.contains(&beat.id());
     let beats = beats_for_stage(stage);
-    let names = stage_relic_names(stage);
+    let last_act = stage.acts().len() - 1;
     let mut rows = Vec::new();
 
     for &beat in beats {
-        if let Some(slot) = beat.relic_slot() {
-            let found = heard(beat) || campaign.found_keepsakes[stage.index()][slot];
+        // A zone keepsake belongs to its last act; earlier acts have keepsakes of their own.
+        let keepsake = beat
+            .relic_slot()
+            .map(|slot| (last_act, slot))
+            .or_else(|| beat.act_keepsake().map(|(_, act, slot)| (act, slot)));
+        if let Some((act, slot)) = keepsake {
+            let found = heard(beat) || keepsake_found(campaign, stage, act, slot);
             let text = if found {
-                format!("KEEPSAKE: {}", names[slot])
+                format!("KEEPSAKE: {}", act_relic_names(stage, act)[slot])
+            } else if act < last_act {
+                format!(
+                    "KEEPSAKE: ???  (still hidden in {})",
+                    stage.act(act).title
+                )
             } else {
                 format!("KEEPSAKE: ???  (still hidden {})", keepsake_hint(stage, slot))
             };
@@ -101,7 +114,7 @@ pub(crate) fn build_dispatch_page(stage: StageId, campaign: &CampaignState) -> D
     }
 
     let heard_count = beats.iter().filter(|&&b| heard(b)).count();
-    let keepsake_total = names.iter().filter(|n| !n.is_empty()).count();
+    let keepsake_total = zone_keepsake_counts(campaign, stage).1;
     let keepsakes_found = rows
         .iter()
         .filter(|r| r.kind == RowKind::Keepsake { found: true })

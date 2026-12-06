@@ -94,11 +94,19 @@ pub enum StoryBeat {
     PrologueRelicRibbon,
     PrologueGatekeeper,
     PrologueCleared,
+    Foundry1Intro,
+    Foundry1Overlook,
+    Foundry1ForemanDoor,
+    Foundry1Lockdown,
+    Foundry1Relic1Whistle,
+    Foundry1Relic2Letter,
+    Foundry1Relic3Doll,
+    Foundry1Cleared,
 }
 
 impl StoryBeat {
     /// Every beat, for looking one up by its saved id.
-    pub const ALL: [StoryBeat; 31] = [
+    pub const ALL: [StoryBeat; 39] = [
         StoryBeat::Stage1Intro,
         StoryBeat::Relic1Compass,
         StoryBeat::Relic2Portrait,
@@ -130,6 +138,14 @@ impl StoryBeat {
         StoryBeat::PrologueRelicRibbon,
         StoryBeat::PrologueGatekeeper,
         StoryBeat::PrologueCleared,
+        StoryBeat::Foundry1Intro,
+        StoryBeat::Foundry1Overlook,
+        StoryBeat::Foundry1ForemanDoor,
+        StoryBeat::Foundry1Lockdown,
+        StoryBeat::Foundry1Relic1Whistle,
+        StoryBeat::Foundry1Relic2Letter,
+        StoryBeat::Foundry1Relic3Doll,
+        StoryBeat::Foundry1Cleared,
     ];
 
     /// The id this beat is saved under in the Dispatch Log.
@@ -157,9 +173,103 @@ impl StoryBeat {
         match id.trim() {
             "prologue_broadcast" => Some(StoryBeat::PrologueBroadcast),
             "prologue_mina_roof" => Some(StoryBeat::PrologueMinaRoof),
+            "foundry1_intro" => Some(StoryBeat::Foundry1Intro),
+            "foundry1_overlook" => Some(StoryBeat::Foundry1Overlook),
+            "foundry1_foreman" => Some(StoryBeat::Foundry1ForemanDoor),
             _ => None,
         }
     }
+
+    /// The save key ([`crate::state::ActMeta::id`]) of the act this beat belongs to, for beats
+    /// of an act that is not its zone's last. Such beats are not part of a zone clear.
+    pub fn act_id(self) -> Option<&'static str> {
+        match self {
+            StoryBeat::Foundry1Intro
+            | StoryBeat::Foundry1Overlook
+            | StoryBeat::Foundry1ForemanDoor
+            | StoryBeat::Foundry1Lockdown
+            | StoryBeat::Foundry1Relic1Whistle
+            | StoryBeat::Foundry1Relic2Letter
+            | StoryBeat::Foundry1Relic3Doll
+            | StoryBeat::Foundry1Cleared => Some(crate::state::FOUNDRY_ACTS[0].id),
+            _ => None,
+        }
+    }
+
+    /// `(zone, act index, slot)` for a keepsake beat of an act that is not its zone's last.
+    pub fn act_keepsake(self) -> Option<(StageId, usize, usize)> {
+        match self {
+            StoryBeat::Foundry1Relic1Whistle => Some((StageId::Stage1Foundry, 0, 0)),
+            StoryBeat::Foundry1Relic2Letter => Some((StageId::Stage1Foundry, 0, 1)),
+            StoryBeat::Foundry1Relic3Doll => Some((StageId::Stage1Foundry, 0, 2)),
+            _ => None,
+        }
+    }
+}
+
+/// Foundry Act 1's keepsakes, hidden off the main path of the smelter warrens.
+pub const FOUNDRY_ACT1_RELIC_NAMES: [&str; 3] = [
+    "SON'S WILLOW WHISTLE",
+    "SARAH'S FOLDED LETTER",
+    "CORN-HUSK DOLL",
+];
+
+/// The keepsake names of act `act` of `stage`. A zone's last act keeps the zone's keepsakes.
+pub fn act_relic_names(stage: StageId, act: usize) -> &'static [&'static str; 3] {
+    match (stage, act) {
+        (StageId::Stage1Foundry, 0) => &FOUNDRY_ACT1_RELIC_NAMES,
+        _ => stage_relic_names(stage),
+    }
+}
+
+/// The keepsake beat for slot `idx` of act `act` of `stage`.
+pub fn act_relic_beat(stage: StageId, act: usize, idx: usize) -> StoryBeat {
+    match (stage, act, idx) {
+        (StageId::Stage1Foundry, 0, 0) => StoryBeat::Foundry1Relic1Whistle,
+        (StageId::Stage1Foundry, 0, 1) => StoryBeat::Foundry1Relic2Letter,
+        (StageId::Stage1Foundry, 0, _) => StoryBeat::Foundry1Relic3Doll,
+        _ => relic_beat_for_stage(stage, idx),
+    }
+}
+
+/// A designed level's keepsake slot: its order along the level among all of the level's relics
+/// (the compiler emits relics left to right). `relic_xs` lists every relic's x in the level.
+pub fn relic_slot_by_order(relic_xs: impl IntoIterator<Item = f32>, x: f32) -> usize {
+    relic_xs
+        .into_iter()
+        .filter(|&other| other < x - 1.0)
+        .count()
+        .min(2)
+}
+
+/// Keepsakes found across all of `stage`'s acts, out of how many they hide.
+pub fn zone_keepsake_counts(campaign: &CampaignState, stage: StageId) -> (usize, usize) {
+    let mut found = 0;
+    let mut total = 0;
+    for act in 0..stage.acts().len() {
+        for (slot, name) in act_relic_names(stage, act).iter().enumerate() {
+            if name.is_empty() {
+                continue;
+            }
+            total += 1;
+            if keepsake_found(campaign, stage, act, slot) {
+                found += 1;
+            }
+        }
+    }
+    (found, total)
+}
+
+/// Whether keepsake `slot` of act `act` of `stage` has been found on this save.
+pub fn keepsake_found(campaign: &CampaignState, stage: StageId, act: usize, slot: usize) -> bool {
+    let acts = stage.acts();
+    if act + 1 >= acts.len() {
+        return campaign.found_keepsakes[stage.index()][slot.min(2)];
+    }
+    campaign
+        .act_records
+        .get(acts[act].id)
+        .is_some_and(|r| r.keepsakes[slot.min(2)])
 }
 
 /// The Prologue's single keepsake (the other two slots stay empty).
@@ -281,6 +391,14 @@ pub fn beats_for_stage(stage: StageId) -> &'static [StoryBeat] {
             StoryBeat::PrologueCleared,
         ],
         StageId::Stage1Foundry => &[
+            StoryBeat::Foundry1Intro,
+            StoryBeat::Foundry1Relic1Whistle,
+            StoryBeat::Foundry1Overlook,
+            StoryBeat::Foundry1Relic2Letter,
+            StoryBeat::Foundry1Relic3Doll,
+            StoryBeat::Foundry1ForemanDoor,
+            StoryBeat::Foundry1Lockdown,
+            StoryBeat::Foundry1Cleared,
             StoryBeat::Stage1Intro,
             StoryBeat::Relic1Compass,
             StoryBeat::Relic2Portrait,
@@ -327,10 +445,15 @@ pub fn backfill_heard_dispatches(campaign: &mut CampaignState) {
             continue;
         }
         for &beat in beats_for_stage(stage) {
-            let heard = match beat.relic_slot() {
-                Some(slot) => campaign.found_keepsakes[stage.index()][slot],
+            // Acts added after a save was made were never played on it.
+            if beat.act_id().is_some_and(|act| !campaign.is_act_cleared(act)) {
+                continue;
+            }
+            let heard = match (beat.relic_slot(), beat.act_keepsake()) {
+                (Some(slot), _) => campaign.found_keepsakes[stage.index()][slot],
+                (None, Some((zone, act, slot))) => keepsake_found(campaign, zone, act, slot),
                 // The snowmobile beat only plays on a route a clear may have skipped.
-                None => beat != StoryBeat::Stage2SnowmobileMount,
+                (None, None) => beat != StoryBeat::Stage2SnowmobileMount,
             };
             if heard {
                 campaign.heard_dispatches.insert(beat.id());
@@ -665,6 +788,91 @@ pub fn script_for_beat(beat: StoryBeat) -> &'static [DialogueLine] {
                 duration_secs: 2.8,
             },
         ],
+        StoryBeat::Foundry1Intro => &[
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "Freight lift's as far as I can get you. These are the smelter warrens, right under the Citadel.",
+                duration_secs: 5.4,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Barnaby,
+                text: "Caution: the furnace vents exhale on a schedule. Every three point four seconds. I counted.",
+                duration_secs: 5.2,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Like a blacksmith's bellows. I can walk past a bellows.",
+                duration_secs: 3.8,
+            },
+        ],
+        StoryBeat::Foundry1Overlook => &[
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "See those stacks? The Forge Diamond's down in the main furnace. It powers the whole Citadel.",
+                duration_secs: 5.4,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Then that's where I'm headed.",
+                duration_secs: 2.8,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "Through the foreman's crucible first. He runs these warrens, and he doesn't like visitors.",
+                duration_secs: 5.2,
+            },
+        ],
+        StoryBeat::Foundry1ForemanDoor => &[
+            DialogueLine {
+                speaker: SpeakerId::Barnaby,
+                text: "Thermal signature ahead. Large. Angry. Wearing a hard hat.",
+                duration_secs: 4.0,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Patch me up, then. I'll knock first.",
+                duration_secs: 3.0,
+            },
+        ],
+        StoryBeat::Foundry1Lockdown => &[
+            DialogueLine {
+                speaker: SpeakerId::Barnaby,
+                text: "Lockdown! The Slag Foreman has sealed the crucible. His crew is coming in shifts!",
+                duration_secs: 4.6,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Then I'll clock every one of 'em out.",
+                duration_secs: 3.0,
+            },
+        ],
+        StoryBeat::Foundry1Relic1Whistle => &[DialogueLine {
+            speaker: SpeakerId::Levy,
+            text: "My boy's willow whistle. He blew it till his ma hid it in my saddlebag. Never thought I'd miss the racket.",
+            duration_secs: 6.0,
+        }],
+        StoryBeat::Foundry1Relic2Letter => &[DialogueLine {
+            speaker: SpeakerId::Levy,
+            text: "Sarah's letter. Read it so often the folds wore through. 'Come home before the first snow.' I'm trying, darlin'.",
+            duration_secs: 6.4,
+        }],
+        StoryBeat::Foundry1Relic3Doll => &[DialogueLine {
+            speaker: SpeakerId::Levy,
+            text: "The corn-husk doll my girl made me for the road. Singed a little. Same as me.",
+            duration_secs: 4.8,
+        }],
+        StoryBeat::Foundry1Cleared => &[
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "Foreman's crew is scrap. The Citadel's gate is through the crucible, and Vulcanus is waiting at the top.",
+                duration_secs: 5.6,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "One furnace at a time.",
+                duration_secs: 2.6,
+            },
+        ],
         StoryBeat::PrologueCleared => &[
             DialogueLine {
                 speaker: SpeakerId::Mina,
@@ -736,15 +944,18 @@ impl StoryCommsState {
             | StoryBeat::Stage2Relic1Horn
             | StoryBeat::Stage3Relic1Cup
             | StoryBeat::Stage4Relic1Ring
-            | StoryBeat::PrologueRelicRibbon => self.found_relics[0] = true,
+            | StoryBeat::PrologueRelicRibbon
+            | StoryBeat::Foundry1Relic1Whistle => self.found_relics[0] = true,
             StoryBeat::Relic2Portrait
             | StoryBeat::Stage2Relic2Handkerchief
             | StoryBeat::Stage3Relic2Horse
-            | StoryBeat::Stage4Relic2Wildflower => self.found_relics[1] = true,
+            | StoryBeat::Stage4Relic2Wildflower
+            | StoryBeat::Foundry1Relic2Letter => self.found_relics[1] = true,
             StoryBeat::Relic3Locket
             | StoryBeat::Stage2Relic3Toy
             | StoryBeat::Stage3Relic3Journal
-            | StoryBeat::Stage4Relic3Key => self.found_relics[2] = true,
+            | StoryBeat::Stage4Relic3Key
+            | StoryBeat::Foundry1Relic3Doll => self.found_relics[2] = true,
             _ => {}
         }
         // High-priority Boss confrontation replaces any lingering chatter cleanly.
@@ -760,6 +971,8 @@ impl StoryCommsState {
                 | StoryBeat::BossArchitectDefeated
                 | StoryBeat::PrologueGatekeeper
                 | StoryBeat::PrologueCleared
+                | StoryBeat::Foundry1Lockdown
+                | StoryBeat::Foundry1Cleared
         ) {
             self.current = None;
             self.queue.clear();
@@ -880,16 +1093,29 @@ fn reset_story_on_stage_restart_or_switch(
     let switched = switches.read().last().map(|ev| ev.0);
     let restarted = restarts.read().next().is_some();
     if let Some(stage) = switched {
+        let act = if stage == campaign.active_stage {
+            campaign.active_act()
+        } else {
+            stage.acts().len() - 1
+        };
         comms.reset();
-        comms.trigger(intro_beat_for_stage(stage));
+        comms.trigger(intro_beat_for_act(stage, act));
     } else if restarted {
         comms.reset();
-        comms.trigger(intro_beat_for_stage(campaign.active_stage));
+        comms.trigger(intro_beat_for_act(campaign.active_stage, campaign.active_act()));
     }
 }
 
 fn trigger_stage_intro_once(campaign: Res<CampaignState>, mut comms: ResMut<StoryCommsState>) {
-    comms.trigger(intro_beat_for_stage(campaign.active_stage));
+    comms.trigger(intro_beat_for_act(campaign.active_stage, campaign.active_act()));
+}
+
+/// The dispatch that opens act `act` of `stage`.
+fn intro_beat_for_act(stage: StageId, act: usize) -> StoryBeat {
+    match (stage, act) {
+        (StageId::Stage1Foundry, 0) => StoryBeat::Foundry1Intro,
+        _ => intro_beat_for_stage(stage),
+    }
 }
 
 fn process_story_trigger_events(

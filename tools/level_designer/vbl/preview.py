@@ -107,12 +107,20 @@ def render(level: S.Level, reach: ReachResult, findings: list[Finding], out: Pat
     # Encounter zones
     for room in level.rooms:
         if room.encounter:
-            x0, y0 = to_px(room.x0, room.top_row + 1)
-            x1, _ = to_px(room.x1 - 1, room.top_row + 1)
-            _, y1 = to_px(room.x0, room.base_row)
             fill = (190, 18, 60, 40) if not room.encounter.get("boss") else (245, 158, 11, 40)
-            d.rectangle([x0, y0, x1 + s, y1], fill=fill, outline=(190, 18, 60, 160))
-            d.text((x0 + 3, y0 + 2), room.encounter.get("title", "ARENA"), fill=(255, 180, 190), font=f_small)
+            # A room can straddle a strip wrap: draw one box per strip it touches.
+            seg_start = room.x0
+            while seg_start < room.x1:
+                strip_end = col0 + ((seg_start - col0) // wrap_cols + 1) * wrap_cols
+                seg_end = min(room.x1, strip_end)
+                x0, y0 = to_px(seg_start, room.top_row + 1)
+                x1, _ = to_px(seg_end - 1, room.top_row + 1)
+                _, y1 = to_px(seg_start, room.base_row)
+                d.rectangle([x0, y0, x1 + s, y1], fill=fill, outline=(190, 18, 60, 160))
+                if seg_start == room.x0:
+                    d.text((x0 + 3, y0 + 2), room.encounter.get("title", "ARENA"),
+                           fill=(255, 180, 190), font=f_small)
+                seg_start = seg_end
 
     # Tiles
     for (c, r), t in level.tiles.items():

@@ -8482,14 +8482,18 @@ fn update_follow_camera(
     let retried_checkpoint = retries.read().next().is_some();
     if switched_stage.is_some() || restarted || retried_checkpoint {
         let base_spawn = if let Some(st) = switched_stage {
-            st.default_spawn()
+            if st == campaign.active_stage {
+                campaign.active_default_spawn()
+            } else {
+                st.default_spawn()
+            }
         } else if retried_checkpoint
             && checkpoint.0 != crate::player::DEFAULT_PLAYER_SPAWN
             && checkpoint.0.distance_squared(spawn_point.0) > 1.0
         {
             checkpoint.0
         } else if spawn_point.0 == crate::player::DEFAULT_PLAYER_SPAWN {
-            campaign.active_stage.default_spawn()
+            campaign.active_default_spawn()
         } else {
             spawn_point.0
         };

@@ -41,7 +41,7 @@ use crate::state::{
     AppState, AspectDiamond, CampaignState, EndingState, GameStateCommand, PlayerStocks,
     STAGE_REGISTRY, STARTING_PLAYER_STOCKS, StageId, StateTransitionSet,
 };
-use crate::story::{SpeakerId, StoryCommsState, stage_relic_names};
+use crate::story::{SpeakerId, StoryCommsState, act_relic_names};
 
 const COLOR_PANEL_BG: Color = Color::srgba(0.05, 0.07, 0.12, 0.92);
 const COLOR_OVERLAY_BG: Color = Color::srgba(0.02, 0.03, 0.06, 0.72);
@@ -152,6 +152,7 @@ enum MenuButtonAction {
     OpenDispatchLog,
     RetryCheckpoint,
     RestartStage,
+    ContinueToNextAct,
     CalibrateDpad,
     ReturnToTitle,
     Quit,
@@ -619,14 +620,7 @@ const TITLE_STAGE_BUTTONS: [(&str, &str, StageId, MenuButtonAction); 5] = [
 
 /// Keepsakes found in `stage`, out of how many it hides.
 fn title_keepsake_counts(stage: StageId, campaign: &CampaignState) -> (usize, usize) {
-    let names = crate::story::stage_relic_names(stage);
-    let total = names.iter().filter(|n| !n.is_empty()).count();
-    let found = campaign.found_keepsakes[stage.index()]
-        .iter()
-        .take(total)
-        .filter(|&&f| f)
-        .count();
-    (found, total)
+    crate::story::zone_keepsake_counts(campaign, stage)
 }
 
 /// A stage's saved progress in one line: best rank and keepsakes found.
@@ -2390,7 +2384,8 @@ fn spawn_victory_screen(
         stocks.continues_used,
     );
 
-    let relic_names = stage_relic_names(stage);
+    let act_clear = !campaign.is_final_act();
+    let relic_names = act_relic_names(stage, campaign.active_act());
     let keepsakes_summary: String = relic_names
         .iter()
         .enumerate()
@@ -2404,12 +2399,27 @@ fn spawn_victory_screen(
         .collect::<Vec<_>>()
         .join("   •   ");
 
-    let stage_header = if stage == StageId::Prologue {
+    let stage_header = if act_clear {
+        format!(
+            "ACT {} CLEAR!   •   RANK  {rank}",
+            campaign.active_act_meta().number
+        )
+    } else if stage == StageId::Prologue {
         format!("PROLOGUE CLEAR!   •   RANK  {rank}")
     } else {
         format!("STAGE {} CLEAR!   •   RANK  {rank}", stage.number())
     };
+    let next_act_line = if act_clear {
+        format!(
+            "{} DOWN  •  NEXT: {}",
+            campaign.active_act_meta().boss_title,
+            stage.act(campaign.active_act() + 1).title
+        )
+    } else {
+        String::new()
+    };
     let diamond_subtitle = match stage {
+        _ if act_clear => next_act_line.as_str(),
         StageId::Prologue => "THE RIFT DIAMOND IS AWAKE  •  THE SLUM GATE IS OPEN",
         StageId::Stage1Foundry => {
             "FORGE DIAMOND UNLOCKED  (1 / 4 ASPECT DIAMONDS)  •  VULCANUS DEFEATED"
@@ -2542,6 +2552,13 @@ fn spawn_victory_screen(
                 ));
 
                 let epilogue = match stage {
+                    _ if act_clear => {
+                        if score.relics_collected >= 3 {
+                            "MINA: \"Every keepsake in the warrens, and the Foreman's crew scrapped. The Citadel's next, cowboy.\""
+                        } else {
+                            "LEVY: \"Warrens are behind me. Next stop's the Citadel, and whatever's burning at the top of it.\""
+                        }
+                    }
                     StageId::Prologue => {
                         if score.relics_collected >= 1 {
                             "LEVY: \"Her ribbon's safe in my coat. Now point me at that Foundry.\""
@@ -2592,6 +2609,21 @@ fn spawn_victory_screen(
                 })
                 .with_children(|btns| {
                     match stage {
+                        _ if act_clear => {
+                            let next = stage.act(campaign.active_act() + 1);
+                            spawn_menu_button(
+                                btns,
+                                &format!("CONTINUE: {}  [ENTER / A]", next.title),
+                                MenuButtonAction::ContinueToNextAct,
+                                0,
+                            );
+                            spawn_menu_button(
+                                btns,
+                                &format!("REPLAY {}", campaign.active_act_meta().title),
+                                MenuButtonAction::RestartStage,
+                                1,
+                            );
+                        }
                         StageId::Prologue => {
                             spawn_menu_button(
                                 btns,
@@ -3298,6 +3330,9 @@ fn dispatch_menu_action(
         }
         MenuButtonAction::Resume => {
             state_commands.write(GameStateCommand::ResumeGame);
+        }
+        MenuButtonAction::ContinueToNextAct => {
+            state_commands.write(GameStateCommand::ContinueToNextAct);
         }
         MenuButtonAction::DisplayMode => {
             if let Ok(mut win) = primary_window.single_mut() {

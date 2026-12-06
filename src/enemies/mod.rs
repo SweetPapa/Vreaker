@@ -30,8 +30,8 @@ use crate::state::{
     StageId, StageRestartEvent, StageSwitchEvent,
 };
 use crate::story::{
-    StoryBeat, StoryCommsState, StoryTriggerEvent, relic_beat_for_stage, stage_relic_index_for_x,
-    stage_relic_names,
+    StoryBeat, StoryCommsState, StoryTriggerEvent, act_relic_beat, act_relic_names,
+    relic_slot_by_order, stage_relic_index_for_x,
 };
 
 /// Respawn delay in seconds after knocking an endless arena fighter into a Smash blast zone.
@@ -1278,6 +1278,7 @@ fn update_player_checkpoint(
     }
     let stage_cps: &[(f32, Vec2, bool)] = match campaign.active_stage {
         // Designed levels place CheckpointBeacons instead of using an x-position table.
+        _ if campaign.playing_designed_level() => &[],
         StageId::Prologue => &[],
         StageId::Stage1Foundry => &[
             (335.0, Vec2::new(380.0, 56.0), false),
@@ -1689,6 +1690,7 @@ fn update_snowmobile_lifecycle_and_ram(
 fn update_collectible_items(
     mut commands: Commands,
     campaign: Res<CampaignState>,
+    level_spawns: Option<Res<crate::level::StageDynamicSpawns>>,
     mut score: ResMut<ArenaScore>,
     mut status: ResMut<EncounterStatus>,
     mut players: Query<(Entity, &KinematicBody, &mut DamagePercent), With<Player>>,
@@ -1719,9 +1721,21 @@ fn update_collectible_items(
             CollectibleKind::SecretRelic => {
                 score.relics_collected += 1;
                 pct.0 = (pct.0 - 20.0).max(0.0);
-                let idx = stage_relic_index_for_x(campaign.active_stage, item.pos.x);
-                let keepsake = stage_relic_names(campaign.active_stage)[idx];
-                let beat = relic_beat_for_stage(campaign.active_stage, idx);
+                let (stage, act) = (campaign.active_stage, campaign.active_act());
+                let idx = match level_spawns.as_deref() {
+                    // Designed levels number their keepsakes left to right.
+                    Some(spawns) if campaign.playing_designed_level() => relic_slot_by_order(
+                        spawns
+                            .collectibles
+                            .iter()
+                            .filter(|(k, _)| *k == CollectibleKind::SecretRelic)
+                            .map(|(_, p)| p.x),
+                        item.pos.x,
+                    ),
+                    _ => stage_relic_index_for_x(stage, item.pos.x),
+                };
+                let keepsake = act_relic_names(stage, act)[idx];
+                let beat = act_relic_beat(stage, act, idx);
                 story_events.write(StoryTriggerEvent(beat));
                 status.banner_text = format!(
                     "1700s KEEPSAKE: {}  ({}/{})",
@@ -2050,6 +2064,11 @@ fn update_timed_hazard_beams(
     }
 }
 
+/// "ACT 1", "ACT 2", ... for banners.
+fn act_label(number: u8) -> String {
+    format!("ACT {number}")
+}
+
 /// Manages Lockdown Ambush Arenas and the End-of-Level Boss Chamber:
 /// slams shut laser gates, spawns waves of enemies, tracks clears, unlocks gates, and triggers Victory!
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
@@ -2101,11 +2120,17 @@ fn update_lockdown_encounters(
             let relics = comms
                 .as_deref()
                 .map_or([false; 3], |c| c.found_relics);
-            campaign.record_stage_stats(stage, rank, run_timer.elapsed_secs, relics);
-            if stage == StageId::Stage4AegisPrime {
-                state_commands.write(GameStateCommand::EnterEnding);
+            if !campaign.is_final_act() {
+                let act_id = campaign.active_act_meta().id;
+                campaign.record_act_clear(act_id, rank, run_timer.elapsed_secs, relics);
+                state_commands.write(GameStateCommand::ActCleared);
             } else {
-                state_commands.write(GameStateCommand::StageCleared);
+                campaign.record_stage_stats(stage, rank, run_timer.elapsed_secs, relics);
+                if stage == StageId::Stage4AegisPrime {
+                    state_commands.write(GameStateCommand::EnterEnding);
+                } else {
+                    state_commands.write(GameStateCommand::StageCleared);
+                }
             }
         }
     }
@@ -2174,6 +2199,9 @@ fn update_lockdown_encounters(
 
                     if enc.is_boss {
                         let intro_beat = match stage {
+                            StageId::Stage1Foundry if !campaign.is_final_act() => {
+                                StoryBeat::Foundry1Lockdown
+                            }
                             StageId::Stage1Foundry => StoryBeat::BossVulcanusIntro,
                             StageId::Stage2Cryo => StoryBeat::BossBorealisIntro,
                             StageId::Stage3OrbitalSpire => StoryBeat::BossVex9Intro,
@@ -2229,7 +2257,19 @@ fn update_lockdown_encounters(
                         // Restore -40% Smash damage (clamped at 0%) upon clearing an ambush!
                         player_pct.0 = (player_pct.0 - 40.0).max(0.0);
 
-                        if enc.is_boss {
+                        if enc.is_boss && !campaign.is_final_act() {
+                            // An act before the zone's last: its lockdown opens the next act.
+                            if stage == StageId::Stage1Foundry {
+                                story_events.write(StoryTriggerEvent(StoryBeat::Foundry1Cleared));
+                            }
+                            status.banner_text = format!(
+                                "{} DOWN  •  {} CLEAR!",
+                                campaign.active_act_meta().boss_title,
+                                act_label(campaign.active_act_meta().number)
+                            );
+                            status.banner_timer = 4.0;
+                            status.victory_delay_timer = Some(1.15);
+                        } else if enc.is_boss {
                             match stage {
                                 StageId::Prologue => {
                                     story_events

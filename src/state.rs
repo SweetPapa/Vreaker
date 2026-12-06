@@ -188,7 +188,116 @@ pub const STAGE_REGISTRY: [StageMeta; 4] = [
     },
 ];
 
+/// One playable level of a zone. A zone's acts play back to back: clearing an act moves on to
+/// the next, and clearing the last act clears the zone (and awards its Diamond).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ActMeta {
+    /// Stable id: the save key for this act's record, and the designed level's id.
+    pub id: &'static str,
+    pub number: u8,
+    pub title: &'static str,
+    pub ldtk_path: &'static str,
+    /// The lockdown that ends the act.
+    pub boss_title: &'static str,
+    /// Compiled by `tools/level_designer`: it places its own checkpoints, relics and final
+    /// heal, so the hand-built stages' x-position tables do not apply.
+    pub designed: bool,
+    /// Where Levy starts (matches the level's `PlayerSpawn`, which corrects it once loaded).
+    pub spawn: Vec2,
+}
+
+/// The Prologue is a single designed act.
+pub const PROLOGUE_ACTS: [ActMeta; 1] = [ActMeta {
+    id: "prologue",
+    number: 1,
+    title: "PROLOGUE: THE UNDERCITY",
+    ldtk_path: "levels/designed/prologue.ldtk",
+    boss_title: "SLUM GATEKEEPER",
+    designed: true,
+    spawn: Vec2::new(-264.0, 20.0),
+}];
+
+/// The Foundry zone: the designed smelter warrens, then the hand-built Citadel and Vulcanus.
+pub const FOUNDRY_ACTS: [ActMeta; 2] = [
+    ActMeta {
+        id: "foundry_act1",
+        number: 1,
+        title: "ACT 1: THE SMELTER WARRENS",
+        ldtk_path: "levels/designed/foundry_act1.ldtk",
+        boss_title: "SLAG FOREMAN",
+        designed: true,
+        spawn: Vec2::new(-264.0, 20.0),
+    },
+    ActMeta {
+        id: "foundry_act2",
+        number: 2,
+        title: "ACT 2: THE FOUNDRY CITADEL",
+        ldtk_path: "levels/demo_gym.ldtk",
+        boss_title: "IRON TITAN: VULCANUS",
+        designed: false,
+        spawn: Vec2::new(-240.0, 174.0),
+    },
+];
+
+const CRYO_ACTS: [ActMeta; 1] = [ActMeta {
+    id: "cryo_conduit",
+    number: 1,
+    title: "STAGE 2: THE CRYO CONDUIT",
+    ldtk_path: "levels/cryo_conduit.ldtk",
+    boss_title: "SUB-ZERO WARDEN: BOREALIS",
+    designed: false,
+    spawn: Vec2::new(-230.0, 412.0),
+}];
+
+const SPIRE_ACTS: [ActMeta; 1] = [ActMeta {
+    id: "orbital_spire",
+    number: 1,
+    title: "STAGE 3: THE ORBITAL SPIRE",
+    ldtk_path: "levels/stage3_orbital_spire.ldtk",
+    boss_title: "DIRECTORATE ACE: VEX-9",
+    designed: false,
+    spawn: Vec2::new(-240.0, 136.0),
+}];
+
+const AEGIS_ACTS: [ActMeta; 1] = [ActMeta {
+    id: "aegis_prime",
+    number: 1,
+    title: "STAGE 4: AEGIS PRIME (THE TEMPORAL FRACTURE)",
+    ldtk_path: "levels/stage4_aegis_prime.ldtk",
+    boss_title: "THE ARCHITECT",
+    designed: false,
+    spawn: Vec2::new(-240.0, 56.0),
+}];
+
+/// Saved result of an act that is not its zone's last (the last act's result is the zone's).
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActRecord {
+    #[serde(default)]
+    pub cleared: bool,
+    #[serde(default)]
+    pub best_rank: Option<String>,
+    #[serde(default)]
+    pub keepsakes: [bool; 3],
+}
+
 impl StageId {
+    /// The zone's acts in play order. The last one is the zone's original level.
+    pub fn acts(self) -> &'static [ActMeta] {
+        match self {
+            StageId::Prologue => &PROLOGUE_ACTS,
+            StageId::Stage1Foundry => &FOUNDRY_ACTS,
+            StageId::Stage2Cryo => &CRYO_ACTS,
+            StageId::Stage3OrbitalSpire => &SPIRE_ACTS,
+            StageId::Stage4AegisPrime => &AEGIS_ACTS,
+        }
+    }
+
+    /// Act `index` of this zone, clamped to its last act.
+    pub fn act(self, index: usize) -> &'static ActMeta {
+        let acts = self.acts();
+        &acts[index.min(acts.len() - 1)]
+    }
+
     pub fn meta(self) -> &'static StageMeta {
         match self {
             StageId::Stage1Foundry => &STAGE_REGISTRY[0],
@@ -366,6 +475,9 @@ pub struct CampaignSaveData {
     /// Ids of every story dispatch heard (`StoryBeat::id`), for the Dispatch Log.
     #[serde(default)]
     pub heard_dispatches: Vec<String>,
+    /// Results of acts that come before their zone's last, keyed by [`ActMeta::id`].
+    #[serde(default)]
+    pub act_records: std::collections::BTreeMap<String, ActRecord>,
 }
 
 /// Reads a per-stage save field. Saves written before the Prologue existed hold 4 slots
@@ -418,6 +530,12 @@ pub struct CampaignState {
     pub total_playtime_secs: f32,
     /// Ids of every story dispatch heard (`StoryBeat::id`), for the Dispatch Log.
     pub heard_dispatches: std::collections::BTreeSet<String>,
+    /// How many of the active zone's acts come after the one being played. Not saved. The
+    /// default, 0, is the zone's last act (its original level); choosing a zone from a menu
+    /// starts at its first act. Read the act through [`CampaignState::active_act`].
+    pub acts_ahead: usize,
+    /// Results of acts that come before their zone's last, keyed by [`ActMeta::id`].
+    pub act_records: std::collections::BTreeMap<String, ActRecord>,
 }
 
 impl CampaignState {
@@ -439,6 +557,8 @@ impl CampaignState {
                 found_keepsakes: save.found_keepsakes,
                 total_playtime_secs: save.total_playtime_secs,
                 heard_dispatches: save.heard_dispatches.into_iter().collect(),
+                acts_ahead: 0,
+                act_records: save.act_records,
             };
             if !state.is_diamond_unlocked(state.active_diamond) {
                 state.active_diamond = AspectDiamond::Rift;
@@ -467,6 +587,7 @@ impl CampaignState {
             found_keepsakes: self.found_keepsakes,
             total_playtime_secs: self.total_playtime_secs,
             heard_dispatches: self.heard_dispatches.iter().cloned().collect(),
+            act_records: self.act_records.clone(),
         };
         if let Ok(pretty) = ron::ser::to_string_pretty(&data, ron::ser::PrettyConfig::default()) {
             let _ = std::fs::write(path, pretty);
@@ -615,9 +736,76 @@ impl CampaignState {
             .count() as u32
     }
 
+    /// Index of the act being played in [`StageId::acts`].
+    pub fn active_act(&self) -> usize {
+        let len = self.active_stage.acts().len();
+        len - 1 - self.acts_ahead.min(len - 1)
+    }
+
+    /// The act being played.
+    pub fn active_act_meta(&self) -> &'static ActMeta {
+        self.active_stage.act(self.active_act())
+    }
+
+    /// Whether the act being played is its zone's last, so clearing it clears the zone.
+    pub fn is_final_act(&self) -> bool {
+        self.active_act() + 1 >= self.active_stage.acts().len()
+    }
+
+    /// Moves on to the zone's next act; `false` if this is already its last.
+    pub fn advance_act(&mut self) -> bool {
+        if self.is_final_act() {
+            return false;
+        }
+        self.acts_ahead = (self.active_stage.acts().len() - 1 - self.active_act()) - 1;
+        true
+    }
+
+    /// Where Levy starts the act being played.
+    pub fn active_default_spawn(&self) -> Vec2 {
+        self.active_act_meta().spawn
+    }
+
+    /// Whether the level being played was compiled by the level designer (see
+    /// [`ActMeta::designed`]).
+    pub fn playing_designed_level(&self) -> bool {
+        self.active_act_meta().designed
+    }
+
+    /// Whether the act with save key `act_id` has been cleared.
+    pub fn is_act_cleared(&self, act_id: &str) -> bool {
+        self.act_records.get(act_id).is_some_and(|r| r.cleared)
+    }
+
+    /// Records a cleared act that is not its zone's last: best rank and keepsakes found.
+    pub fn record_act_clear(&mut self, act_id: &str, rank: &str, elapsed_secs: f32, found: [bool; 3]) {
+        let record = self.act_records.entry(act_id.to_string()).or_default();
+        record.cleared = true;
+        let better = record
+            .best_rank
+            .as_deref()
+            .is_none_or(|prev| rank_tier(rank) > rank_tier(prev));
+        if better {
+            record.best_rank = Some(rank.to_string());
+        }
+        for (slot, &f) in record.keepsakes.iter_mut().zip(found.iter()) {
+            *slot |= f;
+        }
+        self.total_playtime_secs += elapsed_secs.max(0.0);
+    }
+
+    /// Selects act `act` of `stage` (see [`CampaignState::select_stage`]).
+    pub fn select_stage_act(&mut self, stage: StageId, act: usize) {
+        self.select_stage(stage);
+        let last = stage.acts().len() - 1;
+        self.acts_ahead = last - act.min(last);
+    }
+
     /// Selects `stage` as active, auto-equipping newly relevant Aspects on direct entry if needed.
+    /// Play starts at the zone's first act.
     pub fn select_stage(&mut self, stage: StageId) {
         self.active_stage = stage;
+        self.acts_ahead = stage.acts().len() - 1;
         if stage == StageId::Stage2Cryo && self.active_diamond == AspectDiamond::Rift {
             self.active_diamond = AspectDiamond::Forge;
         } else if stage == StageId::Stage3OrbitalSpire && self.active_diamond == AspectDiamond::Rift
@@ -650,6 +838,12 @@ pub enum GameStateCommand {
     RetryCheckpoint,
     TriggerGameOver,
     StageCleared,
+    /// An act that is not its zone's last was cleared: show its results.
+    ActCleared,
+    /// From an act's results: load the zone's next act.
+    ContinueToNextAct,
+    /// Start a specific act of a zone (Stage Select).
+    SelectStageActAndPlay(StageId, usize),
     EnterEnding,
     ReturnToTitle,
     QuitGame,
@@ -728,7 +922,7 @@ pub fn apply_game_state_commands(
                 changed = true;
             }
             GameStateCommand::SelectStageAndPlay(stage) => {
-                let stage_changed = campaign.active_stage != stage;
+                let stage_changed = campaign.active_stage != stage || campaign.active_act() != 0;
                 campaign.select_stage(stage);
                 stocks.reset_fresh();
                 if stage_changed {
@@ -782,6 +976,34 @@ pub fn apply_game_state_commands(
                 campaign.save_to_disk();
                 logical_state = AppState::Victory;
                 changed = true;
+            }
+            GameStateCommand::SelectStageActAndPlay(stage, act) => {
+                let act = act.min(stage.acts().len() - 1);
+                let changed_level = campaign.active_stage != stage || campaign.active_act() != act;
+                campaign.select_stage_act(stage, act);
+                stocks.reset_fresh();
+                if changed_level {
+                    switch_writer.write(StageSwitchEvent(stage));
+                } else {
+                    restart_writer.write(StageRestartEvent);
+                }
+                logical_state = AppState::Playing;
+                changed = true;
+            }
+            GameStateCommand::ActCleared => {
+                // The act's record was written when its lockdown fell; keep it on disk.
+                #[cfg(not(test))]
+                campaign.save_to_disk();
+                logical_state = AppState::Victory;
+                changed = true;
+            }
+            GameStateCommand::ContinueToNextAct => {
+                if campaign.advance_act() {
+                    stocks.reset_fresh();
+                    switch_writer.write(StageSwitchEvent(campaign.active_stage));
+                    logical_state = AppState::Playing;
+                    changed = true;
+                }
             }
             GameStateCommand::EnterEnding => {
                 let was_cleared = campaign.stage4_cleared;

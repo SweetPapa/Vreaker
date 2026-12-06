@@ -53,7 +53,7 @@ pub struct StageDynamicSpawns {
 
 /// Tracks which [`StageId`] is currently spawned into the ECS world.
 #[derive(Resource, Debug, Default)]
-struct LoadedLdtkStage(Option<StageId>);
+struct LoadedLdtkStage(Option<(StageId, usize)>);
 
 /// Ensures the player snaps cleanly onto the newly loaded stage's `PlayerSpawn` once its LDtk
 /// tiles finish hydrating, preventing gravity drift during async asset load frames.
@@ -111,11 +111,33 @@ pub fn stage_ldtk_path(
     }
 }
 
-fn spawn_stage_ldtk_world(commands: &mut Commands, asset_server: &AssetServer, stage: StageId) {
+/// The `.ldtk` asset path for act `act` of `stage`. A designer override replaces the target
+/// stage's first act.
+pub fn act_ldtk_path(
+    stage: StageId,
+    act: usize,
+    override_path: Option<&str>,
+    override_stage: Option<&str>,
+) -> String {
+    if act == 0 {
+        let path = stage_ldtk_path(stage, override_path, override_stage);
+        if path != stage.ldtk_asset_path() {
+            return path;
+        }
+    }
+    stage.act(act).ldtk_path.to_string()
+}
+
+fn spawn_stage_ldtk_world(
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    stage: StageId,
+    act: usize,
+) {
     let override_path = std::env::var(LEVEL_OVERRIDE_ENV).ok();
     let override_stage = std::env::var(LEVEL_OVERRIDE_STAGE_ENV).ok();
-    let path = stage_ldtk_path(stage, override_path.as_deref(), override_stage.as_deref());
-    if path != stage.ldtk_asset_path() {
+    let path = act_ldtk_path(stage, act, override_path.as_deref(), override_stage.as_deref());
+    if path != stage.act(act).ldtk_path {
         info!("Level override: loading '{path}' for {stage:?}");
     }
     let ldtk_handle = asset_server.load(path).into();
@@ -137,9 +159,14 @@ fn spawn_initial_ldtk_world(
     mut loaded: ResMut<LoadedLdtkStage>,
     mut pending_snap: ResMut<PendingStageSpawnSnap>,
 ) {
-    spawn_point.0 = campaign.active_stage.default_spawn();
-    spawn_stage_ldtk_world(&mut commands, &asset_server, campaign.active_stage);
-    loaded.0 = Some(campaign.active_stage);
+    spawn_point.0 = campaign.active_default_spawn();
+    spawn_stage_ldtk_world(
+        &mut commands,
+        &asset_server,
+        campaign.active_stage,
+        campaign.active_act(),
+    );
+    loaded.0 = Some((campaign.active_stage, campaign.active_act()));
     pending_snap.0 = true;
 }
 
@@ -147,6 +174,7 @@ fn spawn_initial_ldtk_world(
 fn handle_stage_switch(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
+    campaign: Res<CampaignState>,
     mut switches: MessageReader<StageSwitchEvent>,
     mut loaded: ResMut<LoadedLdtkStage>,
     mut pending_snap: ResMut<PendingStageSpawnSnap>,
@@ -204,7 +232,14 @@ fn handle_stage_switch(
     let Some(target_stage) = switches.read().last().map(|ev| ev.0) else {
         return;
     };
-    if loaded.0 == Some(target_stage) {
+    // The event names the zone; the campaign says which of its acts to load (a zone it has
+    // not selected loads its original level, its last act).
+    let target_act = if campaign.active_stage == target_stage {
+        campaign.active_act()
+    } else {
+        target_stage.acts().len() - 1
+    };
+    if loaded.0 == Some((target_stage, target_act)) {
         return;
     }
 
@@ -218,11 +253,11 @@ fn handle_stage_switch(
     *dynamic_spawns = StageDynamicSpawns::default();
     *telemetry = LastHitTelemetry::default();
     *score = ArenaScore::default();
-    spawn_point.0 = target_stage.default_spawn();
+    spawn_point.0 = target_stage.act(target_act).spawn;
     pending_snap.0 = true;
 
-    spawn_stage_ldtk_world(&mut commands, &asset_server, target_stage);
-    loaded.0 = Some(target_stage);
+    spawn_stage_ldtk_world(&mut commands, &asset_server, target_stage, target_act);
+    loaded.0 = Some((target_stage, target_act));
 }
 
 /// Converts an LDtk top-left rectangle `(px, width, height)` to Bevy world `(min, max)`.
@@ -813,7 +848,8 @@ fn hydrate_ldtk_entities(
                 let kind = parse_collectible_kind(string_field(inst, "kind", "core"));
                 let pre_boss_full = kind == CollectibleKind::HealCanister
                     && (bool_field(inst, "full_reset", false)
-                        || is_final_pre_boss_heal(campaign.active_stage, center.x));
+                        || (!campaign.playing_designed_level()
+                            && is_final_pre_boss_heal(campaign.active_stage, center.x)));
                 match kind {
                     CollectibleKind::EnergyCore => score.cores_total += 1,
                     CollectibleKind::SecretRelic => score.relics_total += 1,

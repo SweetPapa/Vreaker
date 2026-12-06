@@ -74,6 +74,7 @@ mod tests {
     mod audio_mix;
     mod boss_breakout;
     mod enemy_pursuit;
+    mod foundry_acts;
     mod level_designer;
     mod moveset_v2;
     mod playtest_fixes;

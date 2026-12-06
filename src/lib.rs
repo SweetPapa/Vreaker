@@ -7661,6 +7661,149 @@ SpriteSheetManifest(
         );
     }
 
+    /// Spawns a flat snowmobile run (ground, snowmobile checkpoint, staging pad, dismount zone at
+    /// x≈4100 and a blast zone) and returns the player already mounted at the staging pad.
+    fn setup_snowmobile_dismount_course(app: &mut App) -> Entity {
+        use crate::enemies::BlastZone;
+        use crate::physics::{
+            CheckpointBeacon, KinematicBody, ManualPlayerIntent, PlayerIntent, SnowmobileRider,
+            SnowmobileSpawn, SolidRect,
+        };
+
+        app.world_mut().write_message(GameStateCommand::StartGame);
+        app.update();
+
+        app.world_mut().spawn(SolidRect::from_min_max(
+            Vec2::new(3550.0, 16.0),
+            Vec2::new(4900.0, 40.0),
+        ));
+        app.world_mut().spawn(CheckpointBeacon::new_snowmobile(
+            3,
+            Vec2::new(3610.0, 40.0),
+        ));
+        app.world_mut().spawn(SnowmobileSpawn::new(Vec2::new(3680.0, 40.0)));
+        app.world_mut().spawn(crate::physics::SnowmobileDismountZone::new(
+            Vec2::new(4100.0, 100.0),
+            Vec2::new(68.0, 136.0),
+            Vec2::new(245.0, 470.0),
+        ));
+        app.world_mut().spawn(BlastZone {
+            min: Vec2::new(-360.0, -180.0),
+            max: Vec2::new(14980.0, 1100.0),
+            arena_center: Vec2::new(3680.0, 120.0),
+        });
+
+        let player = app
+            .world_mut()
+            .query_filtered::<Entity, With<crate::player::Player>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut().entity_mut(player).insert(ManualPlayerIntent);
+        {
+            let mut body = app.world_mut().get_mut::<KinematicBody>(player).unwrap();
+            body.position = Vec2::new(3595.0, 58.0);
+            body.velocity = Vec2::ZERO;
+            body.ground_speed = 0.0;
+        }
+        app.world_mut()
+            .get_mut::<PlayerIntent>(player)
+            .unwrap()
+            .move_axis = Vec2::new(1.0, 0.0);
+
+        step_fixed_ticks(app, 30);
+        assert!(
+            app.world().get::<SnowmobileRider>(player).unwrap().mounted,
+            "Player must board the snowmobile at the staging pad"
+        );
+        player
+    }
+
+    /// Right edge of the test course's dismount zone plus the snowmobile's half-width: a dismount
+    /// that happens later than this did not come from the zone.
+    const TEST_DISMOUNT_ZONE_LIMIT_X: f32 = 4100.0 + 34.0 + 16.0;
+
+    /// Rides forward for up to `max_ticks` and returns the position where the player came off the
+    /// snowmobile, or `None` if he was still riding.
+    fn ride_until_dismounted(app: &mut App, player: Entity, max_ticks: usize) -> Option<Vec2> {
+        use crate::physics::{KinematicBody, SnowmobileRider};
+        for _ in 0..max_ticks {
+            step_fixed_ticks(app, 1);
+            if !app.world().get::<SnowmobileRider>(player).unwrap().mounted {
+                return Some(app.world().get::<KinematicBody>(player).unwrap().position);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn test_snowmobile_dismount_fires_again_after_stock_loss_respawn() {
+        use crate::physics::{KinematicBody, SnowmobileRider};
+        use crate::state::PlayerStocks;
+
+        let mut app = headless_test_app();
+        let player = setup_snowmobile_dismount_course(&mut app);
+
+        // 1. First run: the dismount zone vaults Levy off the sled.
+        let first = ride_until_dismounted(&mut app, player, 240)
+            .expect("First pass through the dismount zone must put Levy back on foot");
+        assert!(first.x <= TEST_DISMOUNT_ZONE_LIMIT_X, "First dismount happened past the zone (x={:.1})", first.x);
+
+        // 2. He misses the landing after the vault and falls out of the stage: one stock lost,
+        //    and the snowmobile checkpoint respawns him mounted.
+        app.world_mut()
+            .get_mut::<KinematicBody>(player)
+            .unwrap()
+            .position = Vec2::new(4300.0, -240.0);
+        step_fixed_ticks(&mut app, 2);
+        assert_eq!(app.world().resource::<PlayerStocks>().remaining, 2);
+        assert!(
+            app.world().get::<SnowmobileRider>(player).unwrap().mounted,
+            "Stock-loss respawn at a snowmobile checkpoint must put Levy back on the sled"
+        );
+        app.world_mut()
+            .get_mut::<crate::player::PlayerRespawnState>(player)
+            .unwrap()
+            .active = false;
+
+        // 3. Second run: the same zone must dismount him again instead of leaving him stuck riding.
+        let second = ride_until_dismounted(&mut app, player, 240)
+            .expect("After a stock-loss respawn, the dismount zone must still put Levy back on foot");
+        assert!(
+            second.x <= TEST_DISMOUNT_ZONE_LIMIT_X,
+            "After a stock-loss respawn, Levy must come off at the dismount zone, not ride past it (x={:.1})",
+            second.x
+        );
+    }
+
+    #[test]
+    fn test_snowmobile_dismounts_when_jumping_over_the_zone() {
+        use crate::physics::{KinematicBody, MovementState};
+
+        let mut app = headless_test_app();
+        let player = setup_snowmobile_dismount_course(&mut app);
+
+        // A ramp jump carries Levy high above the dismount box (top at y=168).
+        {
+            let mut body = app.world_mut().get_mut::<KinematicBody>(player).unwrap();
+            body.position = Vec2::new(3900.0, 420.0);
+            body.velocity = Vec2::new(420.0, 0.0);
+            body.ground_speed = 420.0;
+            body.state = MovementState::Airborne;
+        }
+        let at = ride_until_dismounted(&mut app, player, 90)
+            .expect("Flying over the dismount zone must still put Levy back on foot");
+        assert!(
+            at.x <= TEST_DISMOUNT_ZONE_LIMIT_X,
+            "Flying over the zone must dismount Levy at the zone (x={:.1})",
+            at.x
+        );
+        assert!(
+            at.y > 168.0 + 18.0,
+            "This test must cross the zone's x-range above the box (y={:.1})",
+            at.y
+        );
+    }
+
     // -------------------------------------------------------------------------
     // Pass D — Stage 3 Live Lightning, Stage 4 Rift Overcharge & Distinct Openings
     // -------------------------------------------------------------------------

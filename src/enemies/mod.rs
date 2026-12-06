@@ -1363,11 +1363,14 @@ fn update_snowmobile_lifecycle_and_ram(
             }
 
             // 3. Dramatic Cliff Kicker Dismount Zone -> Heroic Vault + Unmanned Runaway Snowmobile!
+            // The zone acts as a vertical gate: a mounted rider who reaches its x-range comes off at
+            // any height (a ramp jump can carry him over the box), and it fires every time he
+            // arrives mounted. A stock-loss respawn puts him back on the sled without resetting
+            // `triggered`, so latching on it left him riding forever.
             for mut zone in &mut dismounts {
-                if zone.triggered {
-                    continue;
-                }
-                if zone.overlaps(body.position, body.half_extents) {
+                let gate_min_x = zone.center.x - zone.half_extents.x - body.half_extents.x;
+                let gate_max_x = zone.center.x + zone.half_extents.x + body.half_extents.x;
+                if (gate_min_x..=gate_max_x).contains(&body.position.x) {
                     zone.triggered = true;
                     let sled_pos = body.position + Vec2::new(14.0, -4.0);
                     rider.dismount(&mut body, 0.65);

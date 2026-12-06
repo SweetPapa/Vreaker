@@ -14,8 +14,20 @@ use crate::enemies::BlastZoneKoEvent;
 use crate::physics::{KinematicBody, MovementEvent, MovementFxKind, SnowmobileRider};
 use crate::player::Player;
 use crate::state::AppState;
+use crate::story::{StoryBeat, StoryCommsState};
 
-pub use music::{AudioSettings, MusicPlugin, MusicTrackId, MusicTracks};
+pub use music::{
+    AUDIO_SETTINGS_PATH, AudioSettings, AudioSettingsStore, BgmDuck, COMMS_DUCK_GAIN,
+    MusicPlugin, MusicTrackId, MusicTracks, PAUSE_DUCK_GAIN, bgm_channel_volume, bgm_duck_target,
+    step_bgm_duck,
+};
+
+/// Optional authored comms chime; when absent a two-tone chime is synthesized at startup.
+pub const COMMS_CHIME_PATH: &str = "audio/sfx/comms_chime.wav";
+
+/// Comms chime level relative to the (master-scaled) SFX bus. Kept high so the cue reads
+/// over combat: it is a UI prompt, not a gameplay sound.
+pub const COMMS_CHIME_GAIN: f32 = 0.90;
 
 /// Minimum cooldown (`70ms`) between identical combat SFX triggers to eliminate audio spam
 /// during multi-hit attacks (e.g. Hurricane Sword Spin / Cyclone hits).
@@ -23,6 +35,11 @@ pub const COMBAT_SFX_COOLDOWN_SECS: f32 = 0.070;
 
 /// Maximum overlapping hit sounds allowed within any `120ms` burst window.
 pub const MAX_CONCURRENT_HIT_SFX: usize = 3;
+
+/// Per-hit gains on the SFX bus (light hits fire on every multi-hit tick).
+pub const HIT_LIGHT_GAIN: f32 = 0.60;
+pub const HIT_HEAVY_GAIN: f32 = 0.78;
+pub const HAZARD_HIT_GAIN: f32 = 0.80;
 
 /// Per-key combat SFX cooldown gate, concurrent hit polyphony limiter, and deterministic
 /// `±8%` pitch-variation generator so combos sound crisp, weighty, and natural!
@@ -93,11 +110,35 @@ pub struct GameAudioAssets {
     pub collect_relic: Option<Handle<AudioSource>>,
     pub wall_break: Option<Handle<AudioSource>>,
     pub snowmobile_engine: Option<Handle<AudioSource>>,
+    pub comms_chime: Option<Handle<AudioSource>>,
 }
 
 /// Marker for the single looping subtle low-rumble Stage 2 Snowmobile engine player.
 #[derive(Component, Debug, Default)]
 struct SnowmobileEngineLoop;
+
+/// What the comms chime system saw last frame (dispatch visible + which beat).
+#[derive(Debug, Default, Clone, Copy)]
+struct CommsChimeTracker {
+    visible: bool,
+    beat: Option<StoryBeat>,
+}
+
+/// `true` when a comms dispatch has just opened: it became visible, or a different beat took
+/// over the banner (e.g. a boss intro pre-empting stage chatter).
+pub fn should_play_comms_chime(
+    prev_visible: bool,
+    prev_beat: Option<StoryBeat>,
+    now_visible: bool,
+    now_beat: Option<StoryBeat>,
+) -> bool {
+    now_visible && (!prev_visible || now_beat != prev_beat)
+}
+
+/// Snowmobile engine loop level: a quiet bed under the SFX bus, louder while boosting.
+pub fn snowmobile_engine_volume(settings: &AudioSettings, boosting: bool) -> f32 {
+    (settings.effective_sfx() * if boosting { 0.28 } else { 0.19 }).clamp(0.0, 0.35)
+}
 
 /// Plugin registering graceful Kenney SFX loading, procedural fallbacks, and looping BGM crossfades.
 pub struct GameAudioPlugin;
@@ -117,7 +158,7 @@ impl Plugin for GameAudioPlugin {
                 )
                     .run_if(in_state(AppState::Playing)),
             )
-            .add_systems(Update, sync_snowmobile_engine_audio);
+            .add_systems(Update, (sync_snowmobile_engine_audio, play_comms_chime));
     }
 }
 
@@ -418,6 +459,108 @@ fn load_sfx_with_procedural_fallback(
     sfx.snowmobile_engine = Some(audio_assets.add(AudioSource {
         bytes: engine_wav.into(),
     }));
+    sfx.comms_chime = Some(if Path::new("assets").join(COMMS_CHIME_PATH).exists() {
+        asset_server.load(COMMS_CHIME_PATH)
+    } else {
+        // Expected path: the chime is procedural unless someone drops in an authored file.
+        audio_assets.add(AudioSource {
+            bytes: synthesize_comms_chime_wav().into(),
+        })
+    });
+}
+
+/// Plays the radio chime once each time a comms dispatch opens during a stage. Skips while
+/// paused (so resuming never re-chimes) and resets outside `Playing` (Title clears comms).
+fn play_comms_chime(
+    mut commands: Commands,
+    state: Res<State<AppState>>,
+    comms: Option<Res<StoryCommsState>>,
+    sfx: Res<GameAudioAssets>,
+    settings: Res<AudioSettings>,
+    mut tracker: Local<CommsChimeTracker>,
+) {
+    let app_state = *state.get();
+    if app_state == AppState::Paused {
+        return;
+    }
+    let (visible, beat) = match comms.as_deref() {
+        Some(c) if app_state == AppState::Playing => (c.current.is_some(), c.active_beat),
+        _ => (false, None),
+    };
+    if should_play_comms_chime(tracker.visible, tracker.beat, visible, beat) {
+        play_sfx(
+            &mut commands,
+            &sfx.comms_chime,
+            settings.effective_sfx() * COMMS_CHIME_GAIN,
+        );
+    }
+    tracker.visible = visible;
+    tracker.beat = beat;
+}
+
+/// Writes a 16-bit mono PCM RIFF WAV around `samples`.
+fn pcm16_mono_wav(sample_rate: u32, samples: &[i16]) -> Vec<u8> {
+    let data_bytes = (samples.len() * 2) as u32;
+    let mut wav = Vec::with_capacity(44 + data_bytes as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+    wav.extend_from_slice(b"WAVE");
+    wav.extend_from_slice(b"fmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&sample_rate.to_le_bytes());
+    wav.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_bytes.to_le_bytes());
+    for s in samples {
+        wav.extend_from_slice(&s.to_le_bytes());
+    }
+    wav
+}
+
+/// Synthesizes the short two-tone "incoming transmission" radio chime (16-bit mono 22050 Hz):
+/// a soft squelch tick, then 880 Hz followed by 1320 Hz (a rising fifth), each a bright
+/// sine + 2nd harmonic with a fast attack and an exponential tail. About `0.26s` long.
+pub fn synthesize_comms_chime_wav() -> Vec<u8> {
+    const SAMPLE_RATE: u32 = 22_050;
+    const TOTAL_SECS: f32 = 0.26;
+    // (start, end, frequency) of the two tones.
+    const TONES: [(f32, f32, f32); 2] = [(0.020, 0.105, 880.0), (0.115, 0.260, 1320.0)];
+    const SQUELCH_SECS: f32 = 0.018;
+    const PEAK: f32 = 0.50;
+
+    let total = (TOTAL_SECS * SAMPLE_RATE as f32) as usize;
+    let mut noise_state: u32 = 0x1234_5678;
+    let mut samples = Vec::with_capacity(total);
+    for i in 0..total {
+        let t = i as f32 / SAMPLE_RATE as f32;
+        let mut value = 0.0_f32;
+
+        if t < SQUELCH_SECS {
+            // Deterministic LCG noise burst for the radio "key-up" click.
+            noise_state = noise_state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let noise = (noise_state >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0;
+            value += noise * 0.10 * (1.0 - t / SQUELCH_SECS);
+        }
+
+        for (start, end, freq) in TONES {
+            if t >= start && t < end {
+                let local = t - start;
+                let attack = (local / 0.004).min(1.0);
+                let release = ((end - t) / 0.012).min(1.0);
+                let decay = (-local * 14.0).exp();
+                let phase = std::f32::consts::TAU * freq * local;
+                let tone = 0.78 * phase.sin() + 0.22 * (2.0 * phase).sin();
+                value += tone * attack * release * decay * PEAK;
+            }
+        }
+
+        samples.push((value.clamp(-1.0, 1.0) * i16::MAX as f32) as i16);
+    }
+    pcm16_mono_wav(SAMPLE_RATE, &samples)
 }
 
 /// Synthesizes a clean, warm, seamless-loop subtle low-rumble Snowmobile engine loop (`64 Hz + 128 Hz`).
@@ -483,7 +626,7 @@ fn sync_snowmobile_engine_audio(
         return;
     };
 
-    let target_vol = (settings.sfx_volume * if boosting { 0.28 } else { 0.19 }).clamp(0.0, 0.35);
+    let target_vol = snowmobile_engine_volume(&settings, boosting);
     let target_speed = if boosting {
         1.26
     } else {
@@ -558,7 +701,7 @@ fn play_movement_sfx(
     mut gate: ResMut<SfxGateState>,
     mut move_events: MessageReader<MovementEvent>,
 ) {
-    let vol = settings.sfx_volume;
+    let vol = settings.effective_sfx();
     let now = time.elapsed_secs();
     for ev in move_events.read() {
         match ev.kind {
@@ -576,8 +719,9 @@ fn play_movement_sfx(
                 );
             }
             MovementFxKind::WallBounce => {
-                play_sfx(&mut commands, &sfx.ground_slam, vol * 0.90);
-                play_sfx(&mut commands, &sfx.hit_heavy, vol * 0.85);
+                // Two of the densest files in the set (-11.5 / -9.7 dB RMS) fire together here.
+                play_sfx(&mut commands, &sfx.ground_slam, vol * 0.70);
+                play_sfx(&mut commands, &sfx.hit_heavy, vol * 0.60);
             }
             MovementFxKind::Land => {
                 play_sfx(&mut commands, &sfx.land, vol * 0.55);
@@ -653,8 +797,8 @@ fn play_movement_sfx(
                 play_sfx(&mut commands, &sfx.jump_pad, vol);
             }
             MovementFxKind::LightningStrike => {
-                play_sfx(&mut commands, &sfx.arcane_erupt, vol * 0.95);
-                play_sfx(&mut commands, &sfx.ko_blast, vol * 0.55);
+                play_sfx(&mut commands, &sfx.arcane_erupt, vol * 0.80);
+                play_sfx(&mut commands, &sfx.ko_blast, vol * 0.50);
             }
             MovementFxKind::SingularityOvercharge => {
                 play_sfx(&mut commands, &sfx.collect_relic, vol * 0.95);
@@ -672,7 +816,7 @@ fn play_combat_visual_sfx(
     mut gate: ResMut<SfxGateState>,
     mut vis_events: MessageReader<CombatVisualEvent>,
 ) {
-    let vol = settings.sfx_volume;
+    let vol = settings.effective_sfx();
     let now = time.elapsed_secs();
     for ev in vis_events.read() {
         match ev {
@@ -854,7 +998,7 @@ fn play_combat_visual_sfx(
                     true,
                     false,
                     &sfx.counter_boom,
-                    vol * 1.05,
+                    vol * 0.80,
                 );
             }
             CombatVisualEvent::BlinkReticle { .. } => {
@@ -914,7 +1058,7 @@ fn play_combat_visual_sfx(
                     true,
                     false,
                     &sfx.ko_blast,
-                    vol * 1.05,
+                    vol * 0.90,
                 );
             }
             CombatVisualEvent::ShockwaveRing { .. } => {}
@@ -933,9 +1077,11 @@ fn play_combat_and_ko_sfx(
     mut shot_events: MessageReader<BusterShotEvent>,
     mut ko_events: MessageReader<BlastZoneKoEvent>,
 ) {
-    let vol = settings.sfx_volume;
+    let vol = settings.effective_sfx();
     let now = time.elapsed_secs();
     for ev in hit_events.read() {
+        // Hit files are the densest in the set (hit_heavy -9.7 dB RMS, hit_light -12.8 dB vs
+        // slash_light -31 dB) and fire on every multi-hit tick, so they sit well under unity.
         if ev.attacker == ev.target {
             play_gated_sfx(
                 &mut commands,
@@ -945,7 +1091,7 @@ fn play_combat_and_ko_sfx(
                 true,
                 true,
                 &sfx.hazard_hit,
-                vol,
+                vol * HAZARD_HIT_GAIN,
             );
         } else if ev.is_charged || ev.knockback_mag >= 300.0 {
             play_gated_sfx(
@@ -956,7 +1102,7 @@ fn play_combat_and_ko_sfx(
                 true,
                 true,
                 &sfx.hit_heavy,
-                vol,
+                vol * HIT_HEAVY_GAIN,
             );
         } else {
             play_gated_sfx(
@@ -967,7 +1113,7 @@ fn play_combat_and_ko_sfx(
                 true,
                 true,
                 &sfx.hit_light,
-                vol * 0.90,
+                vol * HIT_LIGHT_GAIN,
             );
         }
     }
@@ -999,7 +1145,17 @@ fn play_combat_and_ko_sfx(
     }
 
     for _ko in ko_events.read() {
-        play_sfx(&mut commands, &sfx.ko_blast, vol);
+        // Gated so a multi-KO (e.g. BREAKER ART) doesn't stack several 1.5s blasts at once.
+        play_gated_sfx(
+            &mut commands,
+            &mut gate,
+            now,
+            "ko_blast",
+            false,
+            false,
+            &sfx.ko_blast,
+            vol,
+        );
     }
 }
 

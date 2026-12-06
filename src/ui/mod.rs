@@ -3,6 +3,10 @@
 
 use std::path::Path;
 
+pub mod dev_capture;
+pub(crate) mod dispatch_log;
+pub mod fonts;
+
 use bevy::audio::Volume;
 use bevy::image::{ImageLoaderSettings, ImageSampler};
 use bevy::picking::hover::Hovered;
@@ -121,6 +125,8 @@ struct MenuFocus {
     index: usize,
     count: usize,
     show_moveset_guide: bool,
+    /// Page of the open Dispatch Log (an index into `CAMPAIGN_ORDER`), if it is open.
+    dispatch_log_page: Option<usize>,
     prev_cal_dpad: Vec2,
 }
 
@@ -142,6 +148,7 @@ enum MenuButtonAction {
     TapJump,
     SmashCharge,
     ToggleMovesetGuide,
+    OpenDispatchLog,
     RetryCheckpoint,
     RestartStage,
     CalibrateDpad,
@@ -356,6 +363,9 @@ pub struct GameUiPlugin;
 
 impl Plugin for GameUiPlugin {
     fn build(&self, app: &mut App) {
+        fonts::install_full_default_font(app);
+        dispatch_log::register(app);
+        dev_capture::register(app);
         app.init_resource::<UiAudioAssets>()
             .init_resource::<PromptIconAssets>()
             .init_resource::<StoryUiAssets>()
@@ -595,16 +605,97 @@ fn spawn_icon_if_present(
     }
 }
 
+const TITLE_STAGE_BUTTONS: [(&str, StageId, MenuButtonAction); 5] = [
+    ("PROLOGUE: THE UNDERCITY", StageId::Prologue, MenuButtonAction::PlayPrologue),
+    ("STAGE 1: IRON FOUNDRY", StageId::Stage1Foundry, MenuButtonAction::PlayStage1),
+    ("STAGE 2: CRYO CONDUIT", StageId::Stage2Cryo, MenuButtonAction::PlayStage2),
+    ("STAGE 3: ORBITAL SPIRE", StageId::Stage3OrbitalSpire, MenuButtonAction::PlayStage3),
+    ("STAGE 4: AEGIS PRIME", StageId::Stage4AegisPrime, MenuButtonAction::PlayStage4),
+];
+
+/// The small line under a title-menu stage button: saved best rank and keepsakes found.
+pub(crate) fn title_stage_badge(stage: StageId, campaign: &CampaignState) -> String {
+    let names = crate::story::stage_relic_names(stage);
+    let total = names.iter().filter(|n| !n.is_empty()).count();
+    let found = campaign.found_keepsakes[stage.index()]
+        .iter()
+        .take(total)
+        .filter(|&&f| f)
+        .count();
+    match campaign.stage_best_ranks[stage.index()].as_deref() {
+        Some(rank) => format!("BEST RANK {rank}  •  KEEPSAKES {found}/{total}"),
+        None if campaign.is_cleared(stage) => format!("CLEARED  •  KEEPSAKES {found}/{total}"),
+        None if stage == StageId::Stage4AegisPrime => "THE FINALE".to_string(),
+        None => "NOT CLEARED YET".to_string(),
+    }
+}
+
+/// Left/Right on the title menu jumps between the stage column (items 0-4) and the extras
+/// column (items 5-8), landing on the nearest row.
+pub(crate) fn title_column_jump(index: usize) -> usize {
+    if index < 5 { 5 + index.min(3) } else { index - 5 }
+}
+
+/// A title-menu stage button: the stage name with its saved rank and keepsakes beneath it.
+fn spawn_stage_button(
+    parent: &mut ChildSpawnerCommands,
+    label: &str,
+    badge: &str,
+    action: MenuButtonAction,
+    index: usize,
+) {
+    parent
+        .spawn((
+            UiButton,
+            Hovered::default(),
+            action,
+            MenuItemIndex(index),
+            Node {
+                width: Val::Px(400.0),
+                height: Val::Px(46.0),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(1.0),
+                border: UiRect::all(Val::Px(2.0)),
+                border_radius: BorderRadius::all(Val::Px(4.0)),
+                ..default()
+            },
+            BackgroundColor(COLOR_BTN_IDLE),
+            BorderColor::all(COLOR_BORDER_IDLE),
+        ))
+        .with_children(|btn| {
+            btn.spawn((
+                Text::new(label),
+                TextFont {
+                    font_size: FontSize::Px(16.0),
+                    ..default()
+                },
+                TextColor(COLOR_TEXT_PRIMARY),
+            ));
+            btn.spawn((
+                Text::new(badge),
+                TextFont {
+                    font_size: FontSize::Px(10.0),
+                    ..default()
+                },
+                TextColor(COLOR_ACCENT_AMBER.with_alpha(0.85)),
+            ));
+        });
+}
+
 fn spawn_title_screen(
     mut commands: Commands,
     mut focus: ResMut<MenuFocus>,
     icons: Res<PromptIconAssets>,
     story_ui: Res<StoryUiAssets>,
     dpad_cal: Res<DpadCalibration>,
+    campaign: Res<CampaignState>,
 ) {
     focus.index = 0;
-    focus.count = 8;
+    focus.count = 9;
     focus.show_moveset_guide = false;
+    focus.dispatch_log_page = None;
 
     commands
         .spawn((
@@ -678,58 +769,54 @@ fn spawn_title_screen(
                     TextColor(COLOR_ACCENT_AMBER),
                 ));
 
-                // Buttons container
+                // Two columns: the campaign on the left, everything else on the right. Up/Down
+                // walks all nine in order; Left/Right jumps between the columns.
                 card.spawn(Node {
-                    margin: UiRect::top(Val::Px(14.0)),
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(10.0),
+                    margin: UiRect::top(Val::Px(12.0)),
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::FlexStart,
+                    column_gap: Val::Px(18.0),
                     ..default()
                 })
-                .with_children(|btns| {
-                    spawn_menu_button(
-                        btns,
-                        "PROLOGUE: THE UNDERCITY  [ENTER / A]",
-                        MenuButtonAction::PlayPrologue,
-                        0,
-                    );
-                    spawn_menu_button(
-                        btns,
-                        "STAGE 1: IRON FOUNDRY",
-                        MenuButtonAction::PlayStage1,
-                        1,
-                    );
-                    spawn_menu_button(
-                        btns,
-                        "STAGE 2: CRYO CONDUIT",
-                        MenuButtonAction::PlayStage2,
-                        2,
-                    );
-                    spawn_menu_button(
-                        btns,
-                        "STAGE 3: ORBITAL SPIRE",
-                        MenuButtonAction::PlayStage3,
-                        3,
-                    );
-                    spawn_menu_button(
-                        btns,
-                        "STAGE 4: AEGIS PRIME  (FINALE!)",
-                        MenuButtonAction::PlayStage4,
-                        4,
-                    );
-                    spawn_menu_button(
-                        btns,
-                        "SMASH MOVESET & PAD MONITOR  [F1]",
-                        MenuButtonAction::ToggleMovesetGuide,
-                        5,
-                    );
-                    let cal_label = if dpad_cal.is_active() {
-                        "RE-CALIBRATE D-PAD  [F2]  (OK)"
-                    } else {
-                        "CALIBRATE D-PAD  [F2]"
-                    };
-                    spawn_menu_button(btns, cal_label, MenuButtonAction::CalibrateDpad, 6);
-                    spawn_menu_button(btns, "QUIT", MenuButtonAction::Quit, 7);
+                .with_children(|cols| {
+                    cols.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|btns| {
+                        for (i, (label, stage, action)) in TITLE_STAGE_BUTTONS.into_iter().enumerate() {
+                            let badge = title_stage_badge(stage, &campaign);
+                            spawn_stage_button(btns, label, &badge, action, i);
+                        }
+                    });
+                    cols.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|btns| {
+                        spawn_menu_button(
+                            btns,
+                            "MOVESET & PAD MONITOR  [F1]",
+                            MenuButtonAction::ToggleMovesetGuide,
+                            5,
+                        );
+                        let (heard, total) = dispatch_log::campaign_dispatch_counts(&campaign);
+                        spawn_menu_button(
+                            btns,
+                            &format!("DISPATCH LOG  ({heard}/{total})"),
+                            MenuButtonAction::OpenDispatchLog,
+                            6,
+                        );
+                        let cal_label = if dpad_cal.is_active() {
+                            "RE-CALIBRATE D-PAD  [F2]  (OK)"
+                        } else {
+                            "CALIBRATE D-PAD  [F2]"
+                        };
+                        spawn_menu_button(btns, cal_label, MenuButtonAction::CalibrateDpad, 7);
+                        spawn_menu_button(btns, "QUIT", MenuButtonAction::Quit, 8);
+                    });
                 });
             });
 
@@ -756,38 +843,71 @@ fn spawn_title_screen(
                     TextColor(COLOR_ACCENT_AMBER),
                 ));
 
-                for (label, pad_icon, key_icon, hint) in [
-                    ("MOVE / FAST-FALL", &icons.stick_l, &None, "Left Stick / D-Pad  |  WASD / Arrows"),
-                    ("JUMP / DOUBLE / WALL-JUMP", &icons.xbox_a, &icons.key_space, "A (Cross)  |  Space / Z"),
-                    ("RIFT SABER (3-HIT / TILTS)", &icons.xbox_x, &icons.key_j, "X  |  J / X  (Instant Combo + Up/Down/Air Slashes!)"),
-                    ("HEAVY / CHARGEABLE SMASH", &icons.stick_l, &icons.key_j, "Right Stick (C-Stick)  |  U / V  (Hold=155% Charge!)"),
-                    ("4-WAY SPECIALS / SWORD SPIN", &icons.xbox_b, &icons.key_k, "B  |  K / C  (Up-B=360° Spin, Down-B=Counter/Dive)"),
-                    ("RIFT BUSTER (HOLD=CHG)", &icons.xbox_rb, &icons.key_l, "RB / Y  |  L / Shift"),
-                    ("DASH / SPIN CHARGE", &icons.xbox_rt, &icons.key_e, "RT / R2  |  E / Ctrl"),
-                    ("SHIELD / ROLL / SPOT-DODGE", &icons.xbox_lb, &icons.key_q, "LB / LT + Dir  |  Q / F + Dir  (Config in Pause)"),
-                    ("CYCLE ASPECT DIAMOND", &icons.stick_l, &None, "L3 / LB(LT-Only)  |  R  (Rift / Forge / Stasis / Volt / Core)"),
-                    ("TAUNT / PAUSE", &icons.xbox_menu, &icons.key_esc, "Select=Taunt, Start=Pause  |  T / Esc"),
-                ] {
-                    legend
-                        .spawn(Node {
-                            flex_direction: FlexDirection::Row,
-                            align_items: AlignItems::Center,
-                            column_gap: Val::Px(8.0),
-                            ..default()
-                        })
-                        .with_children(|row| {
-                            spawn_icon_if_present(row, pad_icon, 20.0);
-                            spawn_icon_if_present(row, key_icon, 20.0);
-                            row.spawn((
-                                Text::new(format!("{:<26} {}", label, hint)),
-                                TextFont {
-                                    font_size: FontSize::Px(12.0),
-                                    ..default()
-                                },
-                                TextColor(COLOR_TEXT_MUTED),
-                            ));
-                        });
-                }
+                let rows = [
+                    ("MOVE / FAST-FALL", &icons.stick_l, &None, "L-Stick / D-Pad | WASD"),
+                    ("JUMP / WALL-JUMP", &icons.xbox_a, &icons.key_space, "A | Space / Z"),
+                    ("RIFT SABER", &icons.xbox_x, &icons.key_j, "X | J / X"),
+                    ("SMASH (HOLD=CHARGE)", &icons.stick_l, &icons.key_j, "R-Stick | U / V"),
+                    ("SPECIALS", &icons.xbox_b, &icons.key_k, "B | K / C"),
+                    ("RIFT BUSTER", &icons.xbox_rb, &icons.key_l, "RB / Y | L / Shift"),
+                    ("DASH / SPIN CHARGE", &icons.xbox_rt, &icons.key_e, "RT | E / Ctrl"),
+                    ("SHIELD / DODGE", &icons.xbox_lb, &icons.key_q, "LB / LT | Q / F"),
+                    ("CYCLE DIAMOND", &icons.stick_l, &None, "L3 | R"),
+                    ("TAUNT / PAUSE", &icons.xbox_menu, &icons.key_esc, "Select / Start | T / Esc"),
+                ];
+                legend
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        column_gap: Val::Px(28.0),
+                        ..default()
+                    })
+                    .with_children(|cols| {
+                        for half in rows.chunks(5) {
+                            cols.spawn(Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(4.0),
+                                ..default()
+                            })
+                            .with_children(|col| {
+                                for (label, pad_icon, key_icon, hint) in half {
+                                    col.spawn(Node {
+                                        flex_direction: FlexDirection::Row,
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(6.0),
+                                        ..default()
+                                    })
+                                    .with_children(|row| {
+                                        spawn_icon_if_present(row, pad_icon, 18.0);
+                                        if key_icon.is_some() {
+                                            spawn_icon_if_present(row, key_icon, 18.0);
+                                        } else if pad_icon.is_some() {
+                                            // Keeps the text column aligned with two-icon rows.
+                                            row.spawn(Node {
+                                                width: Val::Px(18.0),
+                                                ..default()
+                                            });
+                                        }
+                                        row.spawn((
+                                            Text::new(format!("{label:<20} {hint}")),
+                                            TextFont {
+                                                font_size: FontSize::Px(12.0),
+                                                ..default()
+                                            },
+                                            TextColor(COLOR_TEXT_MUTED),
+                                        ));
+                                    });
+                                }
+                            });
+                        }
+                    });
+                legend.spawn((
+                    Text::new("FULL MOVESET, AERIALS & SPECIALS: F1  •  REMAP CONTROLS IN PAUSE"),
+                    TextFont {
+                        font_size: FontSize::Px(11.0),
+                        ..default()
+                    },
+                    TextColor(COLOR_TEXT_PRIMARY.with_alpha(0.7)),
+                ));
             });
         });
 }
@@ -1658,6 +1778,7 @@ fn spawn_pause_overlay(
     focus.index = 0;
     focus.count = 14;
     focus.show_moveset_guide = false;
+    focus.dispatch_log_page = None;
     let is_borderless = primary_window
         .single()
         .is_ok_and(|w| !matches!(w.mode, WindowMode::Windowed));
@@ -2183,6 +2304,7 @@ fn spawn_game_over_screen(
     focus.index = 0;
     focus.count = 3;
     focus.show_moveset_guide = false;
+    focus.dispatch_log_page = None;
 
     let stage = campaign.active_stage;
 
@@ -2776,6 +2898,9 @@ fn dispatch_menu_action(
     state_commands: &mut MessageWriter<GameStateCommand>,
 ) {
     match action {
+        MenuButtonAction::OpenDispatchLog => {
+            focus.dispatch_log_page = Some(0);
+        }
         MenuButtonAction::PlayPrologue => {
             state_commands.write(GameStateCommand::SelectStageAndPlay(StageId::Prologue));
         }
@@ -2881,6 +3006,7 @@ fn handle_menu_keyboard_gamepad_nav(
     menu_input: Query<&ActionState<MenuAction>, With<MenuInput>>,
     buttons: Query<(&MenuItemIndex, &MenuButtonAction)>,
     mut state_commands: MessageWriter<GameStateCommand>,
+    app_state: Res<State<AppState>>,
 ) {
     if wizard.active {
         return;
@@ -2900,6 +3026,21 @@ fn handle_menu_keyboard_gamepad_nav(
         if actions.just_pressed(&MenuAction::Cancel) || actions.just_pressed(&MenuAction::Confirm) {
             focus.show_moveset_guide = false;
             play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
+        }
+        return;
+    }
+
+    if let Some(page) = focus.dispatch_log_page {
+        let pages = crate::state::CAMPAIGN_ORDER.len();
+        if actions.just_pressed(&MenuAction::Cancel) || actions.just_pressed(&MenuAction::Confirm) {
+            focus.dispatch_log_page = None;
+            play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
+        } else if actions.just_pressed(&MenuAction::Left) {
+            focus.dispatch_log_page = Some((page + pages - 1) % pages);
+            play_ui_sfx(&mut commands, &ui_audio.hover, audio_settings.effective_sfx());
+        } else if actions.just_pressed(&MenuAction::Right) {
+            focus.dispatch_log_page = Some((page + 1) % pages);
+            play_ui_sfx(&mut commands, &ui_audio.hover, audio_settings.effective_sfx());
         }
         return;
     }
@@ -2935,6 +3076,11 @@ fn handle_menu_keyboard_gamepad_nav(
     } else {
         0
     };
+    if step_dir != 0 && *app_state.get() == AppState::Title {
+        focus.index = title_column_jump(focus.index);
+        play_ui_sfx(&mut commands, &ui_audio.hover, audio_settings.effective_sfx());
+        return;
+    }
     if step_dir != 0 {
         let delta_f = (step_dir as f32) * 0.10;
         for (item_idx, action) in &buttons {
@@ -4299,6 +4445,7 @@ fn spawn_ending_screen(
     focus.index = 0;
     focus.count = 3;
     focus.show_moveset_guide = false;
+    focus.dispatch_log_page = None;
 
     let total_secs = campaign.total_playtime_secs.max(0.0);
     let mins = (total_secs / 60.0).floor() as u32;

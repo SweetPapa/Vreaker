@@ -346,3 +346,159 @@ fn test_story_trigger_zone_plays_its_beat_once_when_levy_enters() {
     step_fixed_ticks(&mut app, 30);
     assert!(app.world().resource::<StoryCommsState>().queue.len() <= lines_queued);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Dispatch Log (playtest 10:45: the biggest story reaction came from the static epilogue cards,
+// because mid-fight comms are easy to miss; and which keepsake was missing wasn't visible).
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn test_every_story_beat_has_a_saved_id_and_a_log_page() {
+    use crate::state::CAMPAIGN_ORDER;
+    use crate::story::{StoryBeat, beats_for_stage};
+
+    let mut seen = std::collections::HashSet::new();
+    for beat in StoryBeat::ALL {
+        assert!(seen.insert(beat), "{beat:?} listed twice in ALL");
+        assert_eq!(StoryBeat::from_id(&beat.id()), Some(beat));
+    }
+    let on_pages: Vec<StoryBeat> = CAMPAIGN_ORDER
+        .iter()
+        .flat_map(|&s| beats_for_stage(s).iter().copied())
+        .collect();
+    for beat in StoryBeat::ALL {
+        assert!(on_pages.contains(&beat), "{beat:?} has no Dispatch Log page");
+    }
+    assert_eq!(on_pages.len(), StoryBeat::ALL.len(), "each beat is on exactly one page");
+}
+
+#[test]
+fn test_dispatch_log_shows_heard_lines_and_hides_missing_keepsakes() {
+    use crate::state::{CampaignState, StageId};
+    use crate::story::{StoryBeat, script_for_beat};
+    use crate::ui::dispatch_log::{RowKind, build_dispatch_page};
+
+    let mut campaign = CampaignState::default();
+    let page = build_dispatch_page(StageId::Prologue, &campaign);
+    assert_eq!((page.heard, page.total), (0, 6));
+    assert!(page.rows.iter().all(|r| !matches!(r.kind, RowKind::Line(_))), "nothing heard yet");
+    assert!(page.rows.iter().any(|r| r.kind == RowKind::Keepsake { found: false } && r.text.contains("???")));
+
+    campaign.heard_dispatches.insert(StoryBeat::PrologueIntro.id());
+    campaign.heard_dispatches.insert(StoryBeat::PrologueRelicRibbon.id());
+    let page = build_dispatch_page(StageId::Prologue, &campaign);
+    assert_eq!(page.heard, 2);
+    let lines = page.rows.iter().filter(|r| matches!(r.kind, RowKind::Line(_))).count();
+    assert_eq!(
+        lines,
+        script_for_beat(StoryBeat::PrologueIntro).len() + script_for_beat(StoryBeat::PrologueRelicRibbon).len()
+    );
+    assert!(page.rows.iter().any(|r| r.text.contains("DAUGHTER'S BLUE HAIR RIBBON")));
+    assert!(page.summary.contains("KEEPSAKES 1/1"), "{}", page.summary);
+
+    // Keepsakes recorded on a clear count even if their lines were never logged; the one still
+    // missing says roughly where to look.
+    campaign.found_keepsakes[StageId::Stage2Cryo.index()] = [true, true, false];
+    let page = build_dispatch_page(StageId::Stage2Cryo, &campaign);
+    let keepsakes: Vec<_> = page
+        .rows
+        .iter()
+        .filter(|r| matches!(r.kind, RowKind::Keepsake { .. }))
+        .collect();
+    assert_eq!(keepsakes.len(), 3);
+    assert_eq!(keepsakes[2].kind, RowKind::Keepsake { found: false });
+    assert!(keepsakes[2].text.contains("late in the stage"), "{}", keepsakes[2].text);
+    assert!(page.summary.contains("KEEPSAKES 2/3"), "{}", page.summary);
+}
+
+#[test]
+fn test_heard_dispatches_are_recorded_into_the_campaign() {
+    use crate::state::CampaignState;
+    use crate::story::{StoryBeat, StoryCommsState};
+
+    let (mut app, _player) = open_stage(Vec2::new(0.0, 18.0));
+    app.world_mut()
+        .resource_mut::<StoryCommsState>()
+        .trigger(StoryBeat::PrologueBroadcast);
+    app.update();
+    let campaign = app.world().resource::<CampaignState>();
+    assert!(campaign.heard_dispatches.contains(&StoryBeat::PrologueBroadcast.id()));
+}
+
+#[test]
+fn test_an_old_finished_save_gets_a_filled_in_dispatch_log() {
+    use crate::state::{CampaignState, StageId};
+    use crate::story::{StoryBeat, backfill_heard_dispatches};
+    use crate::ui::dispatch_log::build_dispatch_page;
+
+    let mut campaign = CampaignState {
+        stage1_cleared: true,
+        stage2_cleared: true,
+        ..Default::default()
+    };
+    campaign.found_keepsakes[StageId::Stage2Cryo.index()] = [true, true, false];
+    backfill_heard_dispatches(&mut campaign);
+
+    let heard = |b: StoryBeat| campaign.heard_dispatches.contains(&b.id());
+    assert!(heard(StoryBeat::Stage1Intro) && heard(StoryBeat::BossVulcanusDefeated));
+    assert!(heard(StoryBeat::Stage2Relic2Handkerchief) && !heard(StoryBeat::Stage2Relic3Toy));
+    assert!(!heard(StoryBeat::Stage3Intro), "Stage 3 was never cleared");
+    assert!(!heard(StoryBeat::PrologueIntro), "nor was the Prologue");
+    assert_eq!(build_dispatch_page(StageId::Stage1Foundry, &campaign).heard, 3, "intro and boss beats; no keepsakes found");
+
+    // A save that already has a log is left alone.
+    let before = campaign.heard_dispatches.clone();
+    campaign.stage3_cleared = true;
+    backfill_heard_dispatches(&mut campaign);
+    assert_eq!(campaign.heard_dispatches, before);
+}
+
+#[test]
+fn test_capture_scripts_parse_and_reject_typos() {
+    use crate::ui::dev_capture::{CaptureStep, parse_capture_script};
+
+    let steps = parse_capture_script("wait 3; shot title ;log 1; close; stage 4; well; tp 10 -20; quit;")
+        .unwrap();
+    assert_eq!(
+        steps,
+        vec![
+            CaptureStep::Wait(3.0),
+            CaptureStep::Shot("title".into()),
+            CaptureStep::Log(1),
+            CaptureStep::Close,
+            CaptureStep::Stage(4),
+            CaptureStep::BesideWell,
+            CaptureStep::Teleport(Vec2::new(10.0, -20.0)),
+            CaptureStep::Quit,
+        ]
+    );
+    assert!(parse_capture_script("wiat 3").is_err());
+    assert!(parse_capture_script("stage 9").is_err());
+    assert!(parse_capture_script("tp 10").is_err());
+}
+
+#[test]
+fn test_title_menu_badges_and_column_jumps() {
+    use crate::state::{CampaignState, StageId};
+    use crate::ui::{title_column_jump, title_stage_badge};
+
+    let mut campaign = CampaignState {
+        stage2_cleared: true,
+        ..Default::default()
+    };
+    campaign.stage_best_ranks[StageId::Stage2Cryo.index()] = Some("A".into());
+    campaign.found_keepsakes[StageId::Stage2Cryo.index()] = [true, true, false];
+    assert_eq!(title_stage_badge(StageId::Stage2Cryo, &campaign), "BEST RANK A  •  KEEPSAKES 2/3");
+    assert_eq!(title_stage_badge(StageId::Prologue, &campaign), "NOT CLEARED YET");
+    campaign.prologue_cleared = true;
+    assert_eq!(title_stage_badge(StageId::Prologue, &campaign), "CLEARED  •  KEEPSAKES 0/1");
+
+    // Stages are items 0-4 on the left, extras 5-8 on the right.
+    assert_eq!(title_column_jump(0), 5);
+    assert_eq!(title_column_jump(4), 8);
+    assert_eq!(title_column_jump(6), 1);
+    for i in 0..9 {
+        assert!(title_column_jump(i) < 9);
+        assert_eq!(title_column_jump(title_column_jump(i)) == i, i != 4, "row {i}");
+    }
+}

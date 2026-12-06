@@ -10,7 +10,9 @@ use bevy::prelude::*;
 
 use crate::physics::KinematicBody;
 use crate::player::Player;
-use crate::state::{AppState, CampaignState, StageId, StageRestartEvent, StageSwitchEvent};
+use crate::state::{
+    AppState, CAMPAIGN_ORDER, CampaignState, StageId, StageRestartEvent, StageSwitchEvent,
+};
 
 /// Cast speakers with matching pixel-art portraits in `assets/ui/portraits/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -95,6 +97,61 @@ pub enum StoryBeat {
 }
 
 impl StoryBeat {
+    /// Every beat, for looking one up by its saved id.
+    pub const ALL: [StoryBeat; 31] = [
+        StoryBeat::Stage1Intro,
+        StoryBeat::Relic1Compass,
+        StoryBeat::Relic2Portrait,
+        StoryBeat::Relic3Locket,
+        StoryBeat::BossVulcanusIntro,
+        StoryBeat::BossVulcanusDefeated,
+        StoryBeat::Stage2Intro,
+        StoryBeat::Stage2SnowmobileMount,
+        StoryBeat::Stage2Relic1Horn,
+        StoryBeat::Stage2Relic2Handkerchief,
+        StoryBeat::Stage2Relic3Toy,
+        StoryBeat::BossBorealisIntro,
+        StoryBeat::BossBorealisDefeated,
+        StoryBeat::Stage3Intro,
+        StoryBeat::Stage3Relic1Cup,
+        StoryBeat::Stage3Relic2Horse,
+        StoryBeat::Stage3Relic3Journal,
+        StoryBeat::BossVex9Intro,
+        StoryBeat::BossVex9Defeated,
+        StoryBeat::Stage4Intro,
+        StoryBeat::Stage4Relic1Ring,
+        StoryBeat::Stage4Relic2Wildflower,
+        StoryBeat::Stage4Relic3Key,
+        StoryBeat::BossArchitectIntro,
+        StoryBeat::BossArchitectDefeated,
+        StoryBeat::PrologueIntro,
+        StoryBeat::PrologueBroadcast,
+        StoryBeat::PrologueMinaRoof,
+        StoryBeat::PrologueRelicRibbon,
+        StoryBeat::PrologueGatekeeper,
+        StoryBeat::PrologueCleared,
+    ];
+
+    /// The id this beat is saved under in the Dispatch Log.
+    pub fn id(self) -> String {
+        format!("{self:?}")
+    }
+
+    pub fn from_id(id: &str) -> Option<StoryBeat> {
+        Self::ALL.into_iter().find(|b| b.id() == id)
+    }
+
+    /// The keepsake slot (0-2) this beat reveals, if it is a keepsake beat.
+    pub fn relic_slot(self) -> Option<usize> {
+        CAMPAIGN_ORDER
+            .iter()
+            .flat_map(|&stage| (0..3).map(move |i| (stage, i)))
+            .find(|&(stage, i)| {
+                !stage_relic_names(stage)[i].is_empty() && relic_beat_for_stage(stage, i) == self
+            })
+            .map(|(_, i)| i)
+    }
+
     /// Beats a level can place with a `StoryTrigger` entity, by the id in its `beat` field.
     pub fn from_trigger_id(id: &str) -> Option<StoryBeat> {
         match id.trim() {
@@ -209,6 +266,89 @@ pub fn relic_beat_for_stage(stage: StageId, idx: usize) -> StoryBeat {
         (StageId::Stage4AegisPrime, 1) => StoryBeat::Stage4Relic2Wildflower,
         (StageId::Stage4AegisPrime, _) => StoryBeat::Stage4Relic3Key,
         (StageId::Prologue, _) => StoryBeat::PrologueRelicRibbon,
+    }
+}
+
+/// A stage's dispatches in the order they play, for the Dispatch Log.
+pub fn beats_for_stage(stage: StageId) -> &'static [StoryBeat] {
+    match stage {
+        StageId::Prologue => &[
+            StoryBeat::PrologueIntro,
+            StoryBeat::PrologueBroadcast,
+            StoryBeat::PrologueRelicRibbon,
+            StoryBeat::PrologueMinaRoof,
+            StoryBeat::PrologueGatekeeper,
+            StoryBeat::PrologueCleared,
+        ],
+        StageId::Stage1Foundry => &[
+            StoryBeat::Stage1Intro,
+            StoryBeat::Relic1Compass,
+            StoryBeat::Relic2Portrait,
+            StoryBeat::Relic3Locket,
+            StoryBeat::BossVulcanusIntro,
+            StoryBeat::BossVulcanusDefeated,
+        ],
+        StageId::Stage2Cryo => &[
+            StoryBeat::Stage2Intro,
+            StoryBeat::Stage2SnowmobileMount,
+            StoryBeat::Stage2Relic1Horn,
+            StoryBeat::Stage2Relic2Handkerchief,
+            StoryBeat::Stage2Relic3Toy,
+            StoryBeat::BossBorealisIntro,
+            StoryBeat::BossBorealisDefeated,
+        ],
+        StageId::Stage3OrbitalSpire => &[
+            StoryBeat::Stage3Intro,
+            StoryBeat::Stage3Relic1Cup,
+            StoryBeat::Stage3Relic2Horse,
+            StoryBeat::Stage3Relic3Journal,
+            StoryBeat::BossVex9Intro,
+            StoryBeat::BossVex9Defeated,
+        ],
+        StageId::Stage4AegisPrime => &[
+            StoryBeat::Stage4Intro,
+            StoryBeat::Stage4Relic1Ring,
+            StoryBeat::Stage4Relic2Wildflower,
+            StoryBeat::Stage4Relic3Key,
+            StoryBeat::BossArchitectIntro,
+            StoryBeat::BossArchitectDefeated,
+        ],
+    }
+}
+
+/// Saves from before the Dispatch Log have no heard dispatches. Clearing a stage plays all of
+/// its story beats except unfound keepsakes, so fill the log in from what the save records.
+pub fn backfill_heard_dispatches(campaign: &mut CampaignState) {
+    if !campaign.heard_dispatches.is_empty() {
+        return;
+    }
+    for stage in CAMPAIGN_ORDER {
+        if !campaign.is_cleared(stage) {
+            continue;
+        }
+        for &beat in beats_for_stage(stage) {
+            let heard = match beat.relic_slot() {
+                Some(slot) => campaign.found_keepsakes[stage.index()][slot],
+                // The snowmobile beat only plays on a route a clear may have skipped.
+                None => beat != StoryBeat::Stage2SnowmobileMount,
+            };
+            if heard {
+                campaign.heard_dispatches.insert(beat.id());
+            }
+        }
+    }
+}
+
+/// Copies every beat that has played this run into the campaign's saved Dispatch Log.
+fn record_heard_dispatches(comms: Res<StoryCommsState>, mut campaign: ResMut<CampaignState>) {
+    if !comms.is_changed() {
+        return;
+    }
+    for beat in &comms.triggered {
+        let id = beat.id();
+        if !campaign.heard_dispatches.contains(&id) {
+            campaign.heard_dispatches.insert(id);
+        }
     }
 }
 
@@ -712,7 +852,8 @@ impl Plugin for StoryPlugin {
             .add_systems(
                 Update,
                 handle_comms_skip_input.run_if(in_state(AppState::Playing)),
-            );
+            )
+            .add_systems(Update, record_heard_dispatches);
     }
 }
 

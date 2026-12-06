@@ -363,6 +363,9 @@ pub struct CampaignSaveData {
     pub found_keepsakes: [[bool; 3]; STAGE_SLOTS],
     #[serde(default)]
     pub total_playtime_secs: f32,
+    /// Ids of every story dispatch heard (`StoryBeat::id`), for the Dispatch Log.
+    #[serde(default)]
+    pub heard_dispatches: Vec<String>,
 }
 
 /// Reads a per-stage save field. Saves written before the Prologue existed hold 4 slots
@@ -413,6 +416,8 @@ pub struct CampaignState {
     pub stage_best_ranks: [Option<String>; STAGE_SLOTS],
     pub found_keepsakes: [[bool; 3]; STAGE_SLOTS],
     pub total_playtime_secs: f32,
+    /// Ids of every story dispatch heard (`StoryBeat::id`), for the Dispatch Log.
+    pub heard_dispatches: std::collections::BTreeSet<String>,
 }
 
 impl CampaignState {
@@ -433,10 +438,13 @@ impl CampaignState {
                 stage_best_ranks: save.stage_best_ranks,
                 found_keepsakes: save.found_keepsakes,
                 total_playtime_secs: save.total_playtime_secs,
+                heard_dispatches: save.heard_dispatches.into_iter().collect(),
             };
             if !state.is_diamond_unlocked(state.active_diamond) {
                 state.active_diamond = AspectDiamond::Rift;
             }
+            // Here rather than in a Startup system: the title screen is built before Startup.
+            crate::story::backfill_heard_dispatches(&mut state);
             return state;
         }
         Self::default()
@@ -458,6 +466,7 @@ impl CampaignState {
             stage_best_ranks: self.stage_best_ranks.clone(),
             found_keepsakes: self.found_keepsakes,
             total_playtime_secs: self.total_playtime_secs,
+            heard_dispatches: self.heard_dispatches.iter().cloned().collect(),
         };
         if let Ok(pretty) = ron::ser::to_string_pretty(&data, ron::ser::PrettyConfig::default()) {
             let _ = std::fs::write(path, pretty);
@@ -535,6 +544,17 @@ impl CampaignState {
         let prev = unlocked[(idx + unlocked.len() - 1) % unlocked.len()];
         self.active_diamond = prev;
         Some(prev)
+    }
+
+    /// Whether `stage` has been cleared on this save.
+    pub fn is_cleared(&self, stage: StageId) -> bool {
+        match stage {
+            StageId::Prologue => self.prologue_cleared,
+            StageId::Stage1Foundry => self.stage1_cleared,
+            StageId::Stage2Cryo => self.stage2_cleared,
+            StageId::Stage3OrbitalSpire => self.stage3_cleared,
+            StageId::Stage4AegisPrime => self.stage4_cleared,
+        }
     }
 
     /// Marks `stage` cleared and unlocks its boss's Aspect Diamond!
@@ -749,6 +769,9 @@ pub fn apply_game_state_commands(
                 changed = true;
             }
             GameStateCommand::TriggerGameOver => {
+                // Keep the dispatches heard on a failed run.
+                #[cfg(not(test))]
+                campaign.save_to_disk();
                 logical_state = AppState::GameOver;
                 changed = true;
             }
@@ -770,6 +793,8 @@ pub fn apply_game_state_commands(
                 changed = true;
             }
             GameStateCommand::ReturnToTitle => {
+                #[cfg(not(test))]
+                campaign.save_to_disk();
                 stocks.reset_fresh();
                 restart_writer.write(StageRestartEvent);
                 logical_state = AppState::Title;

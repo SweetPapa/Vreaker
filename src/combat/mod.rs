@@ -3788,10 +3788,12 @@ fn check_singularity_orb_overcharge_hits(
                     dir: Vec2::Y,
                 });
                 vis_events.write(CombatVisualEvent::CounterTrigger { pos: well.center });
+                // Levy's cyan, like the well's rim flash (`rendering::palette`), so the
+                // overcharge never reads as the orange Singularity Nova or a hazard.
                 vis_events.write(CombatVisualEvent::ShockwaveRing {
                     pos: well.center,
                     max_radius: 108.0,
-                    color_rgb: [5.8, 2.2, 0.55],
+                    color_rgb: [1.2, 5.4, 6.4],
                 });
             }
         }

@@ -1,0 +1,2919 @@
+{
+ "__header__": {
+  "fileType": "LDtk Project JSON",
+  "app": "LDtk",
+  "doc": "https://ldtk.io/json",
+  "schema": "https://ldtk.io/files/JSON_SCHEMA.json",
+  "appAuthor": "Sebastien 'deepnight' Benard",
+  "appVersion": "1.5.3",
+  "url": "https://ldtk.io"
+ },
+ "iid": "77e3c8e7-0a97-5e2e-80fe-694074937103",
+ "jsonVersion": "1.5.3",
+ "appBuildId": 473703,
+ "nextUid": 35,
+ "identifierStyle": "Capitalize",
+ "toc": [],
+ "worldLayout": "Free",
+ "worldGridWidth": 256,
+ "worldGridHeight": 256,
+ "defaultLevelWidth": 4864,
+ "defaultLevelHeight": 1240,
+ "defaultPivotX": 0,
+ "defaultPivotY": 0,
+ "defaultGridSize": 16,
+ "defaultEntityWidth": 16,
+ "defaultEntityHeight": 16,
+ "bgColor": "#0E0918",
+ "defaultLevelBgColor": "#140D22",
+ "minifyJson": false,
+ "externalLevels": false,
+ "exportTiled": false,
+ "simplifiedExport": false,
+ "imageExportMode": "None",
+ "exportLevelBg": true,
+ "pngFilePattern": null,
+ "backupOnSave": false,
+ "backupLimit": 10,
+ "backupRelPath": null,
+ "levelNamePattern": "Level_%idx",
+ "tutorialDesc": null,
+ "customCommands": [],
+ "flags": [],
+ "defs": {
+  "layers": [
+   {
+    "__type": "Entities",
+    "identifier": "Entities",
+    "type": "Entities",
+    "uid": 33,
+    "doc": null,
+    "uiColor": null,
+    "gridSize": 16,
+    "guideGridWid": 0,
+    "guideGridHei": 0,
+    "displayOpacity": 1,
+    "inactiveOpacity": 0.6,
+    "hideInList": false,
+    "hideFieldsWhenInactive": true,
+    "canSelectWhenInactive": true,
+    "renderInWorldView": true,
+    "pxOffsetX": 0,
+    "pxOffsetY": 0,
+    "parallaxFactorX": 0,
+    "parallaxFactorY": 0,
+    "parallaxScaling": true,
+    "requiredTags": [],
+    "excludedTags": [],
+    "autoTilesKilledByOtherLayerUid": null,
+    "uiFilterTags": [],
+    "useAsyncRender": false,
+    "intGridValues": [],
+    "intGridValuesGroups": [],
+    "autoRuleGroups": [],
+    "autoSourceLayerDefUid": null,
+    "tilesetDefUid": null,
+    "tilePivotX": 0,
+    "tilePivotY": 0,
+    "biomeFieldUid": null
+   }
+  ],
+  "entities": [
+   {
+    "identifier": "ArenaTransitHazard",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 1,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "BlastZone",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 2,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#9F1239",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "BoostPad",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 3,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "BossSpawn",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 4,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "BreakableWall",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 5,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#FB923C",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "CheckpointBeacon",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 6,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#38BDF8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "ChronoBell",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 7,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "CollapsingPlatform",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 8,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "Collectible",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 9,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#FDE047",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "DynamicBossPlatform",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 10,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "ElevatorShaft",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 11,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "EncounterZone",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 12,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#BE123C",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "EnemySpawn",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 13,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#FB7185",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "GravityFlipGate",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 14,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "JumpPad",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 15,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "LightningStrikeHazard",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 16,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "LoopSpline",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 17,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "LowGZone",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 18,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "MagRail",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 19,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "MovingPlatform",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 20,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "OneWayPlatform",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 21,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#FACC15",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "PlayerSpawn",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 22,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#33E0FF",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "SingularityWell",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 23,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "Slope",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 24,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#EAB308",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "SnowmobileDismountZone",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 25,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "SnowmobileSpawn",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 26,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "SolidBlock",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 27,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#F5F2EB",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "SpikeHazard",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 28,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#E11D48",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "TemporalPulseZone",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 29,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "TimedHazardBeam",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 30,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "WallTurret",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 31,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#F59E0B",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "WindZone",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 32,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   }
+  ],
+  "tilesets": [],
+  "enums": [],
+  "externalEnums": [],
+  "levelFields": []
+ },
+ "levels": [
+  {
+   "identifier": "Prologue",
+   "iid": "29b9d023-be10-574d-82bc-ef409ae021a1",
+   "uid": 34,
+   "worldX": 0,
+   "worldY": 0,
+   "worldDepth": 0,
+   "pxWid": 4864,
+   "pxHei": 1240,
+   "__bgColor": "#140D22",
+   "bgColor": null,
+   "useAutoIdentifier": false,
+   "bgRelPath": null,
+   "bgPos": null,
+   "bgPivotX": 0.5,
+   "bgPivotY": 0.5,
+   "__smartColor": "#E11D48",
+   "__bgPos": null,
+   "externalRelPath": null,
+   "fieldInstances": [],
+   "layerInstances": [
+    {
+     "__identifier": "Entities",
+     "__type": "Entities",
+     "__cWid": 304,
+     "__cHei": 77,
+     "__gridSize": 16,
+     "__opacity": 1,
+     "__pxTotalOffsetX": 0,
+     "__pxTotalOffsetY": 0,
+     "__tilesetDefUid": null,
+     "__tilesetRelPath": null,
+     "iid": "2c1a54b5-b510-55e5-bdce-2dc73ea34d56",
+     "levelId": 34,
+     "layerDefUid": 33,
+     "pxOffsetX": 0,
+     "pxOffsetY": 0,
+     "visible": true,
+     "optionalRules": [],
+     "intGridCsv": [],
+     "autoLayerTiles": [],
+     "seed": 208544,
+     "overrideTilesetUid": null,
+     "gridTiles": [],
+     "entityInstances": [
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        36,
+        66
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 584,
+       "__worldY": 1060,
+       "iid": "e2703f9a-11cf-52b0-bd63-8a6964d72f5c",
+       "width": 640,
+       "height": 48,
+       "defUid": 27,
+       "px": [
+        584,
+        1060
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        57,
+        64
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 920,
+       "__worldY": 1028,
+       "iid": "182bf27c-92b3-5011-bdc9-02683e847666",
+       "width": 32,
+       "height": 32,
+       "defUid": 27,
+       "px": [
+        920,
+        1028
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        36,
+        64
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 584,
+       "__worldY": 1028,
+       "iid": "b2057ba4-b355-549e-b199-bfd07cc46ab6",
+       "width": 144,
+       "height": 32,
+       "defUid": 27,
+       "px": [
+        584,
+        1028
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        46,
+        64
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 744,
+       "__worldY": 1028,
+       "iid": "f4638de5-ce19-57d9-96a9-5c7d02dd064a",
+       "width": 16,
+       "height": 32,
+       "defUid": 27,
+       "px": [
+        744,
+        1028
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        48,
+        61
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 776,
+       "__worldY": 980,
+       "iid": "61810b70-a1c5-5a21-8277-6cfc9f1788af",
+       "width": 128,
+       "height": 80,
+       "defUid": 27,
+       "px": [
+        776,
+        980
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        2,
+        61
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 40,
+       "__worldY": 980,
+       "iid": "46276f20-9f2f-5eed-96ff-81fc90f431c5",
+       "width": 688,
+       "height": 48,
+       "defUid": 27,
+       "px": [
+        40,
+        980
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        60,
+        61
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 968,
+       "__worldY": 980,
+       "iid": "b34a6119-bba4-5ff1-84d1-9d7090739562",
+       "width": 256,
+       "height": 80,
+       "defUid": 27,
+       "px": [
+        968,
+        980
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        116,
+        59
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 1864,
+       "__worldY": 948,
+       "iid": "8d2fdc20-bd14-58e7-943d-8d93853aedd7",
+       "width": 1056,
+       "height": 16,
+       "defUid": 27,
+       "px": [
+        1864,
+        948
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        16,
+        59
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 264,
+       "__worldY": 948,
+       "iid": "9021f8fa-3629-5bb3-aaaf-621d57fa643f",
+       "width": 48,
+       "height": 32,
+       "defUid": 27,
+       "px": [
+        264,
+        948
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        151,
+        58
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 2424,
+       "__worldY": 932,
+       "iid": "90a00c5a-55dd-5bea-9d4c-5be69785b192",
+       "width": 496,
+       "height": 16,
+       "defUid": 27,
+       "px": [
+        2424,
+        932
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        199,
+        57
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 3192,
+       "__worldY": 916,
+       "iid": "449c29c1-88f0-537a-8031-a57f4dd976d0",
+       "width": 1264,
+       "height": 48,
+       "defUid": 27,
+       "px": [
+        3192,
+        916
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        151,
+        57
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 2424,
+       "__worldY": 916,
+       "iid": "b3c485db-56e2-531f-94aa-dcc4169f24c0",
+       "width": 688,
+       "height": 16,
+       "defUid": 27,
+       "px": [
+        2424,
+        916
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        116,
+        57
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 1864,
+       "__worldY": 916,
+       "iid": "d4cb82d7-f26e-5d0d-8431-7d43d9795e1b",
+       "width": 464,
+       "height": 32,
+       "defUid": 27,
+       "px": [
+        1864,
+        916
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        66,
+        57
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 1064,
+       "__worldY": 916,
+       "iid": "4564a750-28d9-54ad-abd9-6ac9f2271b89",
+       "width": 160,
+       "height": 64,
+       "defUid": 27,
+       "px": [
+        1064,
+        916
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        66,
+        54
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 1064,
+       "__worldY": 868,
+       "iid": "f51de596-4ac0-5bd7-bf3c-db5b92f6f902",
+       "width": 1136,
+       "height": 48,
+       "defUid": 27,
+       "px": [
+        1064,
+        868
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        102,
+        51
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 1640,
+       "__worldY": 820,
+       "iid": "53a8e725-fe09-5d55-a84e-ea372104571b",
+       "width": 560,
+       "height": 48,
+       "defUid": 27,
+       "px": [
+        1640,
+        820
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        2,
+        42
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 40,
+       "__worldY": 676,
+       "iid": "fd24f0fa-c03a-57e4-9d90-31d239f8aa06",
+       "width": 16,
+       "height": 304,
+       "defUid": 27,
+       "px": [
+        40,
+        676
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SolidBlock",
+       "__grid": [
+        277,
+        38
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F5F2EB",
+       "__worldX": 4440,
+       "__worldY": 612,
+       "iid": "d42f55ba-8a3c-5ce6-aaf4-ed93cffadce6",
+       "width": 16,
+       "height": 304,
+       "defUid": 27,
+       "px": [
+        4440,
+        612
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "OneWayPlatform",
+       "__grid": [
+        224,
+        52
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FACC15",
+       "__worldX": 3592,
+       "__worldY": 836,
+       "iid": "7e7d35a4-1774-5787-9a8e-6622798785ae",
+       "width": 64,
+       "height": 6,
+       "defUid": 21,
+       "px": [
+        3592,
+        836
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "OneWayPlatform",
+       "__grid": [
+        243,
+        52
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FACC15",
+       "__worldX": 3896,
+       "__worldY": 836,
+       "iid": "b770ab57-ac3b-5684-b35c-37890369ea4c",
+       "width": 96,
+       "height": 6,
+       "defUid": 21,
+       "px": [
+        3896,
+        836
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "OneWayPlatform",
+       "__grid": [
+        262,
+        52
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FACC15",
+       "__worldX": 4200,
+       "__worldY": 836,
+       "iid": "b3c433ea-fba7-5310-a393-b58992c94e97",
+       "width": 96,
+       "height": 6,
+       "defUid": 21,
+       "px": [
+        4200,
+        836
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "OneWayPlatform",
+       "__grid": [
+        227,
+        48
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FACC15",
+       "__worldX": 3640,
+       "__worldY": 772,
+       "iid": "4654263e-a9e7-5753-9df5-8aec29d52f66",
+       "width": 64,
+       "height": 6,
+       "defUid": 21,
+       "px": [
+        3640,
+        772
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SpikeHazard",
+       "__grid": [
+        145,
+        58
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#E11D48",
+       "__worldX": 2328,
+       "__worldY": 936,
+       "iid": "ae1ffeeb-9d54-59f9-b757-2d2ac786a7e6",
+       "width": 96,
+       "height": 12,
+       "defUid": 28,
+       "px": [
+        2328,
+        936
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "SpikeHazard",
+       "__grid": [
+        97,
+        53
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#E11D48",
+       "__worldX": 1560,
+       "__worldY": 856,
+       "iid": "544a233d-b517-56e8-964b-b0a0f5da5b50",
+       "width": 80,
+       "height": 12,
+       "defUid": 28,
+       "px": [
+        1560,
+        856
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "BoostPad",
+       "__grid": [
+        175,
+        56
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#94A3B8",
+       "__worldX": 2808,
+       "__worldY": 906,
+       "iid": "8f9255e4-1968-5b29-8247-644fc59b605d",
+       "width": 48,
+       "height": 10,
+       "defUid": 3,
+       "px": [
+        2808,
+        906
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "dir_x",
+         "__type": "Float",
+         "__value": 1.0,
+         "__tile": null,
+         "defUid": 9000,
+         "realEditorValues": []
+        },
+        {
+         "__identifier": "target_speed",
+         "__type": "Float",
+         "__value": 500.0,
+         "__tile": null,
+         "defUid": 9001,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "BoostPad",
+       "__grid": [
+        130,
+        50
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#94A3B8",
+       "__worldX": 2088,
+       "__worldY": 810,
+       "iid": "4a9caa29-b1a5-576a-b15c-c0b911fd4195",
+       "width": 64,
+       "height": 10,
+       "defUid": 3,
+       "px": [
+        2088,
+        810
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "dir_x",
+         "__type": "Float",
+         "__value": 1.0,
+         "__tile": null,
+         "defUid": 9002,
+         "realEditorValues": []
+        },
+        {
+         "__identifier": "target_speed",
+         "__type": "Float",
+         "__value": 500.0,
+         "__tile": null,
+         "defUid": 9003,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "PlayerSpawn",
+       "__grid": [
+        5,
+        58
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#33E0FF",
+       "__worldX": 88,
+       "__worldY": 942,
+       "iid": "ee8b00ce-1556-578c-abe5-58c3fae40f48",
+       "width": 16,
+       "height": 36,
+       "defUid": 22,
+       "px": [
+        88,
+        942
+       ],
+       "fieldInstances": []
+      },
+      {
+       "__identifier": "CheckpointBeacon",
+       "__grid": [
+        109,
+        48
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#38BDF8",
+       "__worldX": 1750,
+       "__worldY": 776,
+       "iid": "4d697f1b-f1ed-5023-b112-d0e43f179f8a",
+       "width": 20,
+       "height": 44,
+       "defUid": 6,
+       "px": [
+        1750,
+        776
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "checkpoint_id",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 9004,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "CheckpointBeacon",
+       "__grid": [
+        217,
+        54
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#38BDF8",
+       "__worldX": 3478,
+       "__worldY": 872,
+       "iid": "874003bd-0a25-5f3e-bc79-98a4019ac4f7",
+       "width": 20,
+       "height": 44,
+       "defUid": 6,
+       "px": [
+        3478,
+        872
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "checkpoint_id",
+         "__type": "Int",
+         "__value": 2,
+         "__tile": null,
+         "defUid": 9005,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        112,
+        49
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 1799,
+       "__worldY": 787,
+       "iid": "a73961b7-6254-5786-a28a-af9ceef874f0",
+       "width": 18,
+       "height": 18,
+       "defUid": 9,
+       "px": [
+        1799,
+        787
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "heal",
+         "__tile": null,
+         "defUid": 9006,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        220,
+        55
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 3527,
+       "__worldY": 883,
+       "iid": "4c86f43d-eef3-59ed-91c3-fddc1f3ddf4f",
+       "width": 18,
+       "height": 18,
+       "defUid": 9,
+       "px": [
+        3527,
+        883
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "heal",
+         "__tile": null,
+         "defUid": 9007,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        14,
+        57
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 232,
+       "__worldY": 916,
+       "iid": "aea97205-ff82-5477-8256-45ca7800c551",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        232,
+        916
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9008,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        16,
+        56
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 264,
+       "__worldY": 900,
+       "iid": "7d98d00a-ca42-5c8a-a910-8aeeadc086df",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        264,
+        900
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9009,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        18,
+        56
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 296,
+       "__worldY": 900,
+       "iid": "5e694854-7d33-50d7-b230-322d825d8a9f",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        296,
+        900
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9010,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        20,
+        57
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 328,
+       "__worldY": 916,
+       "iid": "bf0e1fa3-5410-54bd-beb1-628ed61c87cb",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        328,
+        916
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9011,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        46,
+        58
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 744,
+       "__worldY": 932,
+       "iid": "f2b38ec7-b4af-59a4-bc5e-ae5847839f62",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        744,
+        932
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9012,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        57,
+        57
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 920,
+       "__worldY": 916,
+       "iid": "1a8aa1e8-d534-5df4-b39b-7316c3d82689",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        920,
+        916
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9013,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        59,
+        57
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 952,
+       "__worldY": 916,
+       "iid": "b3c94a77-ce13-5cc2-9a73-111c38b830d2",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        952,
+        916
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9014,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        63,
+        57
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 1016,
+       "__worldY": 916,
+       "iid": "4169d650-e3fb-5031-b5eb-80b6f858742d",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        1016,
+        916
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9015,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        64,
+        54
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 1032,
+       "__worldY": 868,
+       "iid": "44075a5b-56c3-5e9e-9017-b487bfb0b22d",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        1032,
+        868
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9016,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        65,
+        51
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 1048,
+       "__worldY": 820,
+       "iid": "6ed03efd-a9a9-5705-b6cc-d34367c6686e",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        1048,
+        820
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9017,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        99,
+        47
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 1592,
+       "__worldY": 756,
+       "iid": "8b46c0d6-bb03-5195-b7ce-a27bf93a3a9d",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        1592,
+        756
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9018,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        100,
+        46
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 1608,
+       "__worldY": 740,
+       "iid": "66c5cf12-bbf4-5fd3-bb80-139b928db1d9",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        1608,
+        740
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9019,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        138,
+        53
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 2216,
+       "__worldY": 852,
+       "iid": "46683d86-cc10-544f-a1bd-7460b12b504d",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        2216,
+        852
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9020,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        139,
+        54
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 2232,
+       "__worldY": 868,
+       "iid": "05c63528-e6af-533a-a234-dd4f4fb77f89",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        2232,
+        868
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9021,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        140,
+        55
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 2248,
+       "__worldY": 884,
+       "iid": "134f0616-474b-5da5-93d3-1849679c9f8b",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        2248,
+        884
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9022,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        195,
+        53
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 3128,
+       "__worldY": 852,
+       "iid": "e85f15b0-2209-55ee-8890-941381066496",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        3128,
+        852
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9023,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        197,
+        53
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 3160,
+       "__worldY": 852,
+       "iid": "2df860e7-c9f5-5118-a451-d43c444cb96b",
+       "width": 16,
+       "height": 16,
+       "defUid": 9,
+       "px": [
+        3160,
+        852
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "core",
+         "__tile": null,
+         "defUid": 9024,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "Collectible",
+       "__grid": [
+        229,
+        46
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FDE047",
+       "__worldX": 3669,
+       "__worldY": 750,
+       "iid": "0cc30e33-b0f9-5714-9d0e-f8b15572a453",
+       "width": 22,
+       "height": 22,
+       "defUid": 9,
+       "px": [
+        3669,
+        750
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "kind",
+         "__type": "String",
+         "__value": "relic",
+         "__tile": null,
+         "defUid": 9025,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "WallTurret",
+       "__grid": [
+        101,
+        51
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#F59E0B",
+       "__worldX": 1622,
+       "__worldY": 818,
+       "iid": "66150859-b387-5b17-b3a1-40b8d6887fbb",
+       "width": 20,
+       "height": 20,
+       "defUid": 31,
+       "px": [
+        1622,
+        818
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "facing",
+         "__type": "Float",
+         "__value": -1.0,
+         "__tile": null,
+         "defUid": 9026,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "EnemySpawn",
+       "__grid": [
+        187,
+        55
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#FB7185",
+       "__worldX": 2996,
+       "__worldY": 880,
+       "iid": "319430d9-ea97-5ef4-9099-aebfbb8f82df",
+       "width": 24,
+       "height": 24,
+       "defUid": 13,
+       "px": [
+        2996,
+        880
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "archetype",
+         "__type": "String",
+         "__value": "heavy",
+         "__tile": null,
+         "defUid": 9027,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "EncounterZone",
+       "__grid": [
+        234,
+        38
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#BE123C",
+       "__worldX": 3752,
+       "__worldY": 612,
+       "iid": "65a37ecd-2ce4-5300-8cb0-e3538c0eafe8",
+       "width": 704,
+       "height": 304,
+       "defUid": 12,
+       "px": [
+        3752,
+        612
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "encounter_id",
+         "__type": "Int",
+         "__value": 1,
+         "__tile": null,
+         "defUid": 9028,
+         "realEditorValues": []
+        },
+        {
+         "__identifier": "title",
+         "__type": "String",
+         "__value": "SLUM GATEKEEPER",
+         "__tile": null,
+         "defUid": 9029,
+         "realEditorValues": []
+        },
+        {
+         "__identifier": "preset",
+         "__type": "String",
+         "__value": "designed",
+         "__tile": null,
+         "defUid": 9030,
+         "realEditorValues": []
+        },
+        {
+         "__identifier": "trigger_x",
+         "__type": "Float",
+         "__value": 3472.0,
+         "__tile": null,
+         "defUid": 9031,
+         "realEditorValues": []
+        },
+        {
+         "__identifier": "floor_y",
+         "__type": "Float",
+         "__value": 64.0,
+         "__tile": null,
+         "defUid": 9032,
+         "realEditorValues": []
+        },
+        {
+         "__identifier": "boss",
+         "__type": "Bool",
+         "__value": true,
+         "__tile": null,
+         "defUid": 9033,
+         "realEditorValues": []
+        },
+        {
+         "__identifier": "right_gate",
+         "__type": "Bool",
+         "__value": false,
+         "__tile": null,
+         "defUid": 9034,
+         "realEditorValues": []
+        },
+        {
+         "__identifier": "waves",
+         "__type": "String",
+         "__value": "light@3816,88;light@3976,88|heavy@3752,88;light@4008,88",
+         "__tile": null,
+         "defUid": 9035,
+         "realEditorValues": []
+        }
+       ]
+      },
+      {
+       "__identifier": "BlastZone",
+       "__grid": [
+        0,
+        6
+       ],
+       "__pivot": [
+        0.0,
+        0.0
+       ],
+       "__tags": [],
+       "__tile": null,
+       "__smartColor": "#9F1239",
+       "__worldX": 8,
+       "__worldY": 96,
+       "iid": "df04dae6-b500-5ce5-9b03-4fda930c26a3",
+       "width": 4544,
+       "height": 1136,
+       "defUid": 2,
+       "px": [
+        8,
+        96
+       ],
+       "fieldInstances": [
+        {
+         "__identifier": "arena_center_x",
+         "__type": "Float",
+         "__value": 3744.0,
+         "__tile": null,
+         "defUid": 9036,
+         "realEditorValues": []
+        },
+        {
+         "__identifier": "arena_center_y",
+         "__type": "Float",
+         "__value": 224.0,
+         "__tile": null,
+         "defUid": 9037,
+         "realEditorValues": []
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "__neighbours": []
+  }
+ ],
+ "worlds": [],
+ "dummyWorldIid": "7dfb2a8d-d98a-5428-a0b0-ee96a9430a31"
+}

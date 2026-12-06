@@ -1,0 +1,156 @@
+"""Unit tests for the level-designer toolkit.
+
+    python3 -m unittest discover -s tools/level_designer/tests -v
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from vbl import source as S  # noqa: E402
+from vbl.compile import CompileError, compile_level, merge_rects  # noqa: E402
+from vbl.lint import lint  # noqa: E402
+from vbl.reach import DOUBLE_JUMP, HARD_JUMP, JUMP, WALK, solve  # noqa: E402
+
+
+def level_from(rooms: list[str], extra: str = "", room_extra: list[str] | None = None) -> S.Level:
+    """Builds a Level from bare maps; each map is a full room, rows top-down."""
+    parts = ['[level]\nid = "t"\ntitle = "T"\nidea = "test"\n' + extra]
+    for i, m in enumerate(rooms):
+        body = textwrap.dedent(m).strip("\n")
+        tail = (room_extra or [""] * len(rooms))[i]
+        # Room keys first, then the map, then `tail`, which may open sub-tables like [room.encounter].
+        keys, _, tables = tail.partition("[")
+        tables = "[" + tables if tables else ""
+        parts.append(f'[[room]]\nname = "r{i}"\nbeat = "develop"\nintensity = 2\ntarget_secs = 10\n'
+                     f'{keys}\nmap = """\n{body}\n"""\n{tables}\n')
+    with tempfile.NamedTemporaryFile("w", suffix=".toml", delete=False) as f:
+        f.write("\n".join(parts))
+    return S.load_level(Path(f.name))
+
+
+def gap_room(gap: int, rise: int = 0, height: int = 14) -> str:
+    """Left ledge with P, a bottomless gap, right ledge `rise` tiles higher."""
+    rows = []
+    right_top = height - 3 - rise  # map row of the right ledge's top
+    for r in range(height):
+        left = "#" if r >= height - 3 else "."
+        if r == height - 4:
+            left_part = "P....."
+        else:
+            left_part = left * 6 if r >= height - 3 else "." * 6
+        right_part = ("#" * 8) if r >= right_top else "." * 8
+        rows.append(left_part + "." * gap + right_part)
+    return "\n".join(rows)
+
+
+class MergeRects(unittest.TestCase):
+    def test_merges_a_block_into_one_rect(self):
+        cells = {(c, r) for c in range(5) for r in range(3)}
+        self.assertEqual(merge_rects(cells), [(0, 0, 4, 2)])
+
+    def test_l_shape_becomes_two_rects_covering_every_cell(self):
+        cells = {(c, 0) for c in range(6)} | {(0, r) for r in range(1, 4)}
+        rects = merge_rects(cells)
+        covered = {(c, r) for c0, r0, c1, r1 in rects for c in range(c0, c1 + 1) for r in range(r0, r1 + 1)}
+        self.assertEqual(covered, cells)
+        self.assertLessEqual(len(rects), 2)
+
+    def test_empty(self):
+        self.assertEqual(merge_rects(set()), [])
+
+
+class Reach(unittest.TestCase):
+    def required(self, level: S.Level) -> int | None:
+        return solve(level).required_class
+
+    def test_flat_walk(self):
+        lvl = level_from(["P.........\n##########"])
+        self.assertEqual(self.required(lvl), WALK)
+
+    def test_gap_bands(self):
+        self.assertEqual(self.required(level_from([gap_room(4)])), JUMP)
+        self.assertEqual(self.required(level_from([gap_room(8)])), HARD_JUMP)
+        self.assertIsNone(self.required(level_from([gap_room(30)])), "30 tiles is impossible")
+
+    def test_seven_tile_wall_needs_double_jump(self):
+        self.assertEqual(self.required(level_from([gap_room(0, rise=7, height=16)])), DOUBLE_JUMP)
+
+    def test_three_tile_step_is_a_plain_jump(self):
+        self.assertEqual(self.required(level_from([gap_room(0, rise=3)])), JUMP)
+
+    def test_low_ceiling_blocks_the_jump(self):
+        # A 2-tile gap is easy, but a ceiling one tile above the ledges leaves no room to jump.
+        open_lvl = level_from(["......\nP.....\n##..##\n##..##"])
+        self.assertEqual(self.required(open_lvl), JUMP)
+        low = level_from(["######\nP.....\n##..##\n##..##"])
+        self.assertIsNone(self.required(low), "a body 3 tiles tall can't fit under a 2-tile ceiling")
+
+    def test_spawn_must_stand_on_something(self):
+        # A spawn a few rows up just drops to the floor; one over a void has nowhere to stand.
+        dropping = level_from(["P....\n.....\n.....\n#####"])
+        self.assertIsNotNone(solve(dropping).start)
+        lvl = level_from(["P....\n.....\n.....\n..###"])
+        res = solve(lvl)
+        self.assertIsNone(res.start)
+        codes = {f.code for f in lint(lvl, res)}
+        self.assertIn("R1", codes)
+
+
+class SourceAndCompile(unittest.TestCase):
+    def test_ragged_rows_are_rejected(self):
+        with self.assertRaises(S.SourceError) as ctx:
+            level_from(["P....\n####"])
+        self.assertIn("same width", str(ctx.exception))
+
+    def test_allow_needs_notes(self):
+        with self.assertRaises(S.SourceError):
+            level_from(["P...\n####"], room_extra=['allow = ["V1"]'])
+
+    def test_rooms_stitch_and_rise(self):
+        lvl = level_from(["P...\n####", "....\n####"], room_extra=["", "rise = 2"])
+        self.assertEqual(lvl.rooms[1].x0, lvl.rooms[0].x1)
+        self.assertEqual(lvl.rooms[1].base_row, lvl.rooms[0].base_row + 2)
+
+    def test_waves_must_match_markers(self):
+        good = level_from(
+            ["P.........1....1...\n###################"],
+            room_extra=['[room.encounter]\nwaves = ["light,heavy"]\nboss = true'],
+        )
+        ents = compile_level(good)
+        enc = next(e for e in ents if e.ident == "EncounterZone")
+        waves = dict((n, v) for n, _, v in enc.fields)["waves"]
+        self.assertTrue(waves.startswith("light@") and ";heavy@" in waves, waves)
+        bad = level_from(
+            ["P.........1........\n###################"],
+            room_extra=['[room.encounter]\nwaves = ["light,heavy"]'],
+        )
+        with self.assertRaises(CompileError):
+            compile_level(bad)
+
+    def test_unknown_entity_field_is_a_compile_error(self):
+        lvl = level_from(
+            ["P...\n####"],
+            room_extra=['[[room.entity]]\ntype = "JumpPad"\nat = [2, 0]\nfields = { launch_vyy = 900.0 }'],
+        )
+        with self.assertRaises(CompileError) as ctx:
+            compile_level(lvl)
+        self.assertIn("launch_vy", str(ctx.exception), "the error lists the real field names")
+
+    def test_spawn_and_solids_land_in_world_pixels(self):
+        lvl = level_from(["P...\n####"], extra="base_row = -1\nstart_col = 0\n")
+        ents = compile_level(lvl)
+        solid = next(e for e in ents if e.ident == "SolidBlock")
+        self.assertEqual((solid.min_x, solid.min_y, solid.max_x, solid.max_y), (0, -16, 64, 0))
+        spawn = next(e for e in ents if e.ident == "PlayerSpawn")
+        self.assertEqual(spawn.center, (8.0, 20.0), "spawn center sits 20 px above the floor top")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -90,8 +90,35 @@ impl Plugin for LevelPlugin {
     }
 }
 
+/// Environment variable naming a compiled `.ldtk` (relative to `assets/`) to load in place of a
+/// stage's own level, for playtesting levels from `tools/level_designer`.
+pub const LEVEL_OVERRIDE_ENV: &str = "VB_LEVEL_OVERRIDE";
+/// Stage number (1-4) the override replaces; defaults to 1.
+pub const LEVEL_OVERRIDE_STAGE_ENV: &str = "VB_LEVEL_OVERRIDE_STAGE";
+
+/// The `.ldtk` asset path to load for `stage`, honoring a designer override.
+pub fn stage_ldtk_path(
+    stage: StageId,
+    override_path: Option<&str>,
+    override_stage: Option<&str>,
+) -> String {
+    let target_stage = override_stage
+        .and_then(|s| s.trim().parse::<u8>().ok())
+        .unwrap_or(1);
+    match override_path.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(path) if stage.meta().number == target_stage => path.to_string(),
+        _ => stage.ldtk_asset_path().to_string(),
+    }
+}
+
 fn spawn_stage_ldtk_world(commands: &mut Commands, asset_server: &AssetServer, stage: StageId) {
-    let ldtk_handle = asset_server.load(stage.ldtk_asset_path()).into();
+    let override_path = std::env::var(LEVEL_OVERRIDE_ENV).ok();
+    let override_stage = std::env::var(LEVEL_OVERRIDE_STAGE_ENV).ok();
+    let path = stage_ldtk_path(stage, override_path.as_deref(), override_stage.as_deref());
+    if path != stage.ldtk_asset_path() {
+        info!("Level override: loading '{path}' for {stage:?}");
+    }
+    let ldtk_handle = asset_server.load(path).into();
     commands.spawn((
         Name::new(format!("LdtkWorld_{stage:?}")),
         ActiveLdtkWorldRoot,
@@ -256,6 +283,32 @@ fn parse_archetype(s: &str) -> EnemyArchetype {
     } else {
         EnemyArchetype::LightStriker
     }
+}
+
+/// Parses designer-authored encounter waves: waves separated by `|`, spawns by `;`, each spawn
+/// `archetype@x,y` in world coordinates (e.g. `light@120,24;mage@400,90|heavy@260,24`).
+/// Returns `None` if the text is empty or any spawn is malformed.
+pub fn parse_encounter_waves(spec: &str) -> Option<Vec<Vec<(EnemyArchetype, Vec2)>>> {
+    let spec = spec.trim();
+    if spec.is_empty() {
+        return None;
+    }
+    let mut waves = Vec::new();
+    for wave_text in spec.split('|') {
+        let mut wave = Vec::new();
+        for spawn_text in wave_text.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+            let (kind, pos) = spawn_text.split_once('@')?;
+            let (x, y) = pos.split_once(',')?;
+            let x: f32 = x.trim().parse().ok()?;
+            let y: f32 = y.trim().parse().ok()?;
+            wave.push((parse_archetype(kind.trim()), Vec2::new(x, y)));
+        }
+        if wave.is_empty() {
+            return None;
+        }
+        waves.push(wave);
+    }
+    Some(waves)
 }
 
 fn parse_collectible_kind(s: &str) -> CollectibleKind {
@@ -917,8 +970,16 @@ fn hydrate_ldtk_entities(
                 let preset = string_field(inst, "preset", "smelter_cage");
                 let trigger_x = float_field(inst, "trigger_x", min.x + 85.0);
                 let floor_y = float_field(inst, "floor_y", min.y);
-                let (is_boss, spawn_right_gate, waves) =
+                let (preset_boss, preset_right_gate, preset_waves) =
                     build_encounter_waves(preset, min.x, max.x, floor_y);
+                // Designer-authored waves (`tools/level_designer`) override the preset table.
+                let custom_waves = parse_encounter_waves(string_field(inst, "waves", ""));
+                if custom_waves.is_none() && !string_field(inst, "waves", "").trim().is_empty() {
+                    warn!("EncounterZone {id}: malformed `waves` field; using preset '{preset}'");
+                }
+                let waves = custom_waves.unwrap_or(preset_waves);
+                let is_boss = bool_field(inst, "boss", preset_boss);
+                let spawn_right_gate = bool_field(inst, "right_gate", preset_right_gate);
                 let encounter = LockdownEncounter {
                     id,
                     title,
@@ -963,6 +1024,18 @@ fn hydrate_ldtk_entities(
         // Hide the raw LDtk entity marker node (our game entities render on WORLD_RENDER_LAYER)
         commands.entity(ldtk_entity).insert(Visibility::Hidden);
     }
+}
+
+/// Test hook: registers LDtk entity hydration, and the resources it writes, on a headless app so
+/// tests can feed it `EntityInstance`s read straight from a compiled `.ldtk` file.
+#[cfg(test)]
+pub(crate) fn add_ldtk_hydration_for_tests(app: &mut App) {
+    app.init_resource::<CampaignState>()
+        .init_resource::<PlayerSpawnPoint>()
+        .init_resource::<PendingStageSpawnSnap>()
+        .init_resource::<StageDynamicSpawns>()
+        .init_resource::<ArenaScore>()
+        .add_systems(Update, hydrate_ldtk_entities);
 }
 
 /// Resets dynamic fighters, turrets, collectibles, breakable walls, checkpoints, encounters,

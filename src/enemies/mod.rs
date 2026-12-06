@@ -361,6 +361,15 @@ pub struct EnemyFighter {
     pub respawns: bool,
     /// Optional explicit horizontal patrol bounds (`(min_x, max_x)`) for lockdown rooms & islands.
     pub leash_bounds: Option<(f32, f32)>,
+    /// Seconds a pursuer has been unable to see Levy; it gives up and walks home at
+    /// [`PURSUIT_GIVE_UP_SECS`].
+    pub lost_sight_timer: f32,
+    /// Seconds a pursuer has been pushing forward without moving (wall, lip, missed jump).
+    pub stuck_timer: f32,
+    /// While positive the pursuer has given up on a blocked route and holds its ground.
+    pub hold_timer: f32,
+    /// X position at the end of the previous AI tick, for stuck detection.
+    pub last_x: f32,
 }
 
 impl EnemyFighter {
@@ -375,7 +384,19 @@ impl EnemyFighter {
             pattern_counter: 0,
             respawns: true,
             leash_bounds: None,
+            lost_sight_timer: 0.0,
+            stuck_timer: 0.0,
+            hold_timer: 0.0,
+            last_x: home_pos.x,
         }
+    }
+
+    /// True while winding up or swinging: the states that hold an attack token.
+    pub fn is_attacking(&self) -> bool {
+        matches!(
+            self.state,
+            EnemyAiState::Telegraph { .. } | EnemyAiState::Attacking { .. }
+        )
     }
 
     pub fn is_telegraphing(&self) -> bool {
@@ -579,6 +600,38 @@ pub const STUNLOCK_BREAK_ARMOR_SECS: f32 = 1.0;
 pub const STUNLOCK_CHAIN_GRACE_SECS: f32 = 0.30;
 /// The break-free shockwave pushes Levy back if he is this close.
 pub const STUNLOCK_BREAK_PUSH_RADIUS: f32 = 84.0;
+
+/// Stage enemies notice Levy within this radius: it covers the whole 640x360 screen around him.
+pub const STAGE_AGGRO_RADIUS: f32 = 480.0;
+/// Once on the hunt, a stage enemy pursues up to a screen width either side of its post.
+pub const PURSUIT_LEASH: f32 = 640.0;
+/// A pursuer that has lost sight of Levy for this long gives up and walks back to its post.
+pub const PURSUIT_GIVE_UP_SECS: f32 = 3.5;
+/// At most this many regular enemies wind up or swing at Levy at the same time; the rest
+/// close in to striking distance and wait their turn.
+pub const MAX_ACTIVE_ATTACKERS: usize = 2;
+/// Widest gap a pursuing enemy will jump (its jump carries well past this).
+pub const ENEMY_GAP_JUMP_MAX: f32 = 84.0;
+/// Highest wall lip or ledge a pursuing enemy will jump up onto.
+pub const ENEMY_STEP_UP_MAX: f32 = 66.0;
+/// Take-off speed of a pursuit jump (apex ~82 px under standard gravity).
+pub const ENEMY_PURSUIT_JUMP_VY: f32 = 440.0;
+/// Seconds of pushing without moving before a pursuer tries a hop, and before it gives up.
+pub const ENEMY_STUCK_HOP_SECS: f32 = 0.45;
+pub const ENEMY_STUCK_GIVE_UP_SECS: f32 = 1.5;
+
+/// What a grounded pursuer should do about the floor and walls directly ahead of it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PursuitStep {
+    /// Clear ground: keep running.
+    Run,
+    /// A wall or lip it can clear, or a gap with ground beyond: jump.
+    Jump,
+    /// A ledge with a floor below it, towards Levy: step off.
+    DropDown,
+    /// A wall too high, a pit, or a drop away from Levy: stop at the edge.
+    Stop,
+}
 
 /// Tracks how long an enemy has been held in hitstun without a real break, so multi-hit
 /// strings can't stunlock a wave forever: past [`STUNLOCK_BREAK_SECS`] it breaks free.
@@ -5250,6 +5303,106 @@ fn has_walkable_ceiling_at(
     })
 }
 
+/// Top of the highest walkable surface (solid deck, one-way catwalk or slope) under `probe_x`
+/// whose top lies within `[feet_y - below, feet_y + above]`.
+fn walkable_top_near(
+    probe_x: f32,
+    feet_y: f32,
+    below: f32,
+    above: f32,
+    solids: &[SolidRect],
+    one_ways: &[OneWayPlatform],
+    slopes: &[SlopeSegment],
+) -> Option<f32> {
+    let (lo, hi) = (feet_y - below, feet_y + above);
+    let solid_tops = solids
+        .iter()
+        .filter(|s| probe_x >= s.min().x + 2.0 && probe_x <= s.max().x - 2.0)
+        .map(|s| s.max().y);
+    let plat_tops = one_ways
+        .iter()
+        .filter(|p| probe_x >= p.min_x() + 2.0 && probe_x <= p.max_x() - 2.0)
+        .map(|p| p.top_y());
+    let slope_tops = slopes.iter().filter_map(|sl| sl.sample_y(probe_x));
+    solid_tops
+        .chain(plat_tops)
+        .chain(slope_tops)
+        .filter(|&top| top >= lo && top <= hi)
+        .reduce(f32::max)
+}
+
+/// The solid blocking a body at `probe_x` anywhere between its feet and its middle, if any.
+fn blocking_solid_at(
+    probe_x: f32,
+    feet_y: f32,
+    center_y: f32,
+    solids: &[SolidRect],
+) -> Option<&SolidRect> {
+    solids
+        .iter()
+        .filter(|s| {
+            let (min, max) = (s.min(), s.max());
+            probe_x >= min.x
+                && probe_x <= max.x
+                && max.y > feet_y + 4.0
+                && min.y < center_y - 4.0
+        })
+        .max_by(|a, b| a.max().y.total_cmp(&b.max().y))
+}
+
+/// Decides how a grounded, upright pursuer moving in `dir` handles the terrain just ahead:
+/// run on, jump a lip or small gap, step down towards Levy, or stop at the edge.
+pub fn plan_pursuit_step(
+    pos: Vec2,
+    half: Vec2,
+    dir: f32,
+    player_below: bool,
+    solids: &[SolidRect],
+    one_ways: &[OneWayPlatform],
+    slopes: &[SlopeSegment],
+) -> PursuitStep {
+    let dir = if dir < 0.0 { -1.0 } else { 1.0 };
+    let feet_y = pos.y - half.y;
+    let probe_x = pos.x + dir * (half.x + 12.0);
+
+    if let Some(wall) = blocking_solid_at(probe_x, feet_y, pos.y, solids) {
+        let top = wall.max().y;
+        let lip = top - feet_y;
+        // Room to stand on top: nothing solid in the body's height above the lip.
+        let headroom = !solids.iter().any(|s| {
+            let (min, max) = (s.min(), s.max());
+            probe_x >= min.x && probe_x <= max.x && min.y < top + half.y * 2.0 && max.y > top + 1.0
+        });
+        return if lip <= ENEMY_STEP_UP_MAX && headroom {
+            PursuitStep::Jump
+        } else {
+            PursuitStep::Stop
+        };
+    }
+    if has_walkable_ground_at(probe_x, feet_y, solids, one_ways, slopes) {
+        return PursuitStep::Run;
+    }
+    // A ledge. Look for ground across a small gap at about the same height.
+    let mut d = 16.0;
+    while d <= ENEMY_GAP_JUMP_MAX + 16.0 {
+        let x = probe_x + dir * d;
+        if blocking_solid_at(x, feet_y + 8.0, pos.y + 8.0, solids).is_some() {
+            break;
+        }
+        let landing = walkable_top_near(x, feet_y, 40.0, 48.0, solids, one_ways, slopes);
+        let landing_wide = walkable_top_near(x + dir * 14.0, feet_y, 40.0, 48.0, solids, one_ways, slopes);
+        if landing.is_some() && landing_wide.is_some() {
+            return PursuitStep::Jump;
+        }
+        d += 8.0;
+    }
+    if player_below && has_floor_below(probe_x, feet_y, solids, one_ways, slopes) {
+        PursuitStep::DropDown
+    } else {
+        PursuitStep::Stop
+    }
+}
+
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_enemy_fighter_ai(
     mut commands: Commands,
@@ -5285,6 +5438,11 @@ fn update_enemy_fighter_ai(
     let one_ways: Vec<OneWayPlatform> = one_ways_q.iter().copied().collect();
     let slopes: Vec<SlopeSegment> = slopes_q.iter().copied().collect();
     let has_geometry = !solids.is_empty() || !one_ways.is_empty() || !slopes.is_empty();
+    // Attack tokens: count who is already winding up or swinging.
+    let mut active_attackers = enemies
+        .iter()
+        .filter(|(_, f, ..)| f.is_attacking())
+        .count();
 
     for (entity, mut fighter, mut body, hitstop, hitstun) in &mut enemies {
         if hitstop.is_some_and(Hitstop::is_active) {
@@ -5292,6 +5450,9 @@ fn update_enemy_fighter_ai(
         }
         fighter.jump_cooldown = (fighter.jump_cooldown - dt).max(0.0);
         fighter.special_cooldown = (fighter.special_cooldown - dt).max(0.0);
+        fighter.hold_timer = (fighter.hold_timer - dt).max(0.0);
+        let moved_x = (body.position.x - fighter.last_x).abs();
+        fighter.last_x = body.position.x;
 
         if hitstun.is_some_and(Hitstun::is_active) {
             // Interrupt telegraph cleanly when player lands a hit or Buster pellet!
@@ -5312,7 +5473,7 @@ fn update_enemy_fighter_ai(
                 | EnemyArchetype::HeavyBrawler
                 | EnemyArchetype::ShadowAssassin
         );
-        let aggro_range = if in_arena { 820.0 } else { 480.0 };
+        let aggro_range = if in_arena { 820.0 } else { STAGE_AGGRO_RADIUS };
 
         // Keep AI from voluntarily walking off its island / arena deck ledges
         let (arena_min_x, arena_max_x) = if let Some((mn, mx)) = fighter.leash_bounds {
@@ -5320,6 +5481,16 @@ fn update_enemy_fighter_ai(
         } else {
             let leash = if fighter.home_pos.x < 635.0 { 72.0 } else { 185.0 };
             (fighter.home_pos.x - leash, fighter.home_pos.x + leash)
+        };
+        // Once hunting, a stage enemy pursues up to a screen from its post; arena fighters keep
+        // to their arena.
+        let (chase_min_x, chase_max_x) = if fighter.leash_bounds.is_some() {
+            (arena_min_x, arena_max_x)
+        } else {
+            (
+                fighter.home_pos.x - PURSUIT_LEASH,
+                fighter.home_pos.x + PURSUIT_LEASH,
+            )
         };
 
         let g_sign = if body.is_gravity_inverted() { -1.0 } else { 1.0 };
@@ -5351,12 +5522,17 @@ fn update_enemy_fighter_ai(
                 let p_min = (fighter.home_pos.x - patrol_half).max(arena_min_x + 8.0);
                 let p_max = (fighter.home_pos.x + patrol_half).min(arena_max_x - 8.0);
                 if p_max - p_min > 18.0 && body.state == MovementState::Grounded {
+                    let away_from_post = body.position.x < p_min - 6.0 || body.position.x > p_max + 6.0;
                     if body.position.x <= p_min {
                         body.facing = 1.0;
                     } else if body.position.x >= p_max {
                         body.facing = -1.0;
                     }
                     if !can_step_dir(body.facing, 10.0) {
+                        if away_from_post && fighter.leash_bounds.is_none() {
+                            // A pursuer that can't walk back to its post takes up a new one here.
+                            fighter.home_pos.x = body.position.x;
+                        }
                         body.facing = -body.facing;
                     }
                     if can_step_dir(body.facing, 10.0) {
@@ -5372,12 +5548,27 @@ fn update_enemy_fighter_ai(
                 }
                 if dist <= aggro_range {
                     fighter.state = EnemyAiState::Chase;
+                    fighter.lost_sight_timer = 0.0;
                 }
             }
             EnemyAiState::Chase => {
-                if dist > aggro_range * 1.25 {
-                    fighter.state = EnemyAiState::Patrol;
-                    continue;
+                if in_arena {
+                    if dist > aggro_range * 1.25 {
+                        fighter.state = EnemyAiState::Patrol;
+                        continue;
+                    }
+                } else {
+                    if dist <= aggro_range {
+                        fighter.lost_sight_timer = 0.0;
+                    } else {
+                        fighter.lost_sight_timer += dt;
+                    }
+                    if dist > 1200.0 || fighter.lost_sight_timer >= PURSUIT_GIVE_UP_SECS {
+                        fighter.lost_sight_timer = 0.0;
+                        fighter.stuck_timer = 0.0;
+                        fighter.state = EnemyAiState::Patrol;
+                        continue;
+                    }
                 }
 
                 let desired_dir = if delta.x.abs() > 8.0 {
@@ -5445,8 +5636,8 @@ fn update_enemy_fighter_ai(
                     } else {
                         0.0
                     };
-                    let at_edge = (body.position.x <= arena_min_x && move_dir < 0.0)
-                        || (body.position.x >= arena_max_x && move_dir > 0.0)
+                    let at_edge = (body.position.x <= chase_min_x && move_dir < 0.0)
+                        || (body.position.x >= chase_max_x && move_dir > 0.0)
                         || (body.state == MovementState::Grounded
                             && move_dir != 0.0
                             && !can_step_dir(move_dir, 12.0));
@@ -5465,7 +5656,9 @@ fn update_enemy_fighter_ai(
                     if dist <= fighter.archetype.attack_range()
                         && delta.y.abs() < 115.0
                         && fighter.special_cooldown <= 0.0
+                        && active_attackers < MAX_ACTIVE_ATTACKERS
                     {
+                        active_attackers += 1;
                         body.ground_speed = 0.0;
                         body.velocity.x *= 0.20;
                         // Alternate: 1st cast = Aimed Arcane Orb (2), 2nd cast = Arcane Pillar Eruption (7)!
@@ -5482,10 +5675,10 @@ fn update_enemy_fighter_ai(
                     continue;
                 }
 
-                // Inside lockdown arenas, melee fighters actively drop through upper one-way
-                // platforms to pursue Levy instead of idling upstairs!
+                // Melee pursuers drop through one-way floors to reach Levy below. Outside arenas
+                // only upright fighters do (ceiling walkers keep to their ceiling).
                 if is_melee
-                    && in_arena
+                    && (in_arena || g_sign > 0.0)
                     && body.state == MovementState::Grounded
                     && body.on_one_way
                     && delta.y < -28.0
@@ -5503,48 +5696,139 @@ fn update_enemy_fighter_ai(
                     continue;
                 }
 
-                // Stop cleanly before walking off any real platform/deck ledge; inside arenas
-                // melee fighters may step off upper catwalks when a lower floor sits beneath!
-                let arena_can_step_down = is_melee
-                    && in_arena
-                    && body.on_one_way
-                    && delta.y < -18.0
-                    && has_floor_below(
-                        body_pos.x + desired_dir.signum() * (body_half_x + 14.0),
-                        feet_y,
-                        &solids,
-                        &one_ways,
-                        &slopes,
-                    );
-                let at_edge = (body.position.x <= arena_min_x && desired_dir < 0.0)
-                    || (body.position.x >= arena_max_x && desired_dir > 0.0)
-                    || (body.state == MovementState::Grounded
-                        && !can_step_dir(desired_dir, 12.0)
-                        && !arena_can_step_down);
-                let target_spd = if at_edge {
+                // Attack tokens: while two others are already swinging, melee fighters close to
+                // just outside striking range and wait for an opening instead of piling in.
+                let may_attack = active_attackers < MAX_ACTIVE_ATTACKERS;
+                let hold_dist = fighter.archetype.attack_range() + 34.0;
+                let waiting_turn = is_melee
+                    && !may_attack
+                    && delta.x.abs() < hold_dist
+                    && delta.y.abs() < 60.0;
+                let mut run_dir = if waiting_turn {
+                    if delta.x.abs() < hold_dist - 22.0 {
+                        -desired_dir * 0.4
+                    } else {
+                        0.0
+                    }
+                } else if fighter.hold_timer > 0.0 {
                     0.0
                 } else {
-                    desired_dir * fighter.archetype.move_speed()
+                    desired_dir
                 };
+
+                // Read the terrain ahead: run on, jump a lip or gap, step down, or stop.
+                let mut want_jump = false;
+                if body.state == MovementState::Grounded && run_dir != 0.0 && has_geometry {
+                    let step = if g_sign < 0.0 {
+                        if can_step_dir(run_dir, 12.0) {
+                            PursuitStep::Run
+                        } else {
+                            PursuitStep::Stop
+                        }
+                    } else if in_arena {
+                        // Arena rules: step off upper catwalks towards Levy, never off the deck.
+                        let arena_can_step_down = is_melee
+                            && body.on_one_way
+                            && delta.y < -18.0
+                            && has_floor_below(
+                                body_pos.x + run_dir.signum() * (body_half_x + 14.0),
+                                feet_y,
+                                &solids,
+                                &one_ways,
+                                &slopes,
+                            );
+                        if can_step_dir(run_dir, 12.0) || arena_can_step_down {
+                            PursuitStep::Run
+                        } else {
+                            PursuitStep::Stop
+                        }
+                    } else {
+                        plan_pursuit_step(
+                            body.position,
+                            body.half_extents,
+                            run_dir,
+                            is_melee && delta.y < -18.0,
+                            &solids,
+                            &one_ways,
+                            &slopes,
+                        )
+                    };
+                    match step {
+                        PursuitStep::Run | PursuitStep::DropDown => {}
+                        PursuitStep::Jump if fighter.jump_cooldown <= 0.0 && is_melee => {
+                            want_jump = true;
+                        }
+                        PursuitStep::Jump | PursuitStep::Stop => run_dir = 0.0,
+                    }
+                }
+                if (body.position.x <= chase_min_x && run_dir < 0.0)
+                    || (body.position.x >= chase_max_x && run_dir > 0.0)
+                {
+                    run_dir = 0.0;
+                    want_jump = false;
+                }
+                let speed = fighter.archetype.move_speed();
+                let target_spd = run_dir * speed;
 
                 if body.state == MovementState::Grounded {
                     body.ground_speed = target_spd;
                     body.velocity.x = target_spd;
 
-                    // Melee fighters actively hop onto upper platforms to pressure Levy!
+                    // Stuck: pushing forward but not moving (a lip, a missed jump, a crowd).
+                    if target_spd.abs() > 1.0 && moved_x < 0.25 && !want_jump {
+                        fighter.stuck_timer += dt;
+                    } else {
+                        fighter.stuck_timer = (fighter.stuck_timer - dt * 2.0).max(0.0);
+                    }
+                    if fighter.stuck_timer >= ENEMY_STUCK_GIVE_UP_SECS {
+                        // Route blocked: hold this ground for a beat rather than grinding a wall.
+                        fighter.stuck_timer = 0.0;
+                        fighter.hold_timer = 1.2;
+                    } else if fighter.stuck_timer >= ENEMY_STUCK_HOP_SECS
+                        && fighter.jump_cooldown <= 0.0
+                        && g_sign > 0.0
+                    {
+                        want_jump = true;
+                    }
+
+                    // Melee fighters hop up onto platforms Levy stands on.
                     let can_hop = if in_arena {
                         is_melee
                     } else {
                         matches!(
                             fighter.archetype,
                             EnemyArchetype::LightStriker | EnemyArchetype::ShadowAssassin
-                        )
+                        ) || (is_melee && g_sign > 0.0)
                     };
                     let hop_min_dy = if in_arena { 32.0 } else { 40.0 };
-                    let hop_max_dx = if in_arena { 165.0 } else { 110.0 };
-                    if can_hop
+                    let hop_max_dx = if in_arena { 165.0 } else { 150.0 };
+                    // Outside arenas, only hop when there is something within reach to land on.
+                    let ledge_within_reach = in_arena
+                        || g_sign < 0.0
+                        || [0.0_f32, 40.0, 80.0, 120.0].iter().any(|&ahead| {
+                            walkable_top_near(
+                                body_pos.x + desired_dir * ahead,
+                                feet_y + 56.0,
+                                34.0,
+                                26.0,
+                                &solids,
+                                &one_ways,
+                                &slopes,
+                            )
+                            .is_some()
+                        });
+                    if want_jump {
+                        body.velocity.y = ENEMY_PURSUIT_JUMP_VY * g_sign;
+                        let carry = if run_dir != 0.0 { run_dir } else { desired_dir };
+                        body.velocity.x = carry.signum() * speed.max(165.0);
+                        body.ground_speed = body.velocity.x;
+                        body.state = MovementState::Airborne;
+                        fighter.jump_cooldown = 0.75;
+                        fighter.stuck_timer = 0.0;
+                    } else if can_hop
                         && delta.y * g_sign > hop_min_dy
                         && delta.x.abs() < hop_max_dx
+                        && ledge_within_reach
                         && (in_arena || can_step_dir(desired_dir, 14.0) || delta.x.abs() < 44.0)
                         && fighter.jump_cooldown <= 0.0
                     {
@@ -5557,7 +5841,16 @@ fn update_enemy_fighter_ai(
                         };
                     }
                 } else {
-                    body.velocity.x = body.velocity.x.lerp(target_spd, (dt * 4.5).min(1.0));
+                    // Keep a jump's carry: only steer when slowing would not cut the jump short.
+                    let carrying = body.velocity.x.signum() == target_spd.signum()
+                        && body.velocity.x.abs() > target_spd.abs();
+                    if !carrying {
+                        body.velocity.x = body.velocity.x.lerp(target_spd, (dt * 4.5).min(1.0));
+                    }
+                }
+
+                if !may_attack {
+                    continue;
                 }
 
                 match fighter.archetype {
@@ -5671,6 +5964,9 @@ fn update_enemy_fighter_ai(
                             };
                         }
                     }
+                }
+                if fighter.is_attacking() {
+                    active_attackers += 1;
                 }
             }
             EnemyAiState::Telegraph { mut remaining } => {

@@ -9,6 +9,9 @@ Three Deterministic 60 Hz Mechanics (`STAGE4_SPEC.md`):
   1. `TemporalPhase` (`era` = "both" | "era2085" | "era1700", `ChronoBell`, `TemporalPulseZone`)
   2. `GravityField`  (`GravityFlipGate` ceiling-running + `LowGZone` 0.48x floaty combos)
   3. `SingularityWell` (radial inverse-distance gravity pull orbs bending jumps, knockback & shots)
+Plus paired `RiftGate` portals (cyan / gold): touching one pulls Levy in and fires him out of the
+gate sharing its `link_id`, along that gate's `exit_angle_deg` at its `exit_speed` (see the
+RIFT GATES section at the end).
 
 8 Sectors:
   - Sector 1: The Fractured Atrium (-320 .. 980, y=20)
@@ -157,6 +160,7 @@ def build_aegis_prime() -> dict[str, Any]:
         ("EncounterZone", "#BE123C"),
         ("BossSpawn", "#F59E0B"),
         ("BlastZone", "#9F1239"),
+        ("RiftGate", "#FBBF24"),
     ]
 
     entity_defs = []
@@ -330,6 +334,29 @@ def build_aegis_prime() -> dict[str, Any]:
             "EnemySpawn",
             bevy_point_to_ldtk(x, y, 24),
             fields,
+            tag,
+        )
+
+    def add_rift_gate(
+        link_id: int,
+        x: float,
+        y: float,
+        exit_angle_deg: float,
+        exit_speed: float,
+        tag: str,
+        radius: float = 24.0,
+    ) -> None:
+        """One gate of a pair. `exit_angle_deg` (CCW from +X) and `exit_speed` apply when Levy comes
+        OUT of this gate, i.e. after entering its partner."""
+        add_entity(
+            "RiftGate",
+            bevy_point_to_ldtk(x, y, int(round(radius * 2))),
+            [
+                field_inst("link_id", "Int", int(link_id), 870),
+                field_inst("exit_angle_deg", "Float", float(exit_angle_deg), 871),
+                field_inst("exit_speed", "Float", float(exit_speed), 872),
+                field_inst("radius", "Float", float(radius), 873),
+            ],
             tag,
         )
 
@@ -718,6 +745,39 @@ def build_aegis_prime() -> dict[str, Any]:
         ],
         "stage4_blast_zone",
     )
+
+    # =========================================================================
+    # RIFT GATES — paired cyan / gold portals (placed last so earlier entity iids stay stable).
+    # Each pair stays inside one stretch between lockdowns: nothing here can carry Levy past
+    # the Paradox Chamber (3420..4160), the Singularity Vault (9370..10360) or the boss gate.
+    # Every exit is checked in open air and simulated to a safe landing by
+    # `src/tests/rift_gates.rs`.
+    # =========================================================================
+    # Pair 1 "Rift Cache" (Sector 1): the first thing behind Levy at the spawn. A sits at the
+    # street's left dead end; B floats high above the colonial balcony (out of jump reach) and
+    # geysers him straight up through a hidden one-way cache ledge holding three Cores. Dropping
+    # back into B returns him to A, which pops him back out onto the street.
+    add_rift_gate(1, -292, 54, 30.0, 300.0, "rift1_a_street_dead_end")
+    add_rift_gate(1, -150, 270, 90.0, 560.0, "rift1_b_cache_geyser")
+    add_oneway(-235, 384, -65, 390, "rift1_cache_ledge", era="both")
+    add_core(-205, 414, "rift1_cache_core_1")
+    add_core(-150, 414, "rift1_cache_core_2")
+    add_core(-95, 414, "rift1_cache_core_3")
+
+    # Pair 2 "Rift Express" (Sector 4 fork hub): A hangs over the hub (a jump into it); B is
+    # high in the sky above the R1/R2 gap, out of reach from the rooftops, and fires Levy across
+    # the gap and down into the high route's Strider / Enforcer rooftops. Coming back out of A is
+    # a flat shot onto the slab past the hub: a 45-degree lob gave him time to steer back over
+    # the hub into the sky gap.
+    add_rift_gate(2, 5262, 318, 0.0, 320.0, "rift2_a_fork_hub")
+    add_rift_gate(2, 5545, 700, -10.0, 600.0, "rift2_b_sky_launch")
+
+    # Pair 3 "Spire Rift" (Sector 4 -> 5): low-route players can reach Secret Relic #2. A hangs
+    # over the rejoin deck past CP #3; B sits in the gap between rooftop 4 and the relic spire,
+    # below rooftop level, and launches Levy up and over onto the spire. Falling into that gap
+    # sends him back down to A, which hops him back toward CP #3.
+    add_rift_gate(3, 6880, 208, 160.0, 300.0, "rift3_a_rejoin_deck")
+    add_rift_gate(3, 6322, 300, 76.0, 620.0, "rift3_b_spire_launch")
 
     return {
         "__header__": {

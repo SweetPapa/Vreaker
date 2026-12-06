@@ -79,6 +79,7 @@ mod tests {
     mod moveset_v2;
     mod playtest_fixes;
     mod readability;
+    mod rift_gates;
     mod second_playtest;
 
     use std::time::Duration;

@@ -922,6 +922,15 @@ fn play_movement_sfx(
                 play_sfx(&mut commands, &sfx.collect_relic, vol * 0.95);
                 play_sfx(&mut commands, &sfx.counter_boom, vol * 0.72);
             }
+            MovementFxKind::RiftEnter => {
+                // Rift Gate swallows Levy: a low, slowed blink "whomp".
+                play_sfx_with_speed(&mut commands, &sfx.enemy_blink, vol * 0.70, 0.80);
+            }
+            MovementFxKind::RiftExit => {
+                // ...and spits him out of the partner gate with a bright dash crack.
+                play_sfx_with_speed(&mut commands, &sfx.side_blitz, vol * 0.75, 1.12);
+                play_sfx_with_speed(&mut commands, &sfx.enemy_blink, vol * 0.45, 1.25);
+            }
         }
     }
 }

@@ -8,6 +8,7 @@ pub mod armor_strain;
 pub mod launch_indicators;
 pub mod moveset_fx;
 pub mod palette;
+pub mod rift_gates;
 pub mod sprite_lit;
 pub mod vfx_energy;
 
@@ -674,6 +675,7 @@ impl Plugin for RenderingPlugin {
 pub(crate) fn register_rendering_systems(app: &mut App) {
     launch_indicators::register(app);
     armor_strain::register(app);
+    rift_gates::register(app);
     app.init_resource::<FoundryArtAssets>()
             .init_resource::<CryoArtAssets>()
             .init_resource::<SpireArtAssets>()
@@ -6437,6 +6439,9 @@ fn spawn_movement_particles(
                         world_layer.clone(),
                     ));
                 }
+            }
+            MovementFxKind::RiftEnter | MovementFxKind::RiftExit => {
+                rift_gates::spawn_rift_burst(&mut commands, ev, &vfx, &mut shake);
             }
             MovementFxKind::SingularityOvercharge => {
                 // Stage 4 hazard Singularity Orb struck: magenta / violet & Rift cyan OVERCHARGE surge

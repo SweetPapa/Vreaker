@@ -22,9 +22,9 @@ use crate::physics::{
     ArenaTransitHazard, BoostPad, BreakableWall, CeilingSlab, CheckpointBeacon, ChronoBell,
     CollectibleItem, CollectibleKind, CollapsingPlatform, DynamicBossPlatform, ElevatorDeckChild,
     ElevatorShaft, GravityFlipGate, IceSurface, JumpPad, KinematicBody, LightningStrikeHazard,
-    LoopSpline, LowGZone, MagRail, MovingPlatform, OneWayPlatform, PhaseEra, RunawaySnowmobile,
-    SingularityWell, SlopeSegment, SnowmobileDismountZone, SnowmobileSpawn, SolidRect, SpikeHazard,
-    TemporalPulseZone, TimedHazardBeam, WindZone,
+    LoopSpline, LowGZone, MagRail, MovingPlatform, OneWayPlatform, PhaseEra, RiftGate,
+    RunawaySnowmobile, SingularityWell, SlopeSegment, SnowmobileDismountZone, SnowmobileSpawn,
+    SolidRect, SpikeHazard, TemporalPulseZone, TimedHazardBeam, WindZone,
 };
 use crate::player::{Player, PlayerSpawnPoint};
 use crate::state::{
@@ -768,6 +768,21 @@ fn hydrate_ldtk_entities(
                     StageWorldEntity,
                     SingularityWell::new(center, radius, strength),
                     Transform::from_xyz(center.x, center.y, -0.8),
+                    Visibility::default(),
+                ));
+            }
+            "RiftGate" => {
+                // A paired portal: gates sharing `link_id` send Levy to each other. Each gate's
+                // `exit_angle_deg` (CCW from +X) and `exit_speed` apply when he comes out of it.
+                let link_id = int_field(inst, "link_id", 0).max(0) as u32;
+                let exit_angle_deg = float_field(inst, "exit_angle_deg", 90.0);
+                let exit_speed = float_field(inst, "exit_speed", 520.0);
+                let radius = float_field(inst, "radius", RiftGate::DEFAULT_RADIUS);
+                commands.spawn((
+                    Name::new(format!("LdtkRiftGate_{link_id}_{}", inst.iid)),
+                    StageWorldEntity,
+                    RiftGate::new(link_id, center, radius, exit_angle_deg, exit_speed),
+                    Transform::from_xyz(center.x, center.y, -1.4),
                     Visibility::default(),
                 ));
             }

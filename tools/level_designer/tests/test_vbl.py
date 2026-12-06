@@ -152,5 +152,50 @@ class SourceAndCompile(unittest.TestCase):
         self.assertEqual(spawn.center, (8.0, 20.0), "spawn center sits 20 px above the floor top")
 
 
+def rift_entity(at: tuple[int, int], link: int, angle: float, speed: float = 500.0) -> str:
+    return (f'[[room.entity]]\ntype = "RiftGate"\nat = [{at[0]}, {at[1]}]\n'
+            f'fields = {{ link_id = {link}, exit_angle_deg = {angle}, exit_speed = {speed} }}\n')
+
+
+RIFT_ROOM = "\n".join([
+    "...........#",
+    "...........#",
+    "...........#",
+    "P..........#",
+    "############",
+    "############",
+    "############",
+])
+
+
+class RiftGates(unittest.TestCase):
+    def test_a_pair_compiles_with_typed_fields_and_disc_sized_boxes(self):
+        lvl = level_from([RIFT_ROOM], room_extra=[rift_entity((2, 3), 4, 90.0) + rift_entity((7, 1), 4, 0.0, 300.0)])
+        gates = [e for e in compile_level(lvl) if e.ident == "RiftGate"]
+        self.assertEqual(len(gates), 2)
+        for g in gates:
+            self.assertEqual(g.max_x - g.min_x, 48.0, "the box is the 24 px capture disc")
+            fields = {n: (t, v) for n, t, v in g.fields}
+            self.assertEqual(fields["link_id"], ("Int", 4))
+            self.assertEqual(fields["exit_angle_deg"][0], "Float")
+
+    def test_an_unpaired_gate_is_a_compile_error(self):
+        lvl = level_from([RIFT_ROOM], room_extra=[rift_entity((2, 3), 4, 90.0)])
+        with self.assertRaises(CompileError) as ctx:
+            compile_level(lvl)
+        self.assertIn("exactly two", str(ctx.exception))
+
+    def test_an_exit_into_a_wall_or_floor_is_a_compile_error(self):
+        # Fired right from beside the wall.
+        into_wall = level_from([RIFT_ROOM], room_extra=[rift_entity((2, 3), 4, 90.0) + rift_entity((9, 2), 4, 0.0)])
+        with self.assertRaises(CompileError) as ctx:
+            compile_level(into_wall)
+        self.assertIn("inside", str(ctx.exception))
+        # Fired straight down into the floor.
+        into_floor = level_from([RIFT_ROOM], room_extra=[rift_entity((2, 3), 4, 90.0) + rift_entity((5, 3), 4, -90.0)])
+        with self.assertRaises(CompileError):
+            compile_level(into_floor)
+
+
 if __name__ == "__main__":
     unittest.main()

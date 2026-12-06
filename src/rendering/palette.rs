@@ -3,6 +3,8 @@
 //! * [`hazard`]: environmental and boss gravity wells (Stage 4 `SingularityWell` orbs and
 //!   THE ARCHITECT's center / twin / Phase 3 singularities) are deep violet-to-crimson with a
 //!   crisp, bright magenta rim ring, so they read as "danger zone" at a glance.
+//! * [`rift`]: paired Rift Gate portals (Levy's movement tech) are cyan with a gold rim and a
+//!   bright core, so they never read as a violet / magenta hazard.
 //! * [`nova`]: Levy's own Core Diamond **Singularity Nova** keeps its crimson-orange / gold
 //!   palette, so the player's attack never looks like a hazard.
 //! * [`outline`]: team colours for the crisp 1-texel silhouette outline drawn by
@@ -61,6 +63,41 @@ pub mod hazard {
     pub const PULSE_SPARKS: [Vec4; 2] = [
         Vec4::new(5.4, 0.40, 2.6, 1.0),
         Vec4::new(3.4, 0.55, 6.0, 1.0),
+    ];
+}
+
+/// Paired **Rift Gate** portal palette (Levy's movement tech, never a hazard): a cyan swirl with
+/// a bright gold-white core and a crisp gold rim. Nothing here is violet or magenta, so a gate can
+/// never be mistaken for a [`hazard`] singularity, whose core is near-black and rim magenta.
+pub mod rift {
+    use bevy::prelude::*;
+
+    /// Swirling cyan portal body (`VfxEnergyUniform::color_a`).
+    pub const VORTEX_BODY: Vec4 = Vec4::new(0.20, 3.4, 4.6, 0.88);
+    /// Gold-white core highlight of the swirl (`VfxEnergyUniform::color_b`).
+    pub const VORTEX_CORE: Vec4 = Vec4::new(5.6, 4.7, 1.9, 1.0);
+    /// Crisp gold rim ring.
+    pub const RIM: Vec4 = Vec4::new(5.0, 3.7, 0.85, 1.0);
+    /// Rim while the gate swallows or fires Levy.
+    pub const RIM_FLASH: Vec4 = Vec4::new(4.6, 6.0, 6.4, 1.0);
+    /// One-pixel dark keyline on both sides of the rim.
+    pub const KEYLINE: Vec4 = Vec4::new(0.0, 0.03, 0.06, 0.92);
+    /// Rim ring thickness in world pixels (the keylines add one pixel each side).
+    pub const RIM_THICKNESS_PX: f32 = 2.0;
+    /// Bright open-portal core (sRGB sprite colour); a hazard well's core is near-black.
+    pub const CORE: Color = Color::srgba(1.0, 0.95, 0.78, 0.95);
+    /// Chevrons marching out of the rim on the exit side.
+    pub const CHEVRON: Vec4 = Vec4::new(5.4, 4.6, 1.6, 1.0);
+    /// Faint dotted tether between the two gates of a pair.
+    pub const TETHER: Vec4 = Vec4::new(0.35, 2.4, 3.2, 0.30);
+    /// The bright pulse that runs along the tether.
+    pub const TETHER_PULSE: Vec4 = Vec4::new(3.6, 4.4, 3.0, 0.85);
+    /// 2D point light colour.
+    pub const LIGHT: Vec4 = Vec4::new(0.30, 0.90, 1.0, 1.0);
+    /// Enter / exit burst sparks, alternating cyan and gold.
+    pub const SPARKS: [Vec4; 2] = [
+        Vec4::new(0.45, 4.6, 5.8, 1.0),
+        Vec4::new(5.6, 4.4, 1.2, 1.0),
     ];
 }
 

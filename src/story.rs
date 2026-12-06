@@ -1153,6 +1153,11 @@ fn detect_sanctum_boss_comms(
     let Ok(body) = players.single() else {
         return;
     };
+    // Designed levels start their boss beats from their lockdowns; these x positions belong to
+    // the hand-built levels.
+    if campaign.playing_designed_level() {
+        return;
+    }
     let (threshold_x, boss_beat) = match campaign.active_stage {
         StageId::Stage1Foundry => (8605.0, StoryBeat::BossVulcanusIntro),
         StageId::Stage2Cryo => (19160.0, StoryBeat::BossBorealisIntro),

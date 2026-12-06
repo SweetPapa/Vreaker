@@ -1377,7 +1377,8 @@ fn spawn_stage_biome_backdrop(
             StageId::Stage2Cryo => (9800.0_f32, 21800.0_f32),
             StageId::Stage3OrbitalSpire => (5000.0_f32, 11800.0_f32),
             StageId::Stage4AegisPrime => (6000.0_f32, 14200.0_f32),
-            StageId::Prologue | StageId::Stage1Foundry => (4500.0_f32, 10400.0_f32),
+            // Wide enough for the Citadel and for Foundry Act 1, which runs to x ~ 11,000.
+            StageId::Prologue | StageId::Stage1Foundry => (5600.0_f32, 12800.0_f32),
         };
         commands.spawn((
             Name::new("StageAbyssHorizon"),

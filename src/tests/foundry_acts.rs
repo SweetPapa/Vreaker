@@ -366,3 +366,25 @@ fn test_backfill_never_marks_unplayed_act_dispatches_heard() {
     assert!(campaign.heard_dispatches.contains(&StoryBeat::Foundry1Relic1Whistle.id()));
     assert!(!campaign.heard_dispatches.contains(&StoryBeat::Foundry1Relic2Letter.id()));
 }
+
+/// Act 1 runs past x = 8605, where the Citadel's sanctum starts Vulcanus's intro (which also
+/// freezes combat). Found in an Act 1 capture: that table must only apply to the Citadel.
+#[test]
+fn test_vulcanus_intro_never_plays_inside_act_one() {
+    let deep = Vec2::new(10_400.0, 60.0);
+    let (mut act1, _) = foundry_act_app(0, deep);
+    step_fixed_ticks(&mut act1, 4);
+    let comms = act1.world().resource::<StoryCommsState>();
+    assert!(!comms.triggered.contains(&StoryBeat::BossVulcanusIntro));
+    assert!(!comms.is_boss_intro_active());
+
+    let (mut act2, _) = foundry_act_app(1, deep);
+    step_fixed_ticks(&mut act2, 4);
+    assert!(
+        act2.world()
+            .resource::<StoryCommsState>()
+            .triggered
+            .contains(&StoryBeat::BossVulcanusIntro),
+        "the Citadel's sanctum still opens the Vulcanus fight"
+    );
+}

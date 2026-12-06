@@ -1264,6 +1264,20 @@ fn update_player_checkpoint(
     }
 }
 
+/// Half-width of a checkpoint's trigger gate, in px.
+pub const CHECKPOINT_GATE_HALF_WIDTH: f32 = 32.0;
+/// How far above its base a checkpoint's trigger gate reaches: a tall pillar, so jumping or
+/// dashing over the pylon still registers it.
+pub const CHECKPOINT_GATE_HEIGHT: f32 = 230.0;
+
+/// True when a body centred at `body_pos` is inside the vertical trigger gate of the checkpoint
+/// pylon standing at `beacon_pos`.
+pub fn checkpoint_gate_contains(beacon_pos: Vec2, body_pos: Vec2) -> bool {
+    (body_pos.x - beacon_pos.x).abs() <= CHECKPOINT_GATE_HALF_WIDTH
+        && body_pos.y >= beacon_pos.y - 22.0
+        && body_pos.y <= beacon_pos.y + CHECKPOINT_GATE_HEIGHT
+}
+
 /// Activates glowing [`CheckpointBeacon`] pylons when the player passes them,
 /// updating respawn point, healing `-25%`, and flashing a crisp checkpoint banner!
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
@@ -1283,9 +1297,7 @@ fn update_checkpoint_beacons(
         if beacon.activated {
             continue;
         }
-        let dx = (body.position.x - beacon.pos.x).abs();
-        let dy = (body.position.y - (beacon.pos.y + 22.0)).abs();
-        if dx <= 32.0 && dy <= 44.0 {
+        if checkpoint_gate_contains(beacon.pos, body.position) {
             beacon.activated = true;
             let safe_spawn = beacon.pos + Vec2::new(0.0, 26.0);
             if safe_spawn.x >= checkpoint.0.x {

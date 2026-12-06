@@ -476,6 +476,13 @@ pub struct MeteorDiveState {
     pub elapsed: f32,
 }
 
+/// After this long in a Meteor Dive (20 frames) Jump or Shield cancels it, so a Down-B over a
+/// pit can still be saved with the double jump or an air dodge.
+pub const METEOR_DIVE_CANCEL_SECS: f32 = 0.33;
+
+/// Fall speed a cancelled dive is eased back to, so the jump or dodge that follows can act.
+pub const METEOR_DIVE_CANCEL_FALL_SPEED: f32 = 160.0;
+
 /// Tall sweeping plasma crescent wave launched by Neutral-B (`Breaker Crescent Wave` / `Molten Forge Wave`).
 #[derive(Component, Debug, Clone, Copy)]
 pub struct BreakerWaveProjectile {
@@ -928,6 +935,7 @@ impl Plugin for CombatPlugin {
                 (
                     moveset::handle_breaker_art,
                     moveset::handle_player_grab,
+                    cancel_meteor_dive_on_input,
                     handle_player_shield_and_air_dodge,
                     handle_player_melee_and_special,
                     handle_buster_weapon,
@@ -3079,6 +3087,45 @@ fn resolve_meteor_dive_impacts(
                 attack.up_special_used = false;
                 attack.side_special_used = false;
             }
+        }
+    }
+}
+
+/// Jump (with an air jump left) or Shield, pressed after [`METEOR_DIVE_CANCEL_SECS`] of a
+/// Meteor Dive, ends the dive before physics runs: the double jump or air dodge then happens on
+/// the same frame. Playtest: "Nooo! I down-B'd to my doom!"
+fn cancel_meteor_dive_on_input(
+    mut commands: Commands,
+    active_attached: Query<(Entity, &Hitbox), With<AttachedHitbox>>,
+    mut divers: Query<
+        (
+            Entity,
+            &PlayerIntent,
+            &mut KinematicBody,
+            &mut MeteorDiveState,
+            &mut AttackState,
+        ),
+        With<Player>,
+    >,
+) {
+    for (entity, intent, mut body, mut dive, mut attack) in &mut divers {
+        if !dive.active || dive.elapsed < METEOR_DIVE_CANCEL_SECS {
+            continue;
+        }
+        let wants_jump = intent.jump_just_pressed && body.air_jumps_remaining > 0;
+        if !(wants_jump || intent.guard_just_pressed) {
+            continue;
+        }
+        dive.active = false;
+        dive.elapsed = 0.0;
+        if attack.active_move == Some(AttackKind::DownSpecialDive) {
+            attack.active_move = None;
+            attack.active_timer = 0.0;
+            despawn_owner_attached_hitboxes(&mut commands, entity, &active_attached);
+        }
+        let g_sign = if body.gravity_sign < 0.0 { -1.0 } else { 1.0 };
+        if body.velocity.y * g_sign < -METEOR_DIVE_CANCEL_FALL_SPEED {
+            body.velocity.y = -METEOR_DIVE_CANCEL_FALL_SPEED * g_sign;
         }
     }
 }

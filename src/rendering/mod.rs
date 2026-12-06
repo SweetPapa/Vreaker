@@ -575,6 +575,22 @@ struct BossSightlineFx {
     length: f32,
 }
 
+/// Faint light column rising from a [`CheckpointBeacon`]: it shows the height of the pylon's
+/// trigger gate (jumping over a pylon still counts), amber until activated, then cyan.
+#[derive(Component, Debug)]
+struct CheckpointGateBeam {
+    owner: Entity,
+}
+
+/// Colour (rgb + alpha) of a checkpoint's gate beam.
+pub fn checkpoint_beam_color(activated: bool) -> Vec4 {
+    if activated {
+        Vec4::new(0.30, 1.6, 2.0, 0.20)
+    } else {
+        Vec4::new(1.5, 0.80, 0.22, 0.13)
+    }
+}
+
 /// Child visual orb on a [`CheckpointBeacon`] pylon (amber idle -> blazing cyan active!).
 #[derive(Component, Debug)]
 struct CheckpointBeaconVisual {
@@ -3940,6 +3956,8 @@ fn decorate_added_checkpoint_beacons(
     spire: Res<SpireArtAssets>,
     aegis: Res<AegisArtAssets>,
     vfx: Res<VfxArtAssets>,
+    shared_quad: Option<Res<SharedVfxQuadMesh>>,
+    mut vfx_materials: ResMut<Assets<VfxEnergyMaterial>>,
     added: Query<(Entity, &CheckpointBeacon), Added<CheckpointBeacon>>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
@@ -3949,8 +3967,33 @@ fn decorate_added_checkpoint_beacons(
         StageId::Stage4AegisPrime => aegis.checkpoint.as_ref().or(foundry.checkpoint.as_ref()),
         StageId::Prologue | StageId::Stage1Foundry => foundry.checkpoint.as_ref(),
     };
-    for (entity, _beacon) in &added {
+    for (entity, beacon) in &added {
+        let beam_mat = vfx_materials.add(VfxEnergyMaterial {
+            data: VfxEnergyUniform {
+                params0: Vec4::new(vfx_mode::LAMP_LIGHT_CONE, 0.0, 0.0, 1.0),
+                params1: Vec4::new(1.0, 1.0, 0.0, 1.0),
+                color_a: checkpoint_beam_color(beacon.activated),
+                color_b: Vec4::new(1.2, 1.2, 1.2, 1.0),
+            },
+        });
         commands.entity(entity).with_children(|parent| {
+            if let Some(quad) = shared_quad.as_deref() {
+                // The lamp cone flipped upright: narrow at the crystal, fading as it rises to
+                // the top of the trigger gate.
+                let height = crate::enemies::CHECKPOINT_GATE_HEIGHT - 40.0;
+                parent.spawn((
+                    CheckpointGateBeam { owner: entity },
+                    AnimatedVfxEnergy {
+                        phase_offset: beacon.pos.x * 0.01,
+                    },
+                    Mesh2d(quad.0.clone()),
+                    MeshMaterial2d(beam_mat),
+                    Transform::from_xyz(0.0, 40.0 + height * 0.5, -0.2)
+                        .with_rotation(Quat::from_rotation_z(std::f32::consts::PI))
+                        .with_scale(Vec3::new(30.0, height, 1.0)),
+                    world_layer.clone(),
+                ));
+            }
             if let Some(cp_img) = cp_tex {
                 parent.spawn((
                     Sprite {
@@ -6761,9 +6804,19 @@ fn update_stage_feature_visuals(
         (Without<CheckpointBeaconVisual>, Without<TimedBeamColumnVisual>),
     >,
     mut collectibles: Query<(&CollectibleItem, &mut Transform), Without<TimedBeamColumnVisual>>,
+    gate_beams: Query<(&CheckpointGateBeam, &MeshMaterial2d<VfxEnergyMaterial>)>,
 ) {
     if *state.get() == AppState::Paused {
         return;
+    }
+    for (beam, mat) in &gate_beams {
+        let activated = beacons.get(beam.owner).is_ok_and(|b| b.activated);
+        let want = checkpoint_beam_color(activated);
+        if vfx_materials.get(&mat.0).is_some_and(|m| m.data.color_a != want)
+            && let Some(mut m) = vfx_materials.get_mut(&mat.0)
+        {
+            m.data.color_a = want;
+        }
     }
     let t = time.elapsed_secs();
     let stage = campaign.active_stage.art_stage();

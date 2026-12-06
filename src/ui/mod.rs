@@ -11,7 +11,7 @@ use bevy::audio::Volume;
 use bevy::image::{ImageLoaderSettings, ImageSampler};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::text::FontSize;
+use bevy::text::{FontSize, LetterSpacing, LineHeight};
 use bevy::ui::Pressed;
 use bevy::ui_widgets::{Activate, Button as UiButton};
 use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode};
@@ -412,6 +412,7 @@ impl Plugin for GameUiPlugin {
                 (
                     handle_menu_mouse_hover,
                     style_menu_buttons,
+                    style_title_rail,
                     sync_pause_and_control_labels,
                 )
                     .chain()
@@ -605,16 +606,17 @@ fn spawn_icon_if_present(
     }
 }
 
-const TITLE_STAGE_BUTTONS: [(&str, StageId, MenuButtonAction); 5] = [
-    ("PROLOGUE: THE UNDERCITY", StageId::Prologue, MenuButtonAction::PlayPrologue),
-    ("STAGE 1: IRON FOUNDRY", StageId::Stage1Foundry, MenuButtonAction::PlayStage1),
-    ("STAGE 2: CRYO CONDUIT", StageId::Stage2Cryo, MenuButtonAction::PlayStage2),
-    ("STAGE 3: ORBITAL SPIRE", StageId::Stage3OrbitalSpire, MenuButtonAction::PlayStage3),
-    ("STAGE 4: AEGIS PRIME", StageId::Stage4AegisPrime, MenuButtonAction::PlayStage4),
+/// Title-menu stage entries, items 0-4 of the title menu: (kicker, name, stage, action).
+const TITLE_STAGE_BUTTONS: [(&str, &str, StageId, MenuButtonAction); 5] = [
+    ("PROLOGUE", "THE UNDERCITY", StageId::Prologue, MenuButtonAction::PlayPrologue),
+    ("STAGE 1", "IRON FOUNDRY", StageId::Stage1Foundry, MenuButtonAction::PlayStage1),
+    ("STAGE 2", "CRYO CONDUIT", StageId::Stage2Cryo, MenuButtonAction::PlayStage2),
+    ("STAGE 3", "ORBITAL SPIRE", StageId::Stage3OrbitalSpire, MenuButtonAction::PlayStage3),
+    ("STAGE 4", "AEGIS PRIME", StageId::Stage4AegisPrime, MenuButtonAction::PlayStage4),
 ];
 
-/// The small line under a title-menu stage button: saved best rank and keepsakes found.
-pub(crate) fn title_stage_badge(stage: StageId, campaign: &CampaignState) -> String {
+/// Keepsakes found in `stage`, out of how many it hides.
+fn title_keepsake_counts(stage: StageId, campaign: &CampaignState) -> (usize, usize) {
     let names = crate::story::stage_relic_names(stage);
     let total = names.iter().filter(|n| !n.is_empty()).count();
     let found = campaign.found_keepsakes[stage.index()]
@@ -622,25 +624,272 @@ pub(crate) fn title_stage_badge(stage: StageId, campaign: &CampaignState) -> Str
         .take(total)
         .filter(|&&f| f)
         .count();
+    (found, total)
+}
+
+/// A stage's saved progress in one line: best rank and keepsakes found.
+pub(crate) fn title_stage_badge(stage: StageId, campaign: &CampaignState) -> String {
+    let progress = title_stage_progress(stage, campaign);
     match campaign.stage_best_ranks[stage.index()].as_deref() {
-        Some(rank) => format!("BEST RANK {rank}  •  KEEPSAKES {found}/{total}"),
-        None if campaign.is_cleared(stage) => format!("CLEARED  •  KEEPSAKES {found}/{total}"),
-        None if stage == StageId::Stage4AegisPrime => "THE FINALE".to_string(),
-        None => "NOT CLEARED YET".to_string(),
+        Some(rank) => format!("BEST RANK {rank}  •  {progress}"),
+        None if campaign.is_cleared(stage) => format!("CLEARED  •  {progress}"),
+        None => progress,
     }
 }
 
-/// Left/Right on the title menu jumps between the stage column (items 0-4) and the extras
-/// column (items 5-8), landing on the nearest row.
+/// The progress note under a stage's name on the title rail (its rank is on the medallion
+/// beside it): keepsakes found once the stage is cleared, otherwise why there is nothing yet.
+pub(crate) fn title_stage_progress(stage: StageId, campaign: &CampaignState) -> String {
+    let ranked = campaign.stage_best_ranks[stage.index()].is_some();
+    if ranked || campaign.is_cleared(stage) {
+        let (found, total) = title_keepsake_counts(stage, campaign);
+        format!("KEEPSAKES {found}/{total}")
+    } else if stage == StageId::Stage4AegisPrime {
+        "THE FINALE".to_string()
+    } else {
+        "NOT CLEARED YET".to_string()
+    }
+}
+
+const RANK_COLOR_S: Color = Color::srgb(1.0, 0.78, 0.24);
+const RANK_COLOR_A: Color = Color::srgb(0.30, 0.86, 1.0);
+const RANK_COLOR_B: Color = Color::srgb(0.42, 0.90, 0.48);
+const RANK_COLOR_C: Color = Color::srgb(0.70, 0.74, 0.82);
+const RANK_COLOR_NONE: Color = Color::srgba(0.52, 0.60, 0.74, 0.5);
+
+/// The rank medallion beside a stage on the title rail.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RankMedallion {
+    pub letter: String,
+    pub color: Color,
+    /// `S` only: a solid, glowing gold coin with a dark letter instead of an outlined ring.
+    pub filled: bool,
+}
+
+/// The medallion for a saved best rank (`S`, `A`, `B` or `C`, see
+/// `ArenaScore::compute_stage_rank`). `None`, a stage never cleared, gives a dim empty `–`.
+pub(crate) fn rank_medallion(rank: Option<&str>) -> RankMedallion {
+    let (letter, color) = match rank {
+        None => ("–", RANK_COLOR_NONE),
+        Some("S") => ("S", RANK_COLOR_S),
+        Some("A") => ("A", RANK_COLOR_A),
+        Some("B") => ("B", RANK_COLOR_B),
+        // `C`, and anything an older save might hold.
+        Some(other) => (other, RANK_COLOR_C),
+    };
+    RankMedallion {
+        letter: letter.to_string(),
+        color,
+        filled: rank == Some("S"),
+    }
+}
+
+/// The medallion for `stage`'s saved best rank.
+pub(crate) fn title_stage_medallion(stage: StageId, campaign: &CampaignState) -> RankMedallion {
+    rank_medallion(campaign.stage_best_ranks[stage.index()].as_deref())
+}
+
+/// Left/Right on the title menu jumps between the rail's stage group (items 0-4) and its
+/// system group (items 5-8), landing on the nearest row.
 pub(crate) fn title_column_jump(index: usize) -> usize {
     if index < 5 { 5 + index.min(3) } else { index - 5 }
 }
 
-/// A title-menu stage button: the stage name with its saved rank and keepsakes beneath it.
-fn spawn_stage_button(
+/// The title screen is laid out for 1280×720. Its sizes are written in those pixels and turned
+/// into viewport-height units, so at 1080p (or any 16:9 window) it keeps the same proportions
+/// instead of shrinking into the corner.
+const TITLE_REF_HEIGHT: f32 = 720.0;
+
+fn title_px(px: f32) -> Val {
+    Val::Vh(px * 100.0 / TITLE_REF_HEIGHT)
+}
+
+fn title_font(px: f32) -> TextFont {
+    TextFont {
+        font_size: FontSize::Vh(px * 100.0 / TITLE_REF_HEIGHT),
+        ..default()
+    }
+}
+
+/// Tint of the shading behind the rail and the controls strip.
+const TITLE_SHADE: Color = Color::srgb(0.02, 0.03, 0.07);
+/// Width of the left rail at 720p; the key art has the rest of the screen.
+const TITLE_RAIL_WIDTH: f32 = 440.0;
+/// Rank medallion diameter at 720p.
+const TITLE_MEDALLION: f32 = 32.0;
+/// Gap between a stage's medallion and its name at 720p.
+const TITLE_MEDALLION_GAP: f32 = 14.0;
+
+/// A focusable entry on the title rail. Lit by `style_title_rail` (accent bar and a fill that
+/// fades to the right), not the boxed `style_menu_buttons` look.
+#[derive(Component)]
+struct TitleRailItem;
+
+/// The main label of title rail entry `.0`, brightened while that entry is lit.
+#[derive(Component)]
+struct TitleRailLabel(usize);
+
+fn title_rail_item_node(height: f32) -> Node {
+    Node {
+        width: Val::Percent(100.0),
+        height: title_px(height),
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::Center,
+        column_gap: title_px(TITLE_MEDALLION_GAP),
+        padding: UiRect::horizontal(title_px(12.0)),
+        border: UiRect::left(title_px(3.0)),
+        ..default()
+    }
+}
+
+fn spawn_title_icon(parent: &mut ChildSpawnerCommands, handle: &Option<Handle<Image>>, size: f32) {
+    if let Some(img) = handle {
+        parent.spawn((
+            ImageNode::new(img.clone()),
+            Node {
+                width: title_px(size),
+                height: title_px(size),
+                flex_shrink: 0.0,
+                ..default()
+            },
+        ));
+    }
+}
+
+/// A small spaced-out caption followed by a hairline that fades to the right.
+fn spawn_title_section_header(parent: &mut ChildSpawnerCommands, caption: &str, top: f32) {
+    parent
+        .spawn(Node {
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: title_px(10.0),
+            margin: UiRect {
+                top: title_px(top),
+                bottom: title_px(6.0),
+                ..default()
+            },
+            padding: UiRect::left(title_px(15.0)),
+            ..default()
+        })
+        .with_children(|header| {
+            header.spawn((
+                Text::new(caption),
+                title_font(10.0),
+                LetterSpacing::Px(2.0),
+                TextColor(COLOR_TEXT_MUTED.with_alpha(0.75)),
+            ));
+            header.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    height: Val::Px(1.0),
+                    ..default()
+                },
+                BackgroundGradient::from(LinearGradient::to_right(vec![
+                    ColorStop::auto(COLOR_BORDER_IDLE.with_alpha(0.8)),
+                    ColorStop::auto(COLOR_BORDER_IDLE.with_alpha(0.0)),
+                ])),
+            ));
+        });
+}
+
+/// A round rank badge: an outlined ring in the rank's colour, or a glowing gold coin for `S`.
+fn spawn_rank_medallion(parent: &mut ChildSpawnerCommands, medallion: &RankMedallion) {
+    let (fill, ring, letter) = if medallion.filled {
+        (medallion.color, Color::srgb(1.0, 0.93, 0.66), Color::srgb(0.16, 0.10, 0.02))
+    } else {
+        (
+            medallion.color.with_alpha(medallion.color.alpha() * 0.16),
+            medallion.color,
+            medallion.color,
+        )
+    };
+    let mut coin = parent.spawn((
+        Node {
+            width: title_px(TITLE_MEDALLION),
+            height: title_px(TITLE_MEDALLION),
+            flex_shrink: 0.0,
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border: UiRect::all(title_px(2.0)),
+            border_radius: BorderRadius::all(Val::Percent(50.0)),
+            ..default()
+        },
+        BackgroundColor(fill),
+        BorderColor::all(ring),
+    ));
+    if medallion.filled {
+        coin.insert(BoxShadow::new(
+            medallion.color.with_alpha(0.5),
+            Val::ZERO,
+            Val::ZERO,
+            Val::ZERO,
+            title_px(9.0),
+        ));
+    }
+    coin.with_child((
+        Text::new(medallion.letter.clone()),
+        title_font(17.0),
+        TextColor(letter),
+    ));
+}
+
+/// A stage on the title rail: its rank medallion, then its name over its number and keepsakes.
+fn spawn_title_stage_entry(
+    parent: &mut ChildSpawnerCommands,
+    (kicker, name, stage, action): (&str, &str, StageId, MenuButtonAction),
+    campaign: &CampaignState,
+    index: usize,
+) {
+    let badge = title_stage_badge(stage, campaign);
+    parent
+        .spawn((
+            // The badge in the name keeps the medallion's rank readable in entity inspectors.
+            Name::new(format!("TitleStage {kicker}: {name} ({badge})")),
+            UiButton,
+            Hovered::default(),
+            action,
+            MenuItemIndex(index),
+            TitleRailItem,
+            title_rail_item_node(46.0),
+            BorderColor::all(Color::NONE),
+            BackgroundGradient::default(),
+        ))
+        .with_children(|row| {
+            spawn_rank_medallion(row, &title_stage_medallion(stage, campaign));
+            row.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: title_px(2.0),
+                ..default()
+            })
+            .with_children(|lines| {
+                lines.spawn((
+                    Text::new(name),
+                    title_font(17.0),
+                    TextColor(COLOR_TEXT_PRIMARY),
+                    TitleRailLabel(index),
+                ));
+                lines
+                    .spawn((
+                        Text::new(kicker),
+                        title_font(10.5),
+                        TextColor(COLOR_ACCENT_AMBER.with_alpha(0.9)),
+                    ))
+                    .with_child((
+                        TextSpan::new(format!("  •  {}", title_stage_progress(stage, campaign))),
+                        title_font(10.5),
+                        TextColor(COLOR_TEXT_MUTED),
+                    ));
+            });
+        });
+}
+
+/// A system entry on the title rail: its label, then (right-aligned) a note and a key cap.
+fn spawn_title_utility_entry(
     parent: &mut ChildSpawnerCommands,
     label: &str,
-    badge: &str,
+    note: Option<(&str, Color)>,
+    key: Option<&str>,
     action: MenuButtonAction,
     index: usize,
 ) {
@@ -650,40 +899,173 @@ fn spawn_stage_button(
             Hovered::default(),
             action,
             MenuItemIndex(index),
-            Node {
-                width: Val::Px(400.0),
-                height: Val::Px(46.0),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(1.0),
-                border: UiRect::all(Val::Px(2.0)),
-                border_radius: BorderRadius::all(Val::Px(4.0)),
-                ..default()
-            },
-            BackgroundColor(COLOR_BTN_IDLE),
-            BorderColor::all(COLOR_BORDER_IDLE),
+            TitleRailItem,
+            title_rail_item_node(32.0),
+            BorderColor::all(Color::NONE),
+            BackgroundGradient::default(),
         ))
-        .with_children(|btn| {
-            btn.spawn((
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    ..default()
+                },
                 Text::new(label),
-                TextFont {
-                    font_size: FontSize::Px(16.0),
-                    ..default()
-                },
+                title_font(14.0),
                 TextColor(COLOR_TEXT_PRIMARY),
+                TitleRailLabel(index),
             ));
-            btn.spawn((
-                Text::new(badge),
-                TextFont {
-                    font_size: FontSize::Px(10.0),
-                    ..default()
-                },
-                TextColor(COLOR_ACCENT_AMBER.with_alpha(0.85)),
-            ));
+            if let Some((note, color)) = note {
+                row.spawn((Text::new(note), title_font(10.5), TextColor(color)));
+            }
+            if let Some(key) = key {
+                row.spawn((
+                    Node {
+                        padding: UiRect::axes(title_px(5.0), title_px(1.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(title_px(3.0)),
+                        ..default()
+                    },
+                    BorderColor::all(COLOR_BORDER_IDLE),
+                    BackgroundColor(TITLE_SHADE.with_alpha(0.6)),
+                ))
+                .with_child((
+                    Text::new(key),
+                    title_font(10.0),
+                    TextColor(COLOR_TEXT_MUTED),
+                ));
+            }
         });
 }
 
+/// The controls quick reference: a slim strip along the bottom, five columns of two.
+fn spawn_title_controls_strip(parent: &mut ChildSpawnerCommands, icons: &PromptIconAssets) {
+    let entries = [
+        ("MOVE", &icons.stick_l, &None, "L-Stick/D-Pad | WASD"),
+        ("JUMP", &icons.xbox_a, &icons.key_space, "A | Space/Z"),
+        ("SABER", &icons.xbox_x, &icons.key_j, "X | J/X"),
+        ("SMASH", &icons.stick_l, &icons.key_j, "R-Stick | U/V"),
+        ("SPECIAL", &icons.xbox_b, &icons.key_k, "B | K/C"),
+        ("BUSTER", &icons.xbox_rb, &icons.key_l, "RB/Y | L/Shift"),
+        ("DASH", &icons.xbox_rt, &icons.key_e, "RT | E/Ctrl"),
+        ("SHIELD", &icons.xbox_lb, &icons.key_q, "LB/LT | Q/F"),
+        ("DIAMOND", &icons.stick_l, &None, "L3 | R"),
+        ("TAUNT/PAUSE", &icons.xbox_menu, &icons.key_esc, "Select/Start | T/Esc"),
+    ];
+    parent
+        .spawn((
+            Name::new("TitleControlsStrip"),
+            Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: title_px(6.0),
+                padding: UiRect {
+                    left: title_px(40.0),
+                    right: title_px(40.0),
+                    top: title_px(8.0),
+                    bottom: title_px(14.0),
+                },
+                ..default()
+            },
+        ))
+        .with_children(|strip| {
+            strip.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    height: Val::Px(1.0),
+                    margin: UiRect::bottom(title_px(3.0)),
+                    ..default()
+                },
+                BackgroundGradient::from(LinearGradient::to_right(vec![
+                    ColorStop::auto(COLOR_ACCENT_CYAN.with_alpha(0.45)),
+                    ColorStop::auto(COLOR_ACCENT_CYAN.with_alpha(0.12)),
+                    ColorStop::auto(COLOR_ACCENT_CYAN.with_alpha(0.0)),
+                ])),
+            ));
+            strip
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|head| {
+                    head.spawn((
+                        Text::new("CONTROLS"),
+                        title_font(10.0),
+                        LetterSpacing::Px(2.0),
+                        TextColor(COLOR_ACCENT_AMBER),
+                    ))
+                    .with_child((
+                        TextSpan::new("   GAMEPAD | KEYBOARD"),
+                        title_font(10.0),
+                        TextColor(COLOR_TEXT_MUTED.with_alpha(0.8)),
+                    ));
+                    head.spawn((
+                        Text::new("F1  FULL MOVESET & AERIALS   •   REMAP CONTROLS IN PAUSE"),
+                        title_font(10.0),
+                        TextColor(COLOR_TEXT_MUTED.with_alpha(0.8)),
+                    ));
+                });
+            // Wraps (rather than overflowing) on a window narrower than 16:9.
+            strip
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    justify_content: JustifyContent::SpaceBetween,
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: title_px(16.0),
+                    row_gap: title_px(5.0),
+                    ..default()
+                })
+                .with_children(|grid| {
+                    for column in 0..5 {
+                        let pair = [entries[column], entries[column + 5]];
+                        grid.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: title_px(5.0),
+                            ..default()
+                        })
+                        .with_children(|col| {
+                            for (label, pad_icon, key_icon, hint) in pair {
+                                col.spawn(Node {
+                                    flex_direction: FlexDirection::Row,
+                                    align_items: AlignItems::Center,
+                                    column_gap: title_px(5.0),
+                                    ..default()
+                                })
+                                .with_children(|cell| {
+                                    spawn_title_icon(cell, pad_icon, 15.0);
+                                    if key_icon.is_some() {
+                                        spawn_title_icon(cell, key_icon, 15.0);
+                                    } else if pad_icon.is_some() {
+                                        // Keeps the text aligned with two-icon rows.
+                                        cell.spawn(Node {
+                                            width: title_px(15.0),
+                                            flex_shrink: 0.0,
+                                            ..default()
+                                        });
+                                    }
+                                    cell.spawn((
+                                        Text::new(label),
+                                        title_font(10.5),
+                                        TextColor(COLOR_TEXT_PRIMARY.with_alpha(0.85)),
+                                    ))
+                                    .with_child((
+                                        TextSpan::new(format!("  {hint}")),
+                                        title_font(10.5),
+                                        TextColor(COLOR_TEXT_MUTED.with_alpha(0.85)),
+                                    ));
+                                });
+                            }
+                        });
+                    }
+                });
+        });
+}
+
+/// The title screen: the key art full-bleed, a left rail (logo, the five stages with their
+/// rank medallions, then the system entries) and a slim controls strip along the bottom. The
+/// rail and strip sit on shading that fades out, so the art stays open on the right.
 fn spawn_title_screen(
     mut commands: Commands,
     mut focus: ResMut<MenuFocus>,
@@ -705,210 +1087,200 @@ fn spawn_title_screen(
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(20.0),
-                padding: UiRect::all(Val::Px(28.0)),
                 ..default()
             },
             BackgroundColor(COLOR_OVERLAY_BG),
         ))
         .with_children(|root| {
-            // Full-bleed pixel-art Title Key Art backdrop (Levy vs. Iron Titan: Vulcanus)
+            // Full-bleed pixel-art Title Key Art backdrop (Levy vs. Iron Titan: Vulcanus). The
+            // 16:9 art covers the window like CSS `object-fit: cover` (as wide as the window or
+            // as tall as it, whichever is larger, centred), so a window that isn't exactly
+            // 16:9, such as a maximised one, crops a sliver of art instead of showing bars.
             if let Some(ref key_art) = story_ui.title_key_art {
-                root.spawn((
-                    ImageNode::new(key_art.clone()),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        ..default()
-                    },
-                ));
-                root.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.02, 0.03, 0.07, 0.48)),
-                ));
-            }
-
-            // Main Title Card
-            root.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
+                root.spawn(Node {
+                    position_type: PositionType::Absolute,
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
-                    row_gap: Val::Px(10.0),
-                    padding: UiRect::axes(Val::Px(42.0), Val::Px(24.0)),
-                    border: UiRect::all(Val::Px(2.0)),
-                    border_radius: BorderRadius::all(Val::Px(6.0)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.04, 0.06, 0.11, 0.88)),
-                BorderColor::all(COLOR_ACCENT_CYAN),
-            ))
-            .with_children(|card| {
-                card.spawn((
-                    Text::new("VELOCITY // BREAKER"),
-                    TextFont {
-                        font_size: FontSize::Px(46.0),
-                        ..default()
-                    },
-                    TextColor(COLOR_ACCENT_CYAN),
-                ));
-
-                card.spawn((
-                    Text::new("1700s GRIT   •   2085 CHROME   •   FIVE ASPECT DIAMONDS"),
-                    TextFont {
-                        font_size: FontSize::Px(13.0),
-                        ..default()
-                    },
-                    TextColor(COLOR_ACCENT_AMBER),
-                ));
-
-                // Two columns: the campaign on the left, everything else on the right. Up/Down
-                // walks all nine in order; Left/Right jumps between the columns.
-                card.spawn(Node {
-                    margin: UiRect::top(Val::Px(12.0)),
-                    flex_direction: FlexDirection::Row,
-                    align_items: AlignItems::FlexStart,
-                    column_gap: Val::Px(18.0),
+                    overflow: Overflow::clip(),
                     ..default()
                 })
-                .with_children(|cols| {
-                    cols.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(8.0),
+                .with_child((
+                    ImageNode {
+                        image_mode: NodeImageMode::Stretch,
+                        ..ImageNode::new(key_art.clone())
+                    },
+                    Node {
+                        width: Val::Vh(100.0 * 16.0 / 9.0),
+                        min_width: Val::Vw(100.0),
+                        height: Val::Vw(100.0 * 9.0 / 16.0),
+                        min_height: Val::Vh(100.0),
+                        flex_shrink: 0.0,
                         ..default()
-                    })
-                    .with_children(|btns| {
-                        for (i, (label, stage, action)) in TITLE_STAGE_BUTTONS.into_iter().enumerate() {
-                            let badge = title_stage_badge(stage, &campaign);
-                            spawn_stage_button(btns, label, &badge, action, i);
-                        }
-                    });
-                    cols.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(8.0),
-                        ..default()
-                    })
-                    .with_children(|btns| {
-                        spawn_menu_button(
-                            btns,
-                            "MOVESET & PAD MONITOR  [F1]",
-                            MenuButtonAction::ToggleMovesetGuide,
-                            5,
-                        );
-                        let (heard, total) = dispatch_log::campaign_dispatch_counts(&campaign);
-                        spawn_menu_button(
-                            btns,
-                            &format!("DISPATCH LOG  ({heard}/{total})"),
-                            MenuButtonAction::OpenDispatchLog,
-                            6,
-                        );
-                        let cal_label = if dpad_cal.is_active() {
-                            "RE-CALIBRATE D-PAD  [F2]  (OK)"
-                        } else {
-                            "CALIBRATE D-PAD  [F2]"
-                        };
-                        spawn_menu_button(btns, cal_label, MenuButtonAction::CalibrateDpad, 7);
-                        spawn_menu_button(btns, "QUIT", MenuButtonAction::Quit, 8);
-                    });
+                    },
+                ));
+            }
+            // Shading: dark behind the rail, fading out into the art; and up from the bottom
+            // behind the controls strip.
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::ZERO,
+                    top: Val::ZERO,
+                    width: title_px(TITLE_RAIL_WIDTH + 190.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+                BackgroundGradient::from(LinearGradient::to_right(vec![
+                    ColorStop::percent(TITLE_SHADE.with_alpha(0.95), 0.0),
+                    ColorStop::percent(TITLE_SHADE.with_alpha(0.9), 62.0),
+                    ColorStop::percent(TITLE_SHADE.with_alpha(0.55), 78.0),
+                    ColorStop::percent(TITLE_SHADE.with_alpha(0.0), 100.0),
+                ])),
+            ));
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::ZERO,
+                    bottom: Val::ZERO,
+                    width: Val::Percent(100.0),
+                    height: title_px(140.0),
+                    ..default()
+                },
+                BackgroundGradient::from(LinearGradient::to_top(vec![
+                    ColorStop::percent(TITLE_SHADE.with_alpha(0.9), 0.0),
+                    ColorStop::percent(TITLE_SHADE.with_alpha(0.72), 50.0),
+                    ColorStop::percent(TITLE_SHADE.with_alpha(0.0), 100.0),
+                ])),
+            ));
+
+            root.spawn((
+                Name::new("TitleRail"),
+                Node {
+                    width: title_px(TITLE_RAIL_WIDTH),
+                    flex_grow: 1.0,
+                    flex_direction: FlexDirection::Column,
+                    justify_content: JustifyContent::Center,
+                    padding: UiRect {
+                        left: title_px(40.0),
+                        right: title_px(20.0),
+                        top: title_px(20.0),
+                        bottom: title_px(6.0),
+                    },
+                    ..default()
+                },
+            ))
+            .with_children(|rail| {
+                // Logo
+                rail.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::left(title_px(15.0)),
+                    margin: UiRect::bottom(title_px(18.0)),
+                    ..default()
+                })
+                .with_children(|logo| {
+                    let shadow = TextShadow {
+                        offset: Vec2::new(3.0, 3.0),
+                        color: Color::BLACK.with_alpha(0.65),
+                    };
+                    logo.spawn((
+                        Text::new("VELOCITY"),
+                        title_font(50.0),
+                        LineHeight::RelativeToFont(1.0),
+                        TextColor(COLOR_ACCENT_CYAN),
+                        shadow,
+                    ));
+                    logo.spawn((
+                        Text::new("// "),
+                        title_font(50.0),
+                        LineHeight::RelativeToFont(1.0),
+                        TextColor(COLOR_ACCENT_AMBER),
+                        shadow,
+                    ))
+                    .with_child((
+                        TextSpan::new("BREAKER"),
+                        title_font(50.0),
+                        LineHeight::RelativeToFont(1.0),
+                        TextColor(COLOR_TEXT_PRIMARY),
+                    ));
+                    logo.spawn((
+                        Node {
+                            width: title_px(220.0),
+                            height: title_px(2.0),
+                            margin: UiRect::vertical(title_px(10.0)),
+                            ..default()
+                        },
+                        BackgroundGradient::from(LinearGradient::to_right(vec![
+                            ColorStop::auto(COLOR_ACCENT_CYAN),
+                            ColorStop::auto(COLOR_ACCENT_CYAN.with_alpha(0.0)),
+                        ])),
+                    ));
+                    logo.spawn((
+                        Text::new("1700s GRIT  •  2085 CHROME  •  FIVE ASPECT DIAMONDS"),
+                        title_font(10.5),
+                        TextColor(COLOR_ACCENT_AMBER.with_alpha(0.9)),
+                    ));
+                });
+
+                // Up/Down walks all nine entries in order; Left/Right jumps between the
+                // stage group and the system group (`title_column_jump`).
+                spawn_title_section_header(rail, "CAMPAIGN", 0.0);
+                rail.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: title_px(4.0),
+                    ..default()
+                })
+                .with_children(|stages| {
+                    for (i, entry) in TITLE_STAGE_BUTTONS.into_iter().enumerate() {
+                        spawn_title_stage_entry(stages, entry, &campaign, i);
+                    }
+                });
+
+                spawn_title_section_header(rail, "SYSTEM", 14.0);
+                rail.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: title_px(2.0),
+                    ..default()
+                })
+                .with_children(|system| {
+                    spawn_title_utility_entry(
+                        system,
+                        "MOVESET & PAD MONITOR",
+                        None,
+                        Some("F1"),
+                        MenuButtonAction::ToggleMovesetGuide,
+                        5,
+                    );
+                    let (heard, total) = dispatch_log::campaign_dispatch_counts(&campaign);
+                    let heard_note = format!("{heard}/{total} HEARD");
+                    spawn_title_utility_entry(
+                        system,
+                        "DISPATCH LOG",
+                        Some((&heard_note, COLOR_TEXT_MUTED)),
+                        None,
+                        MenuButtonAction::OpenDispatchLog,
+                        6,
+                    );
+                    let (cal_label, cal_note) = if dpad_cal.is_active() {
+                        ("RE-CALIBRATE D-PAD", Some(("OK", RANK_COLOR_B)))
+                    } else {
+                        ("CALIBRATE D-PAD", None)
+                    };
+                    spawn_title_utility_entry(
+                        system,
+                        cal_label,
+                        cal_note,
+                        Some("F2"),
+                        MenuButtonAction::CalibrateDpad,
+                        7,
+                    );
+                    let quit = MenuButtonAction::Quit;
+                    spawn_title_utility_entry(system, "QUIT", None, None, quit, 8);
                 });
             });
 
-            // Controls Legend Card
-            root.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(6.0),
-                    padding: UiRect::axes(Val::Px(24.0), Val::Px(16.0)),
-                    border: UiRect::all(Val::Px(1.0)),
-                    border_radius: BorderRadius::all(Val::Px(4.0)),
-                    ..default()
-                },
-                BackgroundColor(COLOR_PANEL_BG),
-                BorderColor::all(COLOR_BORDER_IDLE),
-            ))
-            .with_children(|legend| {
-                legend.spawn((
-                    Text::new("CONTROLS  (GAMEPAD  |  KEYBOARD)"),
-                    TextFont {
-                        font_size: FontSize::Px(13.0),
-                        ..default()
-                    },
-                    TextColor(COLOR_ACCENT_AMBER),
-                ));
-
-                let rows = [
-                    ("MOVE / FAST-FALL", &icons.stick_l, &None, "L-Stick / D-Pad | WASD"),
-                    ("JUMP / WALL-JUMP", &icons.xbox_a, &icons.key_space, "A | Space / Z"),
-                    ("RIFT SABER", &icons.xbox_x, &icons.key_j, "X | J / X"),
-                    ("SMASH (HOLD=CHARGE)", &icons.stick_l, &icons.key_j, "R-Stick | U / V"),
-                    ("SPECIALS", &icons.xbox_b, &icons.key_k, "B | K / C"),
-                    ("RIFT BUSTER", &icons.xbox_rb, &icons.key_l, "RB / Y | L / Shift"),
-                    ("DASH / SPIN CHARGE", &icons.xbox_rt, &icons.key_e, "RT | E / Ctrl"),
-                    ("SHIELD / DODGE", &icons.xbox_lb, &icons.key_q, "LB / LT | Q / F"),
-                    ("CYCLE DIAMOND", &icons.stick_l, &None, "L3 | R"),
-                    ("TAUNT / PAUSE", &icons.xbox_menu, &icons.key_esc, "Select / Start | T / Esc"),
-                ];
-                legend
-                    .spawn(Node {
-                        flex_direction: FlexDirection::Row,
-                        column_gap: Val::Px(28.0),
-                        ..default()
-                    })
-                    .with_children(|cols| {
-                        for half in rows.chunks(5) {
-                            cols.spawn(Node {
-                                flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(4.0),
-                                ..default()
-                            })
-                            .with_children(|col| {
-                                for (label, pad_icon, key_icon, hint) in half {
-                                    col.spawn(Node {
-                                        flex_direction: FlexDirection::Row,
-                                        align_items: AlignItems::Center,
-                                        column_gap: Val::Px(6.0),
-                                        ..default()
-                                    })
-                                    .with_children(|row| {
-                                        spawn_icon_if_present(row, pad_icon, 18.0);
-                                        if key_icon.is_some() {
-                                            spawn_icon_if_present(row, key_icon, 18.0);
-                                        } else if pad_icon.is_some() {
-                                            // Keeps the text column aligned with two-icon rows.
-                                            row.spawn(Node {
-                                                width: Val::Px(18.0),
-                                                ..default()
-                                            });
-                                        }
-                                        row.spawn((
-                                            Text::new(format!("{label:<20} {hint}")),
-                                            TextFont {
-                                                font_size: FontSize::Px(12.0),
-                                                ..default()
-                                            },
-                                            TextColor(COLOR_TEXT_MUTED),
-                                        ));
-                                    });
-                                }
-                            });
-                        }
-                    });
-                legend.spawn((
-                    Text::new("FULL MOVESET, AERIALS & SPECIALS: F1  •  REMAP CONTROLS IN PAUSE"),
-                    TextFont {
-                        font_size: FontSize::Px(11.0),
-                        ..default()
-                    },
-                    TextColor(COLOR_TEXT_PRIMARY.with_alpha(0.7)),
-                ));
-            });
+            spawn_title_controls_strip(root, &icons);
         });
 }
 
@@ -3556,15 +3928,19 @@ fn handle_menu_mouse_hover(
     }
 }
 
+#[allow(clippy::type_complexity)]
 fn style_menu_buttons(
     focus: Res<MenuFocus>,
-    mut buttons: Query<(
-        &Hovered,
-        Has<Pressed>,
-        &MenuItemIndex,
-        &mut BackgroundColor,
-        &mut BorderColor,
-    )>,
+    mut buttons: Query<
+        (
+            &Hovered,
+            Has<Pressed>,
+            &MenuItemIndex,
+            &mut BackgroundColor,
+            &mut BorderColor,
+        ),
+        Without<TitleRailItem>,
+    >,
 ) {
     for (hovered, is_pressed, item_idx, mut bg, mut border) in &mut buttons {
         let is_focused = item_idx.0 == focus.index;
@@ -3578,6 +3954,55 @@ fn style_menu_buttons(
             *bg = BackgroundColor(COLOR_BTN_IDLE);
             *border = BorderColor::all(COLOR_BORDER_IDLE);
         }
+    }
+}
+
+/// Lights the focused (or hovered) title rail entry with an accent bar on its left edge and a
+/// fill that fades out to the right, cyan (amber while pressed), and brightens its label.
+#[allow(clippy::type_complexity)]
+fn style_title_rail(
+    focus: Res<MenuFocus>,
+    mut items: Query<
+        (
+            &Hovered,
+            Has<Pressed>,
+            &MenuItemIndex,
+            &mut BackgroundGradient,
+            &mut BorderColor,
+        ),
+        With<TitleRailItem>,
+    >,
+    mut labels: Query<(&TitleRailLabel, &mut TextColor)>,
+) {
+    let mut lit = [false; 16];
+    for (hovered, is_pressed, item_idx, mut fill, mut border) in &mut items {
+        let accent = if is_pressed {
+            Some(COLOR_ACCENT_AMBER)
+        } else if hovered.get() || item_idx.0 == focus.index {
+            Some(COLOR_ACCENT_CYAN)
+        } else {
+            None
+        };
+        let (new_fill, bar) = match accent {
+            Some(color) => {
+                if let Some(slot) = lit.get_mut(item_idx.0) {
+                    *slot = true;
+                }
+                let fade = LinearGradient::to_right(vec![
+                    ColorStop::auto(color.with_alpha(0.26)),
+                    ColorStop::auto(color.with_alpha(0.0)),
+                ]);
+                (BackgroundGradient::from(fade), color)
+            }
+            None => (BackgroundGradient::default(), Color::NONE),
+        };
+        fill.set_if_neq(new_fill);
+        border.set_if_neq(BorderColor::all(bar));
+    }
+    for (label, mut color) in &mut labels {
+        let bright = lit.get(label.0).copied().unwrap_or(false);
+        let alpha = if bright { 1.0 } else { 0.72 };
+        color.set_if_neq(TextColor(COLOR_TEXT_PRIMARY.with_alpha(alpha)));
     }
 }
 
@@ -4965,5 +5390,183 @@ fn update_ending_screen_visuals(
         } else {
             Display::None
         };
+    }
+}
+
+#[cfg(test)]
+mod title_rail_tests {
+    use bevy::ecs::system::RunSystemOnce;
+
+    use super::*;
+
+    #[test]
+    fn test_rank_medallions_by_tier() {
+        let s = rank_medallion(Some("S"));
+        assert_eq!((s.letter.as_str(), s.color, s.filled), ("S", RANK_COLOR_S, true));
+        for (rank, color) in [("A", RANK_COLOR_A), ("B", RANK_COLOR_B), ("C", RANK_COLOR_C)] {
+            let m = rank_medallion(Some(rank));
+            assert_eq!((m.letter.as_str(), m.color, m.filled), (rank, color, false));
+        }
+        let empty = rank_medallion(None);
+        assert_eq!((empty.letter.as_str(), empty.filled), ("–", false));
+        assert!(empty.color.alpha() < 0.75, "an uncleared stage's medallion is dim");
+
+        // Every tier reads differently at a glance.
+        let colors = [RANK_COLOR_S, RANK_COLOR_A, RANK_COLOR_B, RANK_COLOR_C, empty.color];
+        for (i, a) in colors.iter().enumerate() {
+            for b in &colors[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+        // A rank string from an older save still shows, in the lowest tier's colour.
+        assert_eq!(rank_medallion(Some("D")).letter, "D");
+        assert_eq!(rank_medallion(Some("D")).color, RANK_COLOR_C);
+    }
+
+    #[test]
+    fn test_title_rail_stage_progress() {
+        let mut campaign = CampaignState {
+            stage2_cleared: true,
+            ..Default::default()
+        };
+        campaign.stage_best_ranks[StageId::Stage2Cryo.index()] = Some("A".into());
+        campaign.found_keepsakes[StageId::Stage2Cryo.index()] = [true, true, false];
+
+        assert_eq!(title_stage_medallion(StageId::Stage2Cryo, &campaign).letter, "A");
+        assert_eq!(title_stage_progress(StageId::Stage2Cryo, &campaign), "KEEPSAKES 2/3");
+        assert_eq!(title_stage_medallion(StageId::Prologue, &campaign).letter, "–");
+        assert_eq!(title_stage_progress(StageId::Prologue, &campaign), "NOT CLEARED YET");
+        assert_eq!(title_stage_progress(StageId::Stage4AegisPrime, &campaign), "THE FINALE");
+        // Cleared on a save from before ranks were kept: no medallion, but keepsakes count.
+        campaign.prologue_cleared = true;
+        assert_eq!(title_stage_medallion(StageId::Prologue, &campaign).letter, "–");
+        assert_eq!(title_stage_progress(StageId::Prologue, &campaign), "KEEPSAKES 0/1");
+
+        // The rail lists the stages in campaign order.
+        assert_eq!(
+            TITLE_STAGE_BUTTONS.map(|(_, _, stage, _)| stage),
+            crate::state::CAMPAIGN_ORDER
+        );
+    }
+
+    /// The rail keeps the menu's nine items and their order (stages 0-4, then the system
+    /// entries, which keyboard, gamepad and `title_column_jump` rely on), and each stage shows
+    /// its saved rank on a medallion.
+    #[test]
+    fn test_title_rail_items_and_medallions() {
+        use bevy::asset::AssetPlugin;
+        use bevy::state::app::StatesPlugin;
+
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            StatesPlugin,
+            crate::state::GameStatePlugin,
+            crate::input::GameInputPlugin,
+            crate::audio::GameAudioPlugin,
+            GameUiPlugin,
+        ));
+        app.init_asset::<Image>()
+            .init_asset::<AudioSource>()
+            .add_message::<bevy::window::WindowResized>();
+        let mut campaign = CampaignState {
+            stage1_cleared: true,
+            stage3_cleared: true,
+            ..Default::default()
+        };
+        campaign.stage_best_ranks[StageId::Stage1Foundry.index()] = Some("S".into());
+        campaign.stage_best_ranks[StageId::Stage3OrbitalSpire.index()] = Some("B".into());
+        app.insert_resource(campaign);
+        app.finish();
+        app.cleanup();
+        app.world_mut().run_schedule(bevy::state::state::StateTransition);
+
+        let world = app.world_mut();
+        let mut items: Vec<(usize, MenuButtonAction, Entity)> = world
+            .query_filtered::<(Entity, &MenuItemIndex, &MenuButtonAction), With<TitleRailItem>>()
+            .iter(world)
+            .map(|(e, idx, action)| (idx.0, *action, e))
+            .collect();
+        items.sort_by_key(|(idx, ..)| *idx);
+        let order: Vec<usize> = items.iter().map(|(idx, ..)| *idx).collect();
+        assert_eq!(order, (0..9).collect::<Vec<_>>());
+        let actions: Vec<MenuButtonAction> = items.iter().map(|(_, action, _)| *action).collect();
+        assert_eq!(
+            actions,
+            [
+                MenuButtonAction::PlayPrologue,
+                MenuButtonAction::PlayStage1,
+                MenuButtonAction::PlayStage2,
+                MenuButtonAction::PlayStage3,
+                MenuButtonAction::PlayStage4,
+                MenuButtonAction::ToggleMovesetGuide,
+                MenuButtonAction::OpenDispatchLog,
+                MenuButtonAction::CalibrateDpad,
+                MenuButtonAction::Quit,
+            ]
+        );
+
+        fn texts_under(world: &World, root: Entity, out: &mut Vec<String>) {
+            if let Some(children) = world.get::<Children>(root) {
+                for child in children.iter() {
+                    if let Some(text) = world.get::<Text>(child) {
+                        out.push(text.0.clone());
+                    }
+                    texts_under(world, child, out);
+                }
+            }
+        }
+        for ((_, _, entity), letter) in items[..5].iter().zip(["–", "S", "–", "B", "–"]) {
+            let mut texts = Vec::new();
+            texts_under(world, *entity, &mut texts);
+            assert!(texts.iter().any(|t| t == letter), "medallion {letter:?} in {texts:?}");
+        }
+    }
+
+    #[test]
+    fn test_title_rail_lights_only_the_focused_entry() {
+        let mut world = World::new();
+        world.insert_resource(MenuFocus {
+            index: 6,
+            count: 9,
+            ..default()
+        });
+        let entries: Vec<(Entity, Entity)> = (0..9)
+            .map(|i| {
+                let item = world
+                    .spawn((
+                        TitleRailItem,
+                        MenuItemIndex(i),
+                        Hovered::default(),
+                        BackgroundColor(Color::NONE),
+                        BackgroundGradient::default(),
+                        BorderColor::all(Color::NONE),
+                    ))
+                    .id();
+                let label = world
+                    .spawn((TitleRailLabel(i), TextColor(COLOR_TEXT_PRIMARY)))
+                    .id();
+                (item, label)
+            })
+            .collect();
+
+        world.run_system_once(style_menu_buttons).unwrap();
+        world.run_system_once(style_title_rail).unwrap();
+
+        for (i, (item, label)) in entries.into_iter().enumerate() {
+            let lit = i == 6;
+            let bar = world.get::<BorderColor>(item).unwrap().left;
+            assert_eq!(bar, if lit { COLOR_ACCENT_CYAN } else { Color::NONE }, "item {i}");
+            let fill = world.get::<BackgroundGradient>(item).unwrap();
+            assert_eq!(fill.0.is_empty(), !lit, "item {i}");
+            assert_eq!(
+                world.get::<BackgroundColor>(item).unwrap().0,
+                Color::NONE,
+                "the boxed menu style leaves rail items alone"
+            );
+            let alpha = world.get::<TextColor>(label).unwrap().0.alpha();
+            assert_eq!(alpha >= 1.0, lit, "label {i}");
+        }
     }
 }

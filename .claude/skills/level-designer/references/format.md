@@ -117,6 +117,26 @@ fields = { gravity_scale = 0.5 }
 Field names and types are checked against `hydrate_ldtk_entities` in `src/level/mod.rs`, so a
 typo is a compile error that lists the fields the loader actually reads.
 
+#### Rift Gate pairs
+
+Two `RiftGate`s with the same `link_id` form a portal pair: touching one pulls Levy in (0.2 s)
+and fires him out of the other. Each gate's `exit_angle_deg` (counter-clockwise from +X, so 90 is
+straight up) and `exit_speed` apply when he comes **out** of that gate. Only Levy uses them;
+enemies walk through. After a trip, no gate captures him for 0.6 s, and the gate he came out of
+ignores him until he has left it, so a pair can't ping-pong him.
+
+```toml
+[[room.entity]]
+type = "RiftGate"
+at = [6, 12]                  # gate center; the box defaults to the 48 px capture disc
+fields = { link_id = 1, exit_angle_deg = 90.0, exit_speed = 560.0 }   # optional: radius = 24.0
+```
+
+The compiler rejects a `link_id` without exactly two gates, a gate buried in solid tiles, and an
+exit point (where Levy's body is placed) inside solid tiles. The reach solver doesn't model the
+trip, so playtest each direction: make sure every exit lands on a floor, a gate on the main path
+is meant to be taken, and no pair carries Levy past a lockdown room.
+
 ## Joining rooms
 
 Rooms are stitched left to right and floors have to meet. If room A's floor top is at map row

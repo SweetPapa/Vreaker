@@ -7,7 +7,15 @@ from collections import defaultdict
 from typing import Any
 
 from . import source as S
-from .engine import ARCHETYPES, TILE, encounter_presets, ldtk_frame, loader_schema
+from .engine import (
+    ARCHETYPES,
+    TILE,
+    encounter_presets,
+    ldtk_frame,
+    loader_schema,
+    player_half_extents,
+    rift_gate_rules,
+)
 from .ldtk import WorldEntity
 
 
@@ -146,6 +154,53 @@ def floor_row_of(room: S.Room, level: S.Level) -> int:
     return room.base_row
 
 
+def rift_exit_position(e: WorldEntity) -> tuple[float, float]:
+    """Where Levy's center comes out of RiftGate `e` (mirrors `RiftGate::exit_position`)."""
+    rules = rift_gate_rules()
+    f = {name: value for name, _, value in e.fields}
+    radius = min(max(float(f.get("radius", rules.default_radius)), rules.min_radius), rules.max_radius)
+    angle = math.radians(float(f.get("exit_angle_deg", 90.0)))
+    dx, dy = math.cos(angle), math.sin(angle)
+    hx, hy = player_half_extents()
+    dist = radius + hx * abs(dx) + hy * abs(dy) + rules.exit_clearance
+    cx, cy = e.center
+    return cx + dx * dist, cy + dy * dist
+
+
+def check_rift_gates(level: S.Level, ents: list[WorldEntity]) -> None:
+    """RiftGates come in pairs (two per `link_id`), and both gates and the points Levy is fired
+    out at must be in open air, not inside solid tiles."""
+    by_link: dict[int, list[WorldEntity]] = defaultdict(list)
+    for e in ents:
+        if e.ident == "RiftGate":
+            link = {name: value for name, _, value in e.fields}.get("link_id", 0)
+            by_link[int(link)].append(e)
+    hx, hy = player_half_extents()
+
+    def blocked(x0: float, y0: float, x1: float, y1: float) -> bool:
+        for c in range(math.floor(x0 / TILE), math.floor((x1 - 1e-3) / TILE) + 1):
+            for r in range(math.floor(y0 / TILE), math.floor((y1 - 1e-3) / TILE) + 1):
+                if level.kind_at(c, r) in S.BLOCKING:
+                    return True
+        return False
+
+    for link, gates in sorted(by_link.items()):
+        if len(gates) != 2:
+            tags = ", ".join(g.tag for g in gates)
+            raise CompileError(f"RiftGate link_id {link} has {len(gates)} gate(s) ({tags}); "
+                               f"every link_id needs exactly two")
+        for g in gates:
+            cx, cy = g.center
+            if blocked(cx - 1, cy - 1, cx + 1, cy + 1):
+                raise CompileError(f"RiftGate {g.tag} (link {link}) is buried in a solid tile at {g.center}")
+            ex, ey = rift_exit_position(g)
+            if blocked(ex - hx, ey - hy, ex + hx, ey + hy):
+                raise CompileError(
+                    f"RiftGate {g.tag} (link {link}) fires Levy out at ({ex:.0f}, {ey:.0f}), inside "
+                    f"solid tiles; turn `exit_angle_deg` toward open air or move the gate"
+                )
+
+
 def compile_level(level: S.Level) -> list[WorldEntity]:
     ents: list[WorldEntity] = []
     frame = ldtk_frame()
@@ -251,7 +306,12 @@ def compile_level(level: S.Level) -> list[WorldEntity]:
                 rect = (wc0 * TILE, wr_bot * TILE, (wc1 + 1) * TILE, (wr_top + 1) * TILE)
             elif "at" in spec:
                 wc, wr = room.world(*spec["at"])
-                size = float(spec.get("size", 16))
+                # A Rift Gate's box is drawn at its capture disc's size.
+                default_size = 16.0
+                if ident == "RiftGate":
+                    radius = spec.get("fields", {}).get("radius", rift_gate_rules().default_radius)
+                    default_size = 2 * float(radius)
+                size = float(spec.get("size", default_size))
                 cx, cy = wc * TILE + TILE / 2, wr * TILE + TILE / 2
                 rect = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
             else:
@@ -317,6 +377,8 @@ def compile_level(level: S.Level) -> list[WorldEntity]:
     center = boss_center or ((min_x + max_x) / 2, (min_y + max_y) / 2)
     add("BlastZone", (min_x, min_y, max_x, max_y),
         {"arena_center_x": center[0], "arena_center_y": center[1]}, "blastzone")
+
+    check_rift_gates(level, ents)
 
     # Frame check
     for e in ents:

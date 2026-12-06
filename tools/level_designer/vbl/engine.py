@@ -41,6 +41,29 @@ def player_half_extents() -> tuple[float, float]:
 
 
 @dataclass(frozen=True)
+class RiftGateRules:
+    """`RiftGate` placement constants from `src/physics/geometry.rs`."""
+
+    default_radius: float
+    min_radius: float
+    max_radius: float
+    exit_clearance: float
+
+
+@cache
+def rift_gate_rules() -> RiftGateRules:
+    src = _read("src/physics/geometry.rs")
+    radius = re.search(r"pub const DEFAULT_RADIUS: f32 = ([\d.]+);", src)
+    clamp = re.search(r"radius: radius\.clamp\(([\d.]+), ([\d.]+)\)", src)
+    clearance = re.search(r"pub const RIFT_EXIT_CLEARANCE: f32 = ([\d.]+);", src)
+    if not (radius and clamp and clearance):
+        raise RuntimeError("RiftGate constants not found in src/physics/geometry.rs")
+    return RiftGateRules(
+        float(radius.group(1)), float(clamp.group(1)), float(clamp.group(2)), float(clearance.group(1))
+    )
+
+
+@dataclass(frozen=True)
 class LdtkFrame:
     level_height: float
     origin_x: float

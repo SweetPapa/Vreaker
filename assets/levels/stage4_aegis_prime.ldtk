@@ -11,7 +11,7 @@
   "iid": "2c6c3649-1f7a-52b4-b8a9-5f0379026900",
   "jsonVersion": "1.5.3",
   "appBuildId": 473703,
-  "nextUid": 27,
+  "nextUid": 28,
   "identifierStyle": "Capitalize",
   "toc": [],
   "worldLayout": "Free",
@@ -46,7 +46,7 @@
         "__type": "Entities",
         "identifier": "Entities",
         "type": "Entities",
-        "uid": 25,
+        "uid": 26,
         "doc": null,
         "uiColor": null,
         "gridSize": 16,
@@ -918,6 +918,41 @@
         "pivotX": 0.0,
         "pivotY": 0.0,
         "fieldDefs": []
+      },
+      {
+        "identifier": "RiftGate",
+        "doc": null,
+        "tags": [],
+        "exportToToc": false,
+        "allowOutOfBounds": true,
+        "uid": 25,
+        "width": 16,
+        "height": 16,
+        "resizableX": true,
+        "resizableY": true,
+        "minWidth": null,
+        "maxWidth": null,
+        "minHeight": null,
+        "maxHeight": null,
+        "keepAspectRatio": false,
+        "tileOpacity": 1.0,
+        "fillOpacity": 0.45,
+        "lineOpacity": 1.0,
+        "hollow": false,
+        "color": "#FBBF24",
+        "renderMode": "Rectangle",
+        "showName": true,
+        "tilesetId": null,
+        "tileRenderMode": "FitInside",
+        "tileRect": null,
+        "uiTileRect": null,
+        "nineSliceBorders": [],
+        "maxCount": 0,
+        "limitScope": "PerLevel",
+        "limitBehavior": "MoveLastOne",
+        "pivotX": 0.0,
+        "pivotY": 0.0,
+        "fieldDefs": []
       }
     ],
     "tilesets": [],
@@ -929,7 +964,7 @@
     {
       "identifier": "AegisPrime",
       "iid": "89189315-1110-5bed-896d-cd982d6cfc88",
-      "uid": 26,
+      "uid": 27,
       "worldX": 0,
       "worldY": 0,
       "worldDepth": 0,
@@ -959,8 +994,8 @@
           "__tilesetDefUid": null,
           "__tilesetRelPath": null,
           "iid": "b55046d0-b5b7-597c-ad2e-bdeebe82da7c",
-          "levelId": 26,
-          "layerDefUid": 25,
+          "levelId": 27,
+          "layerDefUid": 26,
           "pxOffsetX": 0,
           "pxOffsetY": 0,
           "visible": true,
@@ -7642,6 +7677,481 @@
                   "__value": 472.0,
                   "__tile": null,
                   "defUid": 551,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
+              "__identifier": "RiftGate",
+              "__grid": [
+                2,
+                56
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FBBF24",
+              "__worldX": 44,
+              "__worldY": 902,
+              "iid": "73c815aa-4834-5ec7-b516-7dc0c163fa7c",
+              "width": 48,
+              "height": 48,
+              "defUid": 25,
+              "px": [
+                44,
+                902
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "link_id",
+                  "__type": "Int",
+                  "__value": 1,
+                  "__tile": null,
+                  "defUid": 870,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_angle_deg",
+                  "__type": "Float",
+                  "__value": 30.0,
+                  "__tile": null,
+                  "defUid": 871,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_speed",
+                  "__type": "Float",
+                  "__value": 300.0,
+                  "__tile": null,
+                  "defUid": 872,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "radius",
+                  "__type": "Float",
+                  "__value": 24.0,
+                  "__tile": null,
+                  "defUid": 873,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
+              "__identifier": "RiftGate",
+              "__grid": [
+                11,
+                42
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FBBF24",
+              "__worldX": 186,
+              "__worldY": 686,
+              "iid": "a06f6474-5615-5821-a0a0-877d92f40adb",
+              "width": 48,
+              "height": 48,
+              "defUid": 25,
+              "px": [
+                186,
+                686
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "link_id",
+                  "__type": "Int",
+                  "__value": 1,
+                  "__tile": null,
+                  "defUid": 870,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_angle_deg",
+                  "__type": "Float",
+                  "__value": 90.0,
+                  "__tile": null,
+                  "defUid": 871,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_speed",
+                  "__type": "Float",
+                  "__value": 560.0,
+                  "__tile": null,
+                  "defUid": 872,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "radius",
+                  "__type": "Float",
+                  "__value": 24.0,
+                  "__tile": null,
+                  "defUid": 873,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
+              "__identifier": "OneWayPlatform",
+              "__grid": [
+                7,
+                36
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FACC15",
+              "__worldX": 125,
+              "__worldY": 590,
+              "iid": "f83856cb-f47f-5007-9bd8-96afd2aecc7a",
+              "width": 170,
+              "height": 6,
+              "defUid": 16,
+              "px": [
+                125,
+                590
+              ],
+              "fieldInstances": []
+            },
+            {
+              "__identifier": "Collectible",
+              "__grid": [
+                9,
+                34
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FDE047",
+              "__worldX": 147,
+              "__worldY": 558,
+              "iid": "1175b599-68e4-5f4a-bf24-95a802296f81",
+              "width": 16,
+              "height": 16,
+              "defUid": 13,
+              "px": [
+                147,
+                558
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "kind",
+                  "__type": "String",
+                  "__value": "core",
+                  "__tile": null,
+                  "defUid": 630,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
+              "__identifier": "Collectible",
+              "__grid": [
+                12,
+                34
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FDE047",
+              "__worldX": 202,
+              "__worldY": 558,
+              "iid": "8b49c79d-1a5b-5ccf-b6ce-3361319d3b77",
+              "width": 16,
+              "height": 16,
+              "defUid": 13,
+              "px": [
+                202,
+                558
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "kind",
+                  "__type": "String",
+                  "__value": "core",
+                  "__tile": null,
+                  "defUid": 630,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
+              "__identifier": "Collectible",
+              "__grid": [
+                16,
+                34
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FDE047",
+              "__worldX": 257,
+              "__worldY": 558,
+              "iid": "1b9a6937-60a0-5599-964b-5c9467b90e55",
+              "width": 16,
+              "height": 16,
+              "defUid": 13,
+              "px": [
+                257,
+                558
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "kind",
+                  "__type": "String",
+                  "__value": "core",
+                  "__tile": null,
+                  "defUid": 630,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
+              "__identifier": "RiftGate",
+              "__grid": [
+                349,
+                39
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FBBF24",
+              "__worldX": 5598,
+              "__worldY": 638,
+              "iid": "08cd7ea9-3e0c-565a-812c-1d31be907065",
+              "width": 48,
+              "height": 48,
+              "defUid": 25,
+              "px": [
+                5598,
+                638
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "link_id",
+                  "__type": "Int",
+                  "__value": 2,
+                  "__tile": null,
+                  "defUid": 870,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_angle_deg",
+                  "__type": "Float",
+                  "__value": 0.0,
+                  "__tile": null,
+                  "defUid": 871,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_speed",
+                  "__type": "Float",
+                  "__value": 320.0,
+                  "__tile": null,
+                  "defUid": 872,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "radius",
+                  "__type": "Float",
+                  "__value": 24.0,
+                  "__tile": null,
+                  "defUid": 873,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
+              "__identifier": "RiftGate",
+              "__grid": [
+                367,
+                16
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FBBF24",
+              "__worldX": 5881,
+              "__worldY": 256,
+              "iid": "cce99fee-2a95-5d7e-9eda-3a02fbde248c",
+              "width": 48,
+              "height": 48,
+              "defUid": 25,
+              "px": [
+                5881,
+                256
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "link_id",
+                  "__type": "Int",
+                  "__value": 2,
+                  "__tile": null,
+                  "defUid": 870,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_angle_deg",
+                  "__type": "Float",
+                  "__value": -10.0,
+                  "__tile": null,
+                  "defUid": 871,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_speed",
+                  "__type": "Float",
+                  "__value": 600.0,
+                  "__tile": null,
+                  "defUid": 872,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "radius",
+                  "__type": "Float",
+                  "__value": 24.0,
+                  "__tile": null,
+                  "defUid": 873,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
+              "__identifier": "RiftGate",
+              "__grid": [
+                451,
+                46
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FBBF24",
+              "__worldX": 7216,
+              "__worldY": 748,
+              "iid": "2adc726c-4b32-5b37-8472-78b58cc24ca1",
+              "width": 48,
+              "height": 48,
+              "defUid": 25,
+              "px": [
+                7216,
+                748
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "link_id",
+                  "__type": "Int",
+                  "__value": 3,
+                  "__tile": null,
+                  "defUid": 870,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_angle_deg",
+                  "__type": "Float",
+                  "__value": 160.0,
+                  "__tile": null,
+                  "defUid": 871,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_speed",
+                  "__type": "Float",
+                  "__value": 300.0,
+                  "__tile": null,
+                  "defUid": 872,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "radius",
+                  "__type": "Float",
+                  "__value": 24.0,
+                  "__tile": null,
+                  "defUid": 873,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
+              "__identifier": "RiftGate",
+              "__grid": [
+                416,
+                41
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FBBF24",
+              "__worldX": 6658,
+              "__worldY": 656,
+              "iid": "186071b1-3370-525d-ba3c-bf8e8c04eac7",
+              "width": 48,
+              "height": 48,
+              "defUid": 25,
+              "px": [
+                6658,
+                656
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "link_id",
+                  "__type": "Int",
+                  "__value": 3,
+                  "__tile": null,
+                  "defUid": 870,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_angle_deg",
+                  "__type": "Float",
+                  "__value": 76.0,
+                  "__tile": null,
+                  "defUid": 871,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_speed",
+                  "__type": "Float",
+                  "__value": 620.0,
+                  "__tile": null,
+                  "defUid": 872,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "radius",
+                  "__type": "Float",
+                  "__value": 24.0,
+                  "__tile": null,
+                  "defUid": 873,
                   "realEditorValues": []
                 }
               ]

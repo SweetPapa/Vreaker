@@ -1240,6 +1240,93 @@ impl SingularityWell {
     }
 }
 
+/// How long Levy is held inside an entry [`RiftGate`] before he is fired out of its partner (`s`).
+pub const RIFT_TRANSIT_SECS: f32 = 0.2;
+/// After coming out of a gate, no gate can capture Levy for this long (`s`).
+pub const RIFT_REENTRY_COOLDOWN_SECS: f32 = 0.6;
+/// Gap left between the gate's capture disc and Levy's collider when he is placed at an exit (`px`).
+pub const RIFT_EXIT_CLEARANCE: f32 = 2.0;
+
+/// A paired **Rift Gate** portal. Two gates share a `link_id`: touching one pulls Levy in, holds
+/// him for [`RIFT_TRANSIT_SECS`], then fires him out of the other along that gate's own exit
+/// direction at its `exit_speed`. Pairs work both ways; each gate's exit settings apply when Levy
+/// comes *out* of it. Player-only movement tech (enemies ignore it), unlike the violet
+/// [`SingularityWell`] hazards.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct RiftGate {
+    /// Gates with the same id form a pair.
+    pub link_id: u32,
+    pub center: Vec2,
+    /// Radius of the capture disc (`px`).
+    pub radius: f32,
+    /// Unit direction Levy is launched along when he comes out of this gate.
+    pub exit_dir: Vec2,
+    /// Launch speed (`px/s`) when Levy comes out of this gate.
+    pub exit_speed: f32,
+}
+
+impl RiftGate {
+    /// Capture radius used when a level doesn't give one (`px`).
+    pub const DEFAULT_RADIUS: f32 = 24.0;
+
+    /// `exit_angle_deg` is measured counter-clockwise from +X (`90` fires straight up).
+    pub fn new(link_id: u32, center: Vec2, radius: f32, exit_angle_deg: f32, exit_speed: f32) -> Self {
+        let angle = exit_angle_deg.to_radians();
+        Self {
+            link_id,
+            center,
+            radius: radius.clamp(12.0, 48.0),
+            exit_dir: Vec2::new(angle.cos(), angle.sin()),
+            exit_speed: exit_speed.clamp(0.0, 1400.0),
+        }
+    }
+
+    /// Exit direction as degrees counter-clockwise from +X.
+    pub fn exit_angle_deg(&self) -> f32 {
+        self.exit_dir.y.atan2(self.exit_dir.x).to_degrees()
+    }
+
+    /// Whether a body's AABB touches the gate's capture disc.
+    pub fn overlaps(&self, body_center: Vec2, body_half: Vec2) -> bool {
+        let closest = self
+            .center
+            .clamp(body_center - body_half, body_center + body_half);
+        closest.distance_squared(self.center) <= self.radius * self.radius
+    }
+
+    /// Where a body with `body_half` extents comes out: just past the capture disc along
+    /// `exit_dir`, so it starts outside the gate it is leaving.
+    pub fn exit_position(&self, body_half: Vec2) -> Vec2 {
+        let reach = body_half.x * self.exit_dir.x.abs() + body_half.y * self.exit_dir.y.abs();
+        self.center + self.exit_dir * (self.radius + reach + RIFT_EXIT_CLEARANCE)
+    }
+
+    /// Launch velocity when coming out of this gate.
+    pub fn exit_velocity(&self) -> Vec2 {
+        self.exit_dir * self.exit_speed
+    }
+}
+
+/// A body travelling through a [`RiftGate`] pair: held at the entry gate, then fired out of `exit`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RiftTransit {
+    /// Seconds spent inside the rift so far.
+    pub elapsed: f32,
+    /// Body position at the moment it was captured (it is drawn from here to the gate's center).
+    pub entry_from: Vec2,
+    pub entry_center: Vec2,
+    /// The partner gate the body will come out of, and its geometry at capture time.
+    pub exit_gate: Entity,
+    pub exit: RiftGate,
+}
+
+impl RiftTransit {
+    /// `0.0` at capture, `1.0` when the body is fired out.
+    pub fn progress(&self) -> f32 {
+        (self.elapsed / RIFT_TRANSIT_SECS).clamp(0.0, 1.0)
+    }
+}
+
 /// Result of a dual foot downward ground-sensor cast.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GroundHit {

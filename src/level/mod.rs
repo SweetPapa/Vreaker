@@ -28,7 +28,7 @@ use crate::physics::{
 };
 use crate::player::{Player, PlayerSpawnPoint};
 use crate::state::{
-    CampaignState, CheckpointRetryEvent, StageId, StageRestartEvent, StageSwitchEvent,
+    ActMeta, CampaignState, CheckpointRetryEvent, StageId, StageRestartEvent, StageSwitchEvent,
     StageWorldEntity,
 };
 
@@ -583,16 +583,11 @@ fn build_encounter_waves(
     }
 }
 
-/// Identifies the final pre-boss staging Heal Canister in each stage (keeps full `0%` repair
-/// right before the Boss Chamber while mid-stage Heal Canisters restore `-40%`!).
-fn is_final_pre_boss_heal(stage: StageId, x: f32) -> bool {
-    match stage {
-        StageId::Prologue => false,
-        StageId::Stage1Foundry => x >= 8100.0,
-        StageId::Stage2Cryo => x >= 18400.0,
-        StageId::Stage3OrbitalSpire => x >= 8400.0,
-        StageId::Stage4AegisPrime => x >= 10500.0,
-    }
+/// Identifies the final pre-boss staging Heal Canister of a hand-built level (keeps full `0%`
+/// repair right before the Boss Chamber while mid-stage Heal Canisters restore `-40%`!).
+/// Designed levels mark theirs with `full_reset` instead.
+fn is_final_pre_boss_heal(act: &ActMeta, x: f32) -> bool {
+    act.final_heal_x.is_some_and(|heal_x| x >= heal_x)
 }
 
 /// A named stretch of a level (LDtk `ZoneLabel`, one per designer room). The HUD shows the
@@ -863,8 +858,7 @@ fn hydrate_ldtk_entities(
                 let kind = parse_collectible_kind(string_field(inst, "kind", "core"));
                 let pre_boss_full = kind == CollectibleKind::HealCanister
                     && (bool_field(inst, "full_reset", false)
-                        || (!campaign.playing_designed_level()
-                            && is_final_pre_boss_heal(campaign.active_stage, center.x)));
+                        || is_final_pre_boss_heal(campaign.active_act_meta(), center.x));
                 match kind {
                     CollectibleKind::EnergyCore => score.cores_total += 1,
                     CollectibleKind::SecretRelic => score.relics_total += 1,
@@ -1285,7 +1279,7 @@ fn handle_stage_restart(
     }
     for &(kind, pos) in &dynamic_spawns.collectibles {
         let item = if kind == CollectibleKind::HealCanister
-            && is_final_pre_boss_heal(campaign.active_stage, pos.x)
+            && is_final_pre_boss_heal(campaign.active_act_meta(), pos.x)
         {
             CollectibleItem::pre_boss_full_heal(pos)
         } else {

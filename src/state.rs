@@ -6,10 +6,13 @@
 //! with `MinimalPlugins`.
 
 use std::path::Path;
+use std::sync::LazyLock;
 
 use bevy::app::AppExit;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
+
+use crate::story::StoryBeat;
 
 /// Disk path where unlocked stages & Aspect Diamonds are saved between runs.
 pub const CAMPAIGN_SAVE_PATH: &str = "assets/config/campaign_save.ron";
@@ -124,73 +127,35 @@ pub const CAMPAIGN_ORDER: [StageId; 5] = [
     StageId::Stage4AegisPrime,
 ];
 
-/// Static metadata registry entry describing a playable campaign stage.
-#[derive(Debug, Clone, Copy)]
+/// A campaign zone's metadata, built from `assets/stages/stages.ron` (see [`crate::stage_def`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StageMeta {
     pub id: StageId,
     pub number: u8,
     pub short_name: &'static str,
     pub full_title: &'static str,
     pub boss_title: &'static str,
+    /// The zone's original level: its last act.
     pub ldtk_path: &'static str,
     pub reward_diamond: AspectDiamond,
+    /// Index into the save's per-stage fields.
+    pub save_slot: usize,
+    /// The zone whose art, lighting and backdrop this zone uses.
+    pub art_stage: StageId,
+    pub gate_ring_rgb: [f32; 3],
+    pub clear_header: &'static str,
+    pub victory_subtitle: &'static str,
+    pub next_label: Option<&'static str>,
+    pub next_stage: Option<StageId>,
+    pub replay_label: &'static str,
+    /// Clearing this zone plays the ending instead of the results screen.
+    pub ends_campaign: bool,
 }
 
-/// The Prologue's metadata. It sits outside [`STAGE_REGISTRY`], which lists the four Diamond
-/// stages. It awards no Diamond (Levy arrives with the Rift Diamond).
-pub const PROLOGUE_META: StageMeta = StageMeta {
-    id: StageId::Prologue,
-    number: 0,
-    short_name: "THE UNDERCITY",
-    full_title: "PROLOGUE: THE UNDERCITY",
-    boss_title: "SLUM GATEKEEPER",
-    ldtk_path: "levels/designed/prologue.ldtk",
-    reward_diamond: AspectDiamond::Rift,
-};
-
-/// Canonical multi-stage registry powering Stage Select, LDtk routing, music & rewards.
-pub const STAGE_REGISTRY: [StageMeta; 4] = [
-    StageMeta {
-        id: StageId::Stage1Foundry,
-        number: 1,
-        short_name: "IRON FOUNDRY",
-        full_title: "STAGE 1: THE FOUNDRY CITADEL",
-        boss_title: "IRON TITAN: VULCANUS",
-        ldtk_path: "levels/demo_gym.ldtk",
-        reward_diamond: AspectDiamond::Forge,
-    },
-    StageMeta {
-        id: StageId::Stage2Cryo,
-        number: 2,
-        short_name: "CRYO CONDUIT",
-        full_title: "STAGE 2: THE CRYO CONDUIT",
-        boss_title: "SUB-ZERO WARDEN: BOREALIS",
-        ldtk_path: "levels/cryo_conduit.ldtk",
-        reward_diamond: AspectDiamond::Stasis,
-    },
-    StageMeta {
-        id: StageId::Stage3OrbitalSpire,
-        number: 3,
-        short_name: "ORBITAL SPIRE",
-        full_title: "STAGE 3: THE ORBITAL SPIRE",
-        boss_title: "DIRECTORATE ACE: VEX-9",
-        ldtk_path: "levels/stage3_orbital_spire.ldtk",
-        reward_diamond: AspectDiamond::Volt,
-    },
-    StageMeta {
-        id: StageId::Stage4AegisPrime,
-        number: 4,
-        short_name: "AEGIS PRIME",
-        full_title: "STAGE 4: AEGIS PRIME (THE TEMPORAL FRACTURE)",
-        boss_title: "THE ARCHITECT",
-        ldtk_path: "levels/stage4_aegis_prime.ldtk",
-        reward_diamond: AspectDiamond::Core,
-    },
-];
-
-/// One playable level of a zone. A zone's acts play back to back: clearing an act moves on to
-/// the next, and clearing the last act clears the zone (and awards its Diamond).
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// One playable level of a zone, built from `assets/stages/stages.ron`. A zone's acts play
+/// back to back: clearing an act moves on to the next, and clearing the last act clears the zone
+/// (and awards its Diamond).
+#[derive(Debug, Clone, PartialEq)]
 pub struct ActMeta {
     /// Stable id: the save key for this act's record, and the designed level's id.
     pub id: &'static str,
@@ -204,70 +169,134 @@ pub struct ActMeta {
     pub designed: bool,
     /// Where Levy starts (matches the level's `PlayerSpawn`, which corrects it once loaded).
     pub spawn: Vec2,
+    pub intro_beat: StoryBeat,
+    pub lockdown_beat: StoryBeat,
+    pub clear_beat: StoryBeat,
+    pub clear_banner: &'static str,
+    pub victory_delay: f32,
+    pub epilogue_all_keepsakes: &'static str,
+    pub epilogue_default: &'static str,
+    /// Keepsake names by slot (`""` for an empty slot).
+    pub relic_names: [&'static str; 3],
+    /// Keepsake beats by slot (an empty slot repeats the act's first keepsake beat).
+    pub relic_beats: [StoryBeat; 3],
+    pub relic_splits: Option<(f32, f32)>,
+    pub sanctum: Option<(f32, StoryBeat)>,
+    pub final_heal_x: Option<f32>,
+    pub checkpoints: Vec<(f32, Vec2, bool)>,
+    pub dispatches: &'static [StoryBeat],
 }
 
-/// The Prologue is a single designed act.
-pub const PROLOGUE_ACTS: [ActMeta; 1] = [ActMeta {
-    id: "prologue",
-    number: 1,
-    title: "PROLOGUE: THE UNDERCITY",
-    ldtk_path: "levels/designed/prologue.ldtk",
-    boss_title: "SLUM GATEKEEPER",
-    designed: true,
-    spawn: Vec2::new(-264.0, 20.0),
-}];
+impl ActMeta {
+    fn from_def(def: &'static crate::stage_def::ActDef) -> Self {
+        let mut relic_names = [""; 3];
+        let first_beat = def
+            .keepsakes
+            .first()
+            .map_or(def.clear_beat, |(_, beat)| *beat);
+        let mut relic_beats = [first_beat; 3];
+        for (slot, (name, beat)) in def.keepsakes.iter().enumerate().take(3) {
+            relic_names[slot] = name.as_str();
+            relic_beats[slot] = *beat;
+        }
+        Self {
+            id: &def.id,
+            number: def.number,
+            title: &def.title,
+            ldtk_path: &def.ldtk_path,
+            boss_title: &def.boss_title,
+            designed: def.designed,
+            spawn: Vec2::new(def.spawn.0, def.spawn.1),
+            intro_beat: def.intro_beat,
+            lockdown_beat: def.lockdown_beat,
+            clear_beat: def.clear_beat,
+            clear_banner: &def.clear_banner,
+            victory_delay: def.victory_delay,
+            epilogue_all_keepsakes: &def.epilogue_all_keepsakes,
+            epilogue_default: &def.epilogue_default,
+            relic_names,
+            relic_beats,
+            relic_splits: def.relic_splits,
+            sanctum: def.sanctum,
+            final_heal_x: def.final_heal_x,
+            checkpoints: def
+                .checkpoints
+                .iter()
+                .map(|&(x, (cx, cy), snow)| (x, Vec2::new(cx, cy), snow))
+                .collect(),
+            dispatches: &def.dispatches,
+        }
+    }
 
-/// The Foundry zone: the designed smelter warrens, then the hand-built Citadel and Vulcanus.
-pub const FOUNDRY_ACTS: [ActMeta; 2] = [
-    ActMeta {
-        id: "foundry_act1",
-        number: 1,
-        title: "ACT 1: THE SMELTER WARRENS",
-        ldtk_path: "levels/designed/foundry_act1.ldtk",
-        boss_title: "SLAG FOREMAN",
-        designed: true,
-        spawn: Vec2::new(-264.0, 20.0),
-    },
-    ActMeta {
-        id: "foundry_act2",
-        number: 2,
-        title: "ACT 2: THE FOUNDRY CITADEL",
-        ldtk_path: "levels/demo_gym.ldtk",
-        boss_title: "IRON TITAN: VULCANUS",
-        designed: false,
-        spawn: Vec2::new(-240.0, 174.0),
-    },
-];
+    /// How many keepsakes the act hides.
+    pub fn keepsake_count(&self) -> usize {
+        self.relic_names.iter().filter(|n| !n.is_empty()).count()
+    }
+}
 
-const CRYO_ACTS: [ActMeta; 1] = [ActMeta {
-    id: "cryo_conduit",
-    number: 1,
-    title: "STAGE 2: THE CRYO CONDUIT",
-    ldtk_path: "levels/cryo_conduit.ldtk",
-    boss_title: "SUB-ZERO WARDEN: BOREALIS",
-    designed: false,
-    spawn: Vec2::new(-230.0, 412.0),
-}];
+struct ZoneView {
+    meta: StageMeta,
+    acts: Vec<ActMeta>,
+    dispatches: Vec<StoryBeat>,
+}
 
-const SPIRE_ACTS: [ActMeta; 1] = [ActMeta {
-    id: "orbital_spire",
-    number: 1,
-    title: "STAGE 3: THE ORBITAL SPIRE",
-    ldtk_path: "levels/stage3_orbital_spire.ldtk",
-    boss_title: "DIRECTORATE ACE: VEX-9",
-    designed: false,
-    spawn: Vec2::new(-240.0, 136.0),
-}];
+static ZONE_VIEWS: LazyLock<Vec<ZoneView>> = LazyLock::new(|| {
+    crate::stage_def::ZONES
+        .iter()
+        .map(|z| {
+            let acts: Vec<ActMeta> = z.acts.iter().map(ActMeta::from_def).collect();
+            let last = z.acts.last().expect("checked by parse_stage_defs");
+            ZoneView {
+                meta: StageMeta {
+                    id: z.id,
+                    number: z.number,
+                    short_name: &z.short_name,
+                    full_title: &z.full_title,
+                    boss_title: &z.boss_title,
+                    ldtk_path: &last.ldtk_path,
+                    reward_diamond: z.reward_diamond,
+                    save_slot: z.save_slot,
+                    art_stage: z.art_stage,
+                    gate_ring_rgb: [z.gate_ring_rgb.0, z.gate_ring_rgb.1, z.gate_ring_rgb.2],
+                    clear_header: &z.clear_header,
+                    victory_subtitle: &z.victory_subtitle,
+                    next_label: z.next_label.as_deref(),
+                    next_stage: z.next_stage,
+                    replay_label: &z.replay_label,
+                    ends_campaign: z.ends_campaign,
+                },
+                dispatches: z.acts.iter().flat_map(|a| a.dispatches.iter().copied()).collect(),
+                acts,
+            }
+        })
+        .collect()
+});
 
-const AEGIS_ACTS: [ActMeta; 1] = [ActMeta {
-    id: "aegis_prime",
-    number: 1,
-    title: "STAGE 4: AEGIS PRIME (THE TEMPORAL FRACTURE)",
-    ldtk_path: "levels/stage4_aegis_prime.ldtk",
-    boss_title: "THE ARCHITECT",
-    designed: false,
-    spawn: Vec2::new(-240.0, 56.0),
-}];
+fn zone_view(stage: StageId) -> &'static ZoneView {
+    ZONE_VIEWS
+        .iter()
+        .find(|z| z.meta.id == stage)
+        .unwrap_or_else(|| panic!("assets/stages/stages.ron has no {stage:?}"))
+}
+
+/// The Prologue's metadata. It sits outside [`STAGE_REGISTRY`], which lists the four Diamond
+/// stages. It awards no Diamond (Levy arrives with the Rift Diamond).
+pub static PROLOGUE_META: LazyLock<StageMeta> = LazyLock::new(|| zone_view(StageId::Prologue).meta);
+
+/// The four Diamond stages, Stage 1 to Stage 4, for Stage Select, LDtk routing, music & rewards.
+pub static STAGE_REGISTRY: LazyLock<[StageMeta; 4]> = LazyLock::new(|| {
+    [
+        StageId::Stage1Foundry,
+        StageId::Stage2Cryo,
+        StageId::Stage3OrbitalSpire,
+        StageId::Stage4AegisPrime,
+    ]
+    .map(|s| zone_view(s).meta)
+});
+
+/// The Foundry's acts: the designed smelter warrens, then the hand-built Citadel and Vulcanus.
+pub static FOUNDRY_ACTS: LazyLock<&'static [ActMeta]> =
+    LazyLock::new(|| StageId::Stage1Foundry.acts());
 
 /// Saved result of an act that is not its zone's last (the last act's result is the zone's).
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -283,13 +312,7 @@ pub struct ActRecord {
 impl StageId {
     /// The zone's acts in play order. The last one is the zone's original level.
     pub fn acts(self) -> &'static [ActMeta] {
-        match self {
-            StageId::Prologue => &PROLOGUE_ACTS,
-            StageId::Stage1Foundry => &FOUNDRY_ACTS,
-            StageId::Stage2Cryo => &CRYO_ACTS,
-            StageId::Stage3OrbitalSpire => &SPIRE_ACTS,
-            StageId::Stage4AegisPrime => &AEGIS_ACTS,
-        }
+        &zone_view(self).acts
     }
 
     /// Act `index` of this zone, clamped to its last act.
@@ -298,35 +321,31 @@ impl StageId {
         &acts[index.min(acts.len() - 1)]
     }
 
+    /// The zone's last act: its original level.
+    pub fn final_act(self) -> &'static ActMeta {
+        let acts = self.acts();
+        &acts[acts.len() - 1]
+    }
+
+    /// Every act's dispatches, in play order.
+    pub fn dispatches(self) -> &'static [StoryBeat] {
+        &zone_view(self).dispatches
+    }
+
     pub fn meta(self) -> &'static StageMeta {
-        match self {
-            StageId::Stage1Foundry => &STAGE_REGISTRY[0],
-            StageId::Stage2Cryo => &STAGE_REGISTRY[1],
-            StageId::Stage3OrbitalSpire => &STAGE_REGISTRY[2],
-            StageId::Stage4AegisPrime => &STAGE_REGISTRY[3],
-            StageId::Prologue => &PROLOGUE_META,
-        }
+        &zone_view(self).meta
     }
 
     /// Save-file slot. Stages 1-4 keep slots 0-3 from before the Prologue existed; the Prologue
     /// is slot 4. For play order use [`CAMPAIGN_ORDER`].
     pub fn index(self) -> usize {
-        match self {
-            StageId::Stage1Foundry => 0,
-            StageId::Stage2Cryo => 1,
-            StageId::Stage3OrbitalSpire => 2,
-            StageId::Stage4AegisPrime => 3,
-            StageId::Prologue => 4,
-        }
+        self.meta().save_slot
     }
 
     /// The stage whose art, lighting and backdrop this stage uses. The Prologue borrows the
     /// Foundry's until the undercity has a tileset of its own.
     pub fn art_stage(self) -> StageId {
-        match self {
-            StageId::Prologue => StageId::Stage1Foundry,
-            other => other,
-        }
+        self.meta().art_stage
     }
 
     /// The stage that follows this one in the campaign, if any.
@@ -351,17 +370,10 @@ impl StageId {
         self.meta().number
     }
 
-    /// Authoritative starting spawn position for each stage (applied immediately on stage switch
-    /// so the player & camera never fall or drift while the new LDtk file loads).
+    /// Where Levy starts the zone's original level (applied immediately on stage switch so the
+    /// player & camera never fall or drift while the new LDtk file loads).
     pub fn default_spawn(self) -> Vec2 {
-        match self {
-            StageId::Stage1Foundry => Vec2::new(-240.0, 174.0),
-            StageId::Stage2Cryo => Vec2::new(-230.0, 412.0),
-            StageId::Stage3OrbitalSpire => Vec2::new(-240.0, 136.0),
-            StageId::Stage4AegisPrime => Vec2::new(-240.0, 56.0),
-            // Matches the PlayerSpawn compiled into `levels/designed/prologue.ldtk`.
-            StageId::Prologue => Vec2::new(-264.0, 20.0),
-        }
+        self.final_act().spawn
     }
 }
 

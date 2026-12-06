@@ -2399,40 +2399,26 @@ fn spawn_victory_screen(
         .collect::<Vec<_>>()
         .join("   •   ");
 
+    let meta = stage.meta();
+    let act = campaign.active_act_meta();
     let stage_header = if act_clear {
-        format!(
-            "ACT {} CLEAR!   •   RANK  {rank}",
-            campaign.active_act_meta().number
-        )
-    } else if stage == StageId::Prologue {
-        format!("PROLOGUE CLEAR!   •   RANK  {rank}")
+        format!("ACT {} CLEAR!   •   RANK  {rank}", act.number)
     } else {
-        format!("STAGE {} CLEAR!   •   RANK  {rank}", stage.number())
+        format!("{}   •   RANK  {rank}", meta.clear_header)
     };
     let next_act_line = if act_clear {
         format!(
             "{} DOWN  •  NEXT: {}",
-            campaign.active_act_meta().boss_title,
+            act.boss_title,
             stage.act(campaign.active_act() + 1).title
         )
     } else {
         String::new()
     };
-    let diamond_subtitle = match stage {
-        _ if act_clear => next_act_line.as_str(),
-        StageId::Prologue => "THE RIFT DIAMOND IS AWAKE  •  THE SLUM GATE IS OPEN",
-        StageId::Stage1Foundry => {
-            "FORGE DIAMOND UNLOCKED  (1 / 4 ASPECT DIAMONDS)  •  VULCANUS DEFEATED"
-        }
-        StageId::Stage2Cryo => {
-            "STASIS DIAMOND UNLOCKED  (2 / 4 ASPECT DIAMONDS)  •  BOREALIS DEFEATED"
-        }
-        StageId::Stage3OrbitalSpire => {
-            "VOLT DIAMOND UNLOCKED  (3 / 4 ASPECT DIAMONDS)  •  VEX-9 DEFEATED"
-        }
-        StageId::Stage4AegisPrime => {
-            "CORE DIAMOND UNLOCKED  (ALL 5 ASPECT DIAMONDS!)  •  THE ARCHITECT DEFEATED"
-        }
+    let diamond_subtitle = if act_clear {
+        next_act_line.as_str()
+    } else {
+        meta.victory_subtitle
     };
 
     commands
@@ -2551,45 +2537,15 @@ fn spawn_victory_screen(
                     TextColor(COLOR_TEXT_MUTED),
                 ));
 
-                let epilogue = match stage {
-                    _ if act_clear => {
-                        if score.relics_collected >= 3 {
-                            "MINA: \"Every keepsake in the warrens, and the Foreman's crew scrapped. The Citadel's next, cowboy.\""
-                        } else {
-                            "LEVY: \"Warrens are behind me. Next stop's the Citadel, and whatever's burning at the top of it.\""
-                        }
-                    }
-                    StageId::Prologue => {
-                        if score.relics_collected >= 1 {
-                            "LEVY: \"Her ribbon's safe in my coat. Now point me at that Foundry.\""
-                        } else {
-                            "MINA: \"Next stop: the Foundry Citadel. Try not to fall out of any more skies.\""
-                        }
-                    }
-                    StageId::Stage4AegisPrime => {
-                        "LEVY: \"All five Diamonds aligned. The Temporal Gate is ours—I'm heading home.\""
-                    }
-                    StageId::Stage3OrbitalSpire => {
-                        if comms.all_stage1_relics_found() || score.relics_collected >= 3 {
-                            "MINA: \"Volt Diamond AND every Spire keepsake secured! Next stop: AEGIS PRIME and The Architect!\""
-                        } else {
-                            "LEVY: \"Three Diamonds down, one left to crack the Chrono-Core. Hold fast back home—I'm almost there.\""
-                        }
-                    }
-                    StageId::Stage2Cryo => {
-                        if comms.all_stage1_relics_found() || score.relics_collected >= 3 {
-                            "MINA: \"Stasis Diamond AND every frozen keepsake recovered! Press R/L3 to cycle Aspects—next stop: Vex-9 atop The Orbital Spire!\""
-                        } else {
-                            "LEVY: \"Two Diamonds down, two left before the portal opens home. Next target: The Orbital Spire.\""
-                        }
-                    }
-                    StageId::Stage1Foundry => {
-                        if comms.all_stage1_relics_found() || score.relics_collected >= 3 {
-                            "MINA: \"All three 1700s keepsakes intact... Forge Diamond unlocked! Next stop: The Cryo Conduit.\""
-                        } else {
-                            "LEVY: \"One Diamond down, three to go. Hold on back home—I'm coming.\""
-                        }
-                    }
+                // Every keepsake of the act found (this run's count, or the comms record).
+                let keepsakes = act.keepsake_count();
+                let all_found = keepsakes > 0
+                    && (score.relics_collected as usize >= keepsakes
+                        || comms.found_relics.iter().take(keepsakes).all(|&f| f));
+                let epilogue = if all_found {
+                    act.epilogue_all_keepsakes
+                } else {
+                    act.epilogue_default
                 };
                 card.spawn((
                     Text::new(epilogue),
@@ -2608,97 +2564,41 @@ fn spawn_victory_screen(
                     ..default()
                 })
                 .with_children(|btns| {
-                    match stage {
-                        _ if act_clear => {
-                            let next = stage.act(campaign.active_act() + 1);
-                            spawn_menu_button(
-                                btns,
-                                &format!("CONTINUE: {}  [ENTER / A]", next.title),
-                                MenuButtonAction::ContinueToNextAct,
-                                0,
-                            );
-                            spawn_menu_button(
-                                btns,
-                                &format!("REPLAY {}", campaign.active_act_meta().title),
-                                MenuButtonAction::RestartStage,
-                                1,
-                            );
+                    if act_clear {
+                        let next = stage.act(campaign.active_act() + 1);
+                        spawn_menu_button(
+                            btns,
+                            &format!("CONTINUE: {}  [ENTER / A]", next.title),
+                            MenuButtonAction::ContinueToNextAct,
+                            0,
+                        );
+                        spawn_menu_button(
+                            btns,
+                            &format!("REPLAY {}", act.title),
+                            MenuButtonAction::RestartStage,
+                            1,
+                        );
+                    } else {
+                        if let (Some(label), Some(next)) = (meta.next_label, meta.next_stage) {
+                            spawn_menu_button(btns, label, play_stage_action(next), 0);
                         }
-                        StageId::Prologue => {
-                            spawn_menu_button(
-                                btns,
-                                "NEXT STAGE: IRON FOUNDRY  [ENTER / A]",
-                                MenuButtonAction::PlayStage1,
-                                0,
-                            );
-                            spawn_menu_button(
-                                btns,
-                                "REPLAY PROLOGUE",
-                                MenuButtonAction::RestartStage,
-                                1,
-                            );
-                        }
-                        StageId::Stage1Foundry => {
-                            spawn_menu_button(
-                                btns,
-                                "NEXT STAGE: CRYO CONDUIT  [ENTER / A]",
-                                MenuButtonAction::PlayStage2,
-                                0,
-                            );
-                            spawn_menu_button(
-                                btns,
-                                "REPLAY STAGE 1 (WITH FORGE DIAMOND!)",
-                                MenuButtonAction::RestartStage,
-                                1,
-                            );
-                        }
-                        StageId::Stage2Cryo => {
-                            spawn_menu_button(
-                                btns,
-                                "NEXT STAGE: ORBITAL SPIRE  [ENTER / A]",
-                                MenuButtonAction::PlayStage3,
-                                0,
-                            );
-                            spawn_menu_button(
-                                btns,
-                                "REPLAY STAGE 2 (WITH STASIS DIAMOND!)",
-                                MenuButtonAction::RestartStage,
-                                1,
-                            );
-                        }
-                        StageId::Stage3OrbitalSpire => {
-                            spawn_menu_button(
-                                btns,
-                                "NEXT STAGE: AEGIS PRIME (FINALE!)  [ENTER / A]",
-                                MenuButtonAction::PlayStage4,
-                                0,
-                            );
-                            spawn_menu_button(
-                                btns,
-                                "REPLAY STAGE 3 (WITH VOLT DIAMOND!)",
-                                MenuButtonAction::RestartStage,
-                                1,
-                            );
-                        }
-                        StageId::Stage4AegisPrime => {
-                            spawn_menu_button(
-                                btns,
-                                "REPLAY CAMPAIGN WITH CORE DIAMOND (STAGE 1)",
-                                MenuButtonAction::PlayStage1,
-                                0,
-                            );
-                            spawn_menu_button(
-                                btns,
-                                "REPLAY STAGE 4: AEGIS PRIME",
-                                MenuButtonAction::RestartStage,
-                                1,
-                            );
-                        }
+                        spawn_menu_button(btns, meta.replay_label, MenuButtonAction::RestartStage, 1);
                     }
                     spawn_menu_button(btns, "RETURN TO TITLE", MenuButtonAction::ReturnToTitle, 2);
                 });
             });
         });
+}
+
+/// The menu action that starts `stage` (from its first act).
+fn play_stage_action(stage: StageId) -> MenuButtonAction {
+    match stage {
+        StageId::Prologue => MenuButtonAction::PlayPrologue,
+        StageId::Stage1Foundry => MenuButtonAction::PlayStage1,
+        StageId::Stage2Cryo => MenuButtonAction::PlayStage2,
+        StageId::Stage3OrbitalSpire => MenuButtonAction::PlayStage3,
+        StageId::Stage4AegisPrime => MenuButtonAction::PlayStage4,
+    }
 }
 
 /// Dramatic `STAGE FAILED` screen shown when Levy loses all 3 Smash Stocks.
@@ -5291,7 +5191,7 @@ fn spawn_ending_screen(
                     ..default()
                 })
                 .with_children(|ranks| {
-                    for meta in &STAGE_REGISTRY {
+                    for meta in STAGE_REGISTRY.iter() {
                         let rank_str = campaign.stage_best_ranks[meta.id.index()]
                             .as_deref()
                             .unwrap_or("—");

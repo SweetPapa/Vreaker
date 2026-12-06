@@ -1276,47 +1276,8 @@ fn update_player_checkpoint(
     if body.state != MovementState::Grounded {
         return;
     }
-    let stage_cps: &[(f32, Vec2, bool)] = match campaign.active_stage {
-        // Designed levels place CheckpointBeacons instead of using an x-position table.
-        _ if campaign.playing_designed_level() => &[],
-        StageId::Prologue => &[],
-        StageId::Stage1Foundry => &[
-            (335.0, Vec2::new(380.0, 56.0), false),
-            (680.0, Vec2::new(720.0, 248.0), false),
-            (1780.0, Vec2::new(1810.0, 248.0), false),
-            (3490.0, Vec2::new(3530.0, 248.0), false),
-            (4860.0, Vec2::new(4940.0, 368.0), false),
-            (6630.0, Vec2::new(6680.0, 248.0), false),
-            (7480.0, Vec2::new(7540.0, 248.0), false),
-            (8300.0, Vec2::new(8360.0, 248.0), false),
-        ],
-        StageId::Stage2Cryo => &[
-            (1160.0, Vec2::new(1205.0, 68.0), false),
-            (3380.0, Vec2::new(3425.0, 68.0), false),
-            (3580.0, Vec2::new(3610.0, 68.0), true),
-            (7580.0, Vec2::new(7620.0, 128.0), true),
-            (11460.0, Vec2::new(11500.0, 288.0), false),
-            (12330.0, Vec2::new(12370.0, 288.0), false),
-            (14620.0, Vec2::new(14670.0, 228.0), false),
-            (16400.0, Vec2::new(16445.0, 148.0), false),
-            (18840.0, Vec2::new(18880.0, 288.0), false),
-        ],
-        StageId::Stage3OrbitalSpire => &[
-            (2120.0, Vec2::new(2165.0, 166.0), false),
-            (3030.0, Vec2::new(3070.0, 166.0), false),
-            (4775.0, Vec2::new(4815.0, 166.0), false),
-            (6065.0, Vec2::new(6105.0, 166.0), false),
-            (8150.0, Vec2::new(8190.0, 366.0), false),
-            (8895.0, Vec2::new(8935.0, 366.0), false),
-        ],
-        StageId::Stage4AegisPrime => &[
-            (1020.0, Vec2::new(1055.0, 46.0), false),
-            (4390.0, Vec2::new(4430.0, 166.0), false),
-            (6700.0, Vec2::new(6740.0, 166.0), false),
-            (9115.0, Vec2::new(9155.0, 326.0), false),
-            (10575.0, Vec2::new(10615.0, 326.0), false),
-        ],
-    };
+    // Hand-built levels' fallback checkpoints (designed levels place CheckpointBeacons).
+    let stage_cps = &campaign.active_act_meta().checkpoints;
     for &(threshold_x, cp_pos, is_snowmobile) in stage_cps {
         if body.position.x >= threshold_x && checkpoint.0.x < cp_pos.x {
             checkpoint.0 = cp_pos;
@@ -2064,11 +2025,6 @@ fn update_timed_hazard_beams(
     }
 }
 
-/// "ACT 1", "ACT 2", ... for banners.
-fn act_label(number: u8) -> String {
-    format!("ACT {number}")
-}
-
 /// Manages Lockdown Ambush Arenas and the End-of-Level Boss Chamber:
 /// slams shut laser gates, spawns waves of enemies, tracks clears, unlocks gates, and triggers Victory!
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
@@ -2090,12 +2046,7 @@ fn update_lockdown_encounters(
     mut encounters: Query<&mut LockdownEncounter>,
 ) {
     let stage = campaign.active_stage;
-    let gate_ring_rgb = match stage {
-        StageId::Prologue | StageId::Stage1Foundry => [4.8, 0.55, 0.45],
-        StageId::Stage2Cryo => [0.45, 3.8, 5.6],
-        StageId::Stage3OrbitalSpire => [3.6, 1.4, 5.8],
-        StageId::Stage4AegisPrime => [5.5, 1.55, 0.55],
-    };
+    let gate_ring_rgb = stage.meta().gate_ring_rgb;
     let dt = fixed_time.delta_secs();
     if status.banner_timer > 0.0 {
         status.banner_timer = (status.banner_timer - dt).max(0.0);
@@ -2126,7 +2077,7 @@ fn update_lockdown_encounters(
                 state_commands.write(GameStateCommand::ActCleared);
             } else {
                 campaign.record_stage_stats(stage, rank, run_timer.elapsed_secs, relics);
-                if stage == StageId::Stage4AegisPrime {
+                if stage.meta().ends_campaign {
                     state_commands.write(GameStateCommand::EnterEnding);
                 } else {
                     state_commands.write(GameStateCommand::StageCleared);
@@ -2198,16 +2149,7 @@ fn update_lockdown_encounters(
                     spawn_encounter_wave(&mut commands, &mut enc, 0, &mut vis_events);
 
                     if enc.is_boss {
-                        let intro_beat = match stage {
-                            StageId::Stage1Foundry if !campaign.is_final_act() => {
-                                StoryBeat::Foundry1Lockdown
-                            }
-                            StageId::Stage1Foundry => StoryBeat::BossVulcanusIntro,
-                            StageId::Stage2Cryo => StoryBeat::BossBorealisIntro,
-                            StageId::Stage3OrbitalSpire => StoryBeat::BossVex9Intro,
-                            StageId::Stage4AegisPrime => StoryBeat::BossArchitectIntro,
-                            StageId::Prologue => StoryBeat::PrologueGatekeeper,
-                        };
+                        let intro_beat = campaign.active_act_meta().lockdown_beat;
                         story_events.write(StoryTriggerEvent(intro_beat));
                     }
 
@@ -2257,61 +2199,14 @@ fn update_lockdown_encounters(
                         // Restore -40% Smash damage (clamped at 0%) upon clearing an ambush!
                         player_pct.0 = (player_pct.0 - 40.0).max(0.0);
 
-                        if enc.is_boss && !campaign.is_final_act() {
-                            // An act before the zone's last: its lockdown opens the next act.
-                            if stage == StageId::Stage1Foundry {
-                                story_events.write(StoryTriggerEvent(StoryBeat::Foundry1Cleared));
-                            }
-                            status.banner_text = format!(
-                                "{} DOWN  •  {} CLEAR!",
-                                campaign.active_act_meta().boss_title,
-                                act_label(campaign.active_act_meta().number)
-                            );
+                        if enc.is_boss {
+                            // The act's own clear line, banner and pause before its results
+                            // (an act before the zone's last opens the next act).
+                            let act = campaign.active_act_meta();
+                            story_events.write(StoryTriggerEvent(act.clear_beat));
+                            status.banner_text = act.clear_banner.to_string();
                             status.banner_timer = 4.0;
-                            status.victory_delay_timer = Some(1.15);
-                        } else if enc.is_boss {
-                            match stage {
-                                StageId::Prologue => {
-                                    story_events
-                                        .write(StoryTriggerEvent(StoryBeat::PrologueCleared));
-                                    status.banner_text =
-                                        "SLUM GATE OPEN  •  PROLOGUE CLEAR!".to_string();
-                                }
-                                StageId::Stage1Foundry => {
-                                    story_events.write(StoryTriggerEvent(
-                                        StoryBeat::BossVulcanusDefeated,
-                                    ));
-                                    status.banner_text =
-                                        "FORGE DIAMOND RECOVERED  •  STAGE CLEAR!".to_string();
-                                }
-                                StageId::Stage2Cryo => {
-                                    story_events.write(StoryTriggerEvent(
-                                        StoryBeat::BossBorealisDefeated,
-                                    ));
-                                    status.banner_text =
-                                        "STASIS DIAMOND RECOVERED  •  STAGE 2 CLEAR!".to_string();
-                                }
-                                StageId::Stage3OrbitalSpire => {
-                                    story_events
-                                        .write(StoryTriggerEvent(StoryBeat::BossVex9Defeated));
-                                    status.banner_text =
-                                        "VOLT DIAMOND RECOVERED  •  STAGE 3 CLEAR!".to_string();
-                                }
-                                StageId::Stage4AegisPrime => {
-                                    story_events.write(StoryTriggerEvent(
-                                        StoryBeat::BossArchitectDefeated,
-                                    ));
-                                    status.banner_text =
-                                        "CORE DIAMOND RECLAIMED  •  THE TEMPORAL GATE OPENS!"
-                                            .to_string();
-                                }
-                            }
-                            status.banner_timer = 4.0;
-                            status.victory_delay_timer = Some(if stage == StageId::Stage4AegisPrime {
-                                1.65
-                            } else {
-                                1.15
-                            });
+                            status.victory_delay_timer = Some(act.victory_delay);
                         } else {
                             status.banner_text =
                                 format!("{} CLEARED  •  GATE OPEN — ADVANCE!", enc.title);

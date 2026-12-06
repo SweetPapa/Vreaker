@@ -9,6 +9,7 @@ pub mod physics;
 pub mod player;
 pub mod rendering;
 pub mod sprite_manifest;
+pub mod stage_def;
 pub mod state;
 pub mod story;
 pub mod ui;
@@ -81,6 +82,7 @@ mod tests {
     mod readability;
     mod rift_gates;
     mod second_playtest;
+    mod stage_data;
 
     use std::time::Duration;
 

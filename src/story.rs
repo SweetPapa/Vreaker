@@ -61,7 +61,7 @@ pub struct DialogueLine {
 }
 
 /// Canonical Stage 1 & Stage 2 narrative beats defined in `docs/story-bible.md`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Deserialize)]
 pub enum StoryBeat {
     Stage1Intro,
     Relic1Compass,
@@ -183,53 +183,36 @@ impl StoryBeat {
     /// The save key ([`crate::state::ActMeta::id`]) of the act this beat belongs to, for beats
     /// of an act that is not its zone's last. Such beats are not part of a zone clear.
     pub fn act_id(self) -> Option<&'static str> {
-        match self {
-            StoryBeat::Foundry1Intro
-            | StoryBeat::Foundry1Overlook
-            | StoryBeat::Foundry1ForemanDoor
-            | StoryBeat::Foundry1Lockdown
-            | StoryBeat::Foundry1Relic1Whistle
-            | StoryBeat::Foundry1Relic2Letter
-            | StoryBeat::Foundry1Relic3Doll
-            | StoryBeat::Foundry1Cleared => Some(crate::state::FOUNDRY_ACTS[0].id),
-            _ => None,
-        }
+        CAMPAIGN_ORDER.iter().find_map(|&stage| {
+            let acts = stage.acts();
+            acts[..acts.len() - 1]
+                .iter()
+                .find(|a| a.dispatches.contains(&self))
+                .map(|a| a.id)
+        })
     }
 
     /// `(zone, act index, slot)` for a keepsake beat of an act that is not its zone's last.
     pub fn act_keepsake(self) -> Option<(StageId, usize, usize)> {
-        match self {
-            StoryBeat::Foundry1Relic1Whistle => Some((StageId::Stage1Foundry, 0, 0)),
-            StoryBeat::Foundry1Relic2Letter => Some((StageId::Stage1Foundry, 0, 1)),
-            StoryBeat::Foundry1Relic3Doll => Some((StageId::Stage1Foundry, 0, 2)),
-            _ => None,
-        }
+        CAMPAIGN_ORDER.iter().find_map(|&stage| {
+            let acts = stage.acts();
+            acts[..acts.len() - 1].iter().enumerate().find_map(|(act, meta)| {
+                (0..meta.keepsake_count())
+                    .find(|&slot| meta.relic_beats[slot] == self)
+                    .map(|slot| (stage, act, slot))
+            })
+        })
     }
 }
 
-/// Foundry Act 1's keepsakes, hidden off the main path of the smelter warrens.
-pub const FOUNDRY_ACT1_RELIC_NAMES: [&str; 3] = [
-    "SON'S WILLOW WHISTLE",
-    "SARAH'S FOLDED LETTER",
-    "CORN-HUSK DOLL",
-];
-
 /// The keepsake names of act `act` of `stage`. A zone's last act keeps the zone's keepsakes.
 pub fn act_relic_names(stage: StageId, act: usize) -> &'static [&'static str; 3] {
-    match (stage, act) {
-        (StageId::Stage1Foundry, 0) => &FOUNDRY_ACT1_RELIC_NAMES,
-        _ => stage_relic_names(stage),
-    }
+    &stage.act(act).relic_names
 }
 
 /// The keepsake beat for slot `idx` of act `act` of `stage`.
 pub fn act_relic_beat(stage: StageId, act: usize, idx: usize) -> StoryBeat {
-    match (stage, act, idx) {
-        (StageId::Stage1Foundry, 0, 0) => StoryBeat::Foundry1Relic1Whistle,
-        (StageId::Stage1Foundry, 0, 1) => StoryBeat::Foundry1Relic2Letter,
-        (StageId::Stage1Foundry, 0, _) => StoryBeat::Foundry1Relic3Doll,
-        _ => relic_beat_for_stage(stage, idx),
-    }
+    stage.act(act).relic_beats[idx.min(2)]
 }
 
 /// A designed level's keepsake slot: its order along the level among all of the level's relics
@@ -272,166 +255,34 @@ pub fn keepsake_found(campaign: &CampaignState, stage: StageId, act: usize, slot
         .is_some_and(|r| r.keepsakes[slot.min(2)])
 }
 
-/// The Prologue's single keepsake (the other two slots stay empty).
-pub const PROLOGUE_RELIC_NAMES: [&str; 3] = ["DAUGHTER'S BLUE HAIR RIBBON", "", ""];
-
-/// Named Stage 1 1700s keepsakes yanked through the time rift alongside Levy.
-pub const STAGE1_RELIC_NAMES: [&str; 3] = [
-    "BRASS POCKET COMPASS",
-    "TORN FAMILY PORTRAIT",
-    "WIFE'S SILVER LOCKET",
-];
-
-/// Named Stage 2 1700s keepsakes frozen inside the Cryo Conduit vaults.
-pub const STAGE2_RELIC_NAMES: [&str; 3] = [
-    "WEATHERED POWDER HORN",
-    "SARAH'S HANDKERCHIEF",
-    "WOODEN CAVALRY TOY",
-];
-
-/// Named Stage 3 1700s keepsakes stranded high up on The Orbital Spire (`STAGE3_SPEC.md`).
-pub const STAGE3_RELIC_NAMES: [&str; 3] = [
-    "WEATHERED TIN CUP",
-    "HAND-CARVED WOODEN HORSE",
-    "WORN LEATHER JOURNAL",
-];
-
-/// Named Stage 4 1700s keepsakes suspended in the Temporal Fracture (`STAGE4_SPEC.md`).
-pub const STAGE4_RELIC_NAMES: [&str; 3] = [
-    "WIFE'S WEDDING BAND",
-    "PRESSED WILDFLOWER FROM HOME",
-    "LEVY'S FAMILY HOMESTEAD KEY",
-];
-
-/// Returns the 3 canonical 1700s keepsake titles for a given [`StageId`].
+/// The 1700s keepsake titles of a zone's original level (its last act).
 pub fn stage_relic_names(stage: StageId) -> &'static [&'static str; 3] {
-    match stage {
-        StageId::Stage1Foundry => &STAGE1_RELIC_NAMES,
-        StageId::Stage2Cryo => &STAGE2_RELIC_NAMES,
-        StageId::Stage3OrbitalSpire => &STAGE3_RELIC_NAMES,
-        StageId::Stage4AegisPrime => &STAGE4_RELIC_NAMES,
-        StageId::Prologue => &PROLOGUE_RELIC_NAMES,
-    }
+    &stage.final_act().relic_names
 }
 
 /// Classifies a Secret Relic world X position into keepsake index `0..=2` for Stage 1.
 pub fn stage1_relic_index_for_x(x: f32) -> usize {
-    if x < 2000.0 {
-        0
-    } else if x < 5000.0 {
-        1
-    } else {
-        2
-    }
+    stage_relic_index_for_x(StageId::Stage1Foundry, x)
 }
 
-/// Classifies a Secret Relic world X position into keepsake index `0..=2` for any [`StageId`].
+/// Classifies a Secret Relic world X position into keepsake index `0..=2` in a zone's original
+/// level, from its `relic_splits` (levels without splits have one keepsake slot in use).
 pub fn stage_relic_index_for_x(stage: StageId, x: f32) -> usize {
-    match stage {
-        StageId::Stage1Foundry => stage1_relic_index_for_x(x),
-        StageId::Stage2Cryo => {
-            if x < 4000.0 {
-                0
-            } else if x < 8800.0 {
-                1
-            } else {
-                2
-            }
-        }
-        StageId::Stage3OrbitalSpire => {
-            if x < 2200.0 {
-                0
-            } else if x < 5400.0 {
-                1
-            } else {
-                2
-            }
-        }
-        StageId::Stage4AegisPrime => {
-            if x < 3500.0 {
-                0
-            } else if x < 7500.0 {
-                1
-            } else {
-                2
-            }
-        }
-        StageId::Prologue => 0,
+    match stage.final_act().relic_splits {
+        Some((_, second)) if x >= second => 2,
+        Some((first, _)) if x >= first => 1,
+        _ => 0,
     }
 }
 
-/// Maps `(StageId, relic_index)` to its Story Bible keepsake beat.
+/// Maps `(StageId, relic_index)` to its Story Bible keepsake beat in the zone's original level.
 pub fn relic_beat_for_stage(stage: StageId, idx: usize) -> StoryBeat {
-    match (stage, idx) {
-        (StageId::Stage1Foundry, 0) => StoryBeat::Relic1Compass,
-        (StageId::Stage1Foundry, 1) => StoryBeat::Relic2Portrait,
-        (StageId::Stage1Foundry, _) => StoryBeat::Relic3Locket,
-        (StageId::Stage2Cryo, 0) => StoryBeat::Stage2Relic1Horn,
-        (StageId::Stage2Cryo, 1) => StoryBeat::Stage2Relic2Handkerchief,
-        (StageId::Stage2Cryo, _) => StoryBeat::Stage2Relic3Toy,
-        (StageId::Stage3OrbitalSpire, 0) => StoryBeat::Stage3Relic1Cup,
-        (StageId::Stage3OrbitalSpire, 1) => StoryBeat::Stage3Relic2Horse,
-        (StageId::Stage3OrbitalSpire, _) => StoryBeat::Stage3Relic3Journal,
-        (StageId::Stage4AegisPrime, 0) => StoryBeat::Stage4Relic1Ring,
-        (StageId::Stage4AegisPrime, 1) => StoryBeat::Stage4Relic2Wildflower,
-        (StageId::Stage4AegisPrime, _) => StoryBeat::Stage4Relic3Key,
-        (StageId::Prologue, _) => StoryBeat::PrologueRelicRibbon,
-    }
+    stage.final_act().relic_beats[idx.min(2)]
 }
 
-/// A stage's dispatches in the order they play, for the Dispatch Log.
+/// A stage's dispatches in the order they play (every act's), for the Dispatch Log.
 pub fn beats_for_stage(stage: StageId) -> &'static [StoryBeat] {
-    match stage {
-        StageId::Prologue => &[
-            StoryBeat::PrologueIntro,
-            StoryBeat::PrologueBroadcast,
-            StoryBeat::PrologueRelicRibbon,
-            StoryBeat::PrologueMinaRoof,
-            StoryBeat::PrologueGatekeeper,
-            StoryBeat::PrologueCleared,
-        ],
-        StageId::Stage1Foundry => &[
-            StoryBeat::Foundry1Intro,
-            StoryBeat::Foundry1Relic1Whistle,
-            StoryBeat::Foundry1Overlook,
-            StoryBeat::Foundry1Relic2Letter,
-            StoryBeat::Foundry1Relic3Doll,
-            StoryBeat::Foundry1ForemanDoor,
-            StoryBeat::Foundry1Lockdown,
-            StoryBeat::Foundry1Cleared,
-            StoryBeat::Stage1Intro,
-            StoryBeat::Relic1Compass,
-            StoryBeat::Relic2Portrait,
-            StoryBeat::Relic3Locket,
-            StoryBeat::BossVulcanusIntro,
-            StoryBeat::BossVulcanusDefeated,
-        ],
-        StageId::Stage2Cryo => &[
-            StoryBeat::Stage2Intro,
-            StoryBeat::Stage2SnowmobileMount,
-            StoryBeat::Stage2Relic1Horn,
-            StoryBeat::Stage2Relic2Handkerchief,
-            StoryBeat::Stage2Relic3Toy,
-            StoryBeat::BossBorealisIntro,
-            StoryBeat::BossBorealisDefeated,
-        ],
-        StageId::Stage3OrbitalSpire => &[
-            StoryBeat::Stage3Intro,
-            StoryBeat::Stage3Relic1Cup,
-            StoryBeat::Stage3Relic2Horse,
-            StoryBeat::Stage3Relic3Journal,
-            StoryBeat::BossVex9Intro,
-            StoryBeat::BossVex9Defeated,
-        ],
-        StageId::Stage4AegisPrime => &[
-            StoryBeat::Stage4Intro,
-            StoryBeat::Stage4Relic1Ring,
-            StoryBeat::Stage4Relic2Wildflower,
-            StoryBeat::Stage4Relic3Key,
-            StoryBeat::BossArchitectIntro,
-            StoryBeat::BossArchitectDefeated,
-        ],
-    }
+    stage.dispatches()
 }
 
 /// Saves from before the Dispatch Log have no heard dispatches. Clearing a stage plays all of
@@ -1070,16 +921,6 @@ impl Plugin for StoryPlugin {
     }
 }
 
-fn intro_beat_for_stage(stage: StageId) -> StoryBeat {
-    match stage {
-        StageId::Stage1Foundry => StoryBeat::Stage1Intro,
-        StageId::Stage2Cryo => StoryBeat::Stage2Intro,
-        StageId::Stage3OrbitalSpire => StoryBeat::Stage3Intro,
-        StageId::Stage4AegisPrime => StoryBeat::Stage4Intro,
-        StageId::Prologue => StoryBeat::PrologueIntro,
-    }
-}
-
 fn reset_story_on_title(mut comms: ResMut<StoryCommsState>) {
     comms.reset();
 }
@@ -1112,10 +953,7 @@ fn trigger_stage_intro_once(campaign: Res<CampaignState>, mut comms: ResMut<Stor
 
 /// The dispatch that opens act `act` of `stage`.
 fn intro_beat_for_act(stage: StageId, act: usize) -> StoryBeat {
-    match (stage, act) {
-        (StageId::Stage1Foundry, 0) => StoryBeat::Foundry1Intro,
-        _ => intro_beat_for_stage(stage),
-    }
+    stage.act(act).intro_beat
 }
 
 fn process_story_trigger_events(
@@ -1153,18 +991,10 @@ fn detect_sanctum_boss_comms(
     let Ok(body) = players.single() else {
         return;
     };
-    // Designed levels start their boss beats from their lockdowns; these x positions belong to
-    // the hand-built levels.
-    if campaign.playing_designed_level() {
+    // Designed levels start their boss beats from their lockdowns; only the hand-built levels
+    // have a sanctum x.
+    let Some((threshold_x, boss_beat)) = campaign.active_act_meta().sanctum else {
         return;
-    }
-    let (threshold_x, boss_beat) = match campaign.active_stage {
-        StageId::Stage1Foundry => (8605.0, StoryBeat::BossVulcanusIntro),
-        StageId::Stage2Cryo => (19160.0, StoryBeat::BossBorealisIntro),
-        StageId::Stage3OrbitalSpire => (9180.0, StoryBeat::BossVex9Intro),
-        StageId::Stage4AegisPrime => (11240.0, StoryBeat::BossArchitectIntro),
-        // The Prologue's Gatekeeper beat plays when its lockdown starts.
-        StageId::Prologue => return,
     };
     if body.position.x >= threshold_x {
         comms.trigger(boss_beat);

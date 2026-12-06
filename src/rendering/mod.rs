@@ -4,6 +4,7 @@
 //! afterimage ghost trails, baked normal-mapped AI fighters, Smash KO flash beams,
 //! and velocity look-ahead + Zone C arena framing camera).
 
+pub mod launch_indicators;
 pub mod moveset_fx;
 pub mod sprite_lit;
 pub mod vfx_energy;
@@ -645,6 +646,7 @@ impl Plugin for RenderingPlugin {
 /// Registers all rendering resources and systems (separated from `Material2dPlugin` so headless
 /// schedule validation tests can verify zero Bevy `B0001` query conflicts across every system).
 pub(crate) fn register_rendering_systems(app: &mut App) {
+    launch_indicators::register(app);
     app.init_resource::<FoundryArtAssets>()
             .init_resource::<CryoArtAssets>()
             .init_resource::<SpireArtAssets>()

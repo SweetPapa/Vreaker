@@ -67,3 +67,211 @@ fn test_title_key_art_shows_on_cold_boot() {
     });
     assert!(has_key_art, "the cold-boot title screen must show ui/title_key_art.png");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Screen KO and stunlock limits (playtest 02:52: Levy survived to 328%, and Singularity Nova
+// into Plasma Blitz could hold a wave in hitstun indefinitely).
+// ---------------------------------------------------------------------------------------------
+
+use std::collections::HashSet;
+
+use super::{physics_test_app, step_fixed_ticks};
+use crate::combat::{DamagePercent, Hitbox, Hitstun, LaunchTrail, StunImmunity, Team};
+use crate::enemies::{
+    BlastEdge, BlastZoneKoEvent, EnemyArchetype, STUNLOCK_BREAK_SECS, STUNLOCK_CHAIN_GRACE_SECS,
+    StunChain, spawn_stage_enemy,
+};
+use crate::physics::{KinematicBody, SolidRect};
+use crate::state::PlayerStocks;
+
+/// A wide open floor with no blast zone nearby, like the middle of a long stage.
+fn open_stage(player_at: Vec2) -> (App, Entity) {
+    let (mut app, player) = physics_test_app(player_at);
+    app.world_mut().spawn(SolidRect::from_min_max(
+        Vec2::new(-1200.0, -32.0),
+        Vec2::new(4000.0, 0.0),
+    ));
+    step_fixed_ticks(&mut app, 2);
+    (app, player)
+}
+
+fn spawn_light(app: &mut App, at: Vec2) -> Entity {
+    let enemy = {
+        let mut commands = app.world_mut().commands();
+        spawn_stage_enemy(&mut commands, EnemyArchetype::LightStriker, at, false, None)
+    };
+    app.world_mut().flush();
+    enemy
+}
+
+/// A one-off hitbox on top of `target`, as an attack's active frame would be.
+#[allow(clippy::too_many_arguments)]
+fn strike(app: &mut App, owner: Entity, team: Team, target: Entity, base_kb: f32, kb_scale: f32, angle_deg: f32) {
+    let at = app.world().get::<KinematicBody>(target).unwrap().position;
+    app.world_mut().spawn((
+        Hitbox {
+            owner,
+            team,
+            offset: Vec2::ZERO,
+            radius: 24.0,
+            damage: 1.0,
+            base_kb,
+            kb_scale,
+            momentum_mult: 0.0,
+            angle_deg,
+            attacker_speed: 0.0,
+            facing: 1.0,
+            lifetime: Timer::from_seconds(0.05, TimerMode::Once),
+            piercing: false,
+            despawn_on_expire: true,
+            recoil_bounce_vy: None,
+            hit_entities: HashSet::new(),
+            is_charged: false,
+            min_hitstop_frames: 0,
+        },
+        Transform::from_translation(at.extend(0.0)),
+    ));
+}
+
+fn ko_events(app: &App) -> Vec<BlastZoneKoEvent> {
+    let messages = app.world().resource::<Messages<BlastZoneKoEvent>>();
+    messages.get_cursor().read(messages).copied().collect()
+}
+
+#[test]
+fn test_hard_launch_in_an_open_stage_is_a_screen_ko() {
+    for (percent, expect_ko) in [(20.0, false), (170.0, true)] {
+        let (mut app, player) = open_stage(Vec2::new(-300.0, 18.0));
+        let enemy = spawn_light(&mut app, Vec2::new(0.0, 22.0));
+        step_fixed_ticks(&mut app, 2);
+        app.world_mut().get_mut::<DamagePercent>(enemy).unwrap().0 = percent;
+
+        strike(&mut app, player, Team::Player, enemy, 240.0, 2.6, 38.0);
+        step_fixed_ticks(&mut app, 2);
+        assert_eq!(
+            app.world().get::<LaunchTrail>(enemy).is_some(),
+            expect_ko,
+            "only a strong launch leaves a trail (at {percent}%)"
+        );
+        step_fixed_ticks(&mut app, 118);
+
+        let kos = ko_events(&app);
+        if expect_ko {
+            assert!(app.world().get_entity(enemy).is_err(), "launched a screen away at {percent}% is a KO");
+            assert!(
+                kos.iter().any(|k| !k.is_player && k.edge == BlastEdge::Right),
+                "the KO is reported on the edge it flew toward: {kos:?}"
+            );
+        } else {
+            assert!(app.world().get_entity(enemy).is_ok(), "a {percent}% hit is not a KO");
+            assert!(kos.is_empty(), "no KO at {percent}%: {kos:?}");
+        }
+    }
+}
+
+#[test]
+fn test_levy_is_screen_kod_at_high_percent_but_not_at_low_percent() {
+    for (percent, expect_ko) in [(60.0, false), (210.0, true)] {
+        let (mut app, player) = open_stage(Vec2::new(0.0, 18.0));
+        let attacker = app.world_mut().spawn_empty().id();
+        app.world_mut().get_mut::<DamagePercent>(player).unwrap().0 = percent;
+        app.world_mut().entity_mut(player).remove::<StunImmunity>();
+        let stocks_before = app.world().resource::<PlayerStocks>().remaining;
+
+        // A typical enemy finisher: base 210, scale 2.3, launching low at 20 degrees.
+        strike(&mut app, attacker, Team::Enemy, player, 210.0, 2.3, 20.0);
+        step_fixed_ticks(&mut app, 120);
+
+        let stocks_after = app.world().resource::<PlayerStocks>().remaining;
+        let player_kos = ko_events(&app).into_iter().filter(|k| k.is_player).count();
+        if expect_ko {
+            assert_eq!(stocks_after + 1, stocks_before, "a {percent}% launch costs a stock");
+            assert_eq!(player_kos, 1);
+        } else {
+            assert_eq!(stocks_after, stocks_before, "a {percent}% hit doesn't cost a stock");
+            assert_eq!(player_kos, 0);
+        }
+    }
+}
+
+#[test]
+fn test_stun_chain_survives_short_gaps_and_resets_after_a_real_break() {
+    let dt = 1.0 / 60.0;
+    let mut chain = StunChain::default();
+    // 1 s in hitstun, a gap shorter than the grace, 1 s more: still one chain.
+    for _ in 0..60 {
+        assert!(!chain.tick(true, dt));
+    }
+    for _ in 0..((STUNLOCK_CHAIN_GRACE_SECS * 60.0) as usize - 2) {
+        assert!(!chain.tick(false, dt));
+    }
+    for _ in 0..60 {
+        assert!(!chain.tick(true, dt));
+    }
+    assert!(chain.held_secs > 1.9);
+    // A real break (longer than the grace) starts over.
+    for _ in 0..((STUNLOCK_CHAIN_GRACE_SECS * 60.0) as usize + 2) {
+        chain.tick(false, dt);
+    }
+    assert_eq!(chain.held_secs, 0.0);
+    // Held for the full limit: it breaks free.
+    let ticks = (STUNLOCK_BREAK_SECS * 60.0).ceil() as usize;
+    let broke = (0..ticks + 1).any(|_| chain.tick(true, dt));
+    assert!(broke, "held for {STUNLOCK_BREAK_SECS}s breaks free");
+}
+
+#[test]
+fn test_an_enemy_held_in_hitstun_too_long_breaks_free() {
+    let (mut app, player) = open_stage(Vec2::new(-200.0, 18.0));
+    let enemy = spawn_light(&mut app, Vec2::new(0.0, 22.0));
+    step_fixed_ticks(&mut app, 2);
+
+    // Light jabs every 10 ticks keep it in hitstun without launching it.
+    let mut broke_at = None;
+    for i in 0..40 {
+        strike(&mut app, player, Team::Player, enemy, 60.0, 0.0, 0.0);
+        step_fixed_ticks(&mut app, 10);
+        if app.world().get::<StunImmunity>(enemy).is_some() {
+            broke_at = Some(i);
+            break;
+        }
+    }
+    let jabs = broke_at.expect("a stunlocked enemy breaks free") + 1;
+    let held = jabs as f32 * 10.0 / 60.0;
+    assert!(
+        held >= STUNLOCK_BREAK_SECS - 0.2,
+        "it doesn't break free early (after {held:.2}s)"
+    );
+    assert!(app.world().get::<Hitstun>(enemy).is_none(), "breaking free drops the hitstun");
+
+    // While its armor lasts, another jab does damage but no hitstun.
+    let before = app.world().get::<DamagePercent>(enemy).unwrap().0;
+    strike(&mut app, player, Team::Player, enemy, 60.0, 0.0, 0.0);
+    step_fixed_ticks(&mut app, 2);
+    assert!(app.world().get::<DamagePercent>(enemy).unwrap().0 > before);
+    assert!(app.world().get::<Hitstun>(enemy).is_none(), "the armor ignores hitstun");
+}
+
+#[test]
+fn test_launch_markers_sit_on_the_right_screen_edge_in_whole_pixels() {
+    use crate::rendering::launch_indicators::{edge_for_direction, edge_marker_placement};
+    use crate::rendering::{VIRTUAL_HEIGHT, VIRTUAL_WIDTH};
+
+    assert_eq!(edge_for_direction(Vec2::new(5.0, 1.0)), BlastEdge::Right);
+    assert_eq!(edge_for_direction(Vec2::new(-5.0, 4.0)), BlastEdge::Left);
+    assert_eq!(edge_for_direction(Vec2::new(1.0, 3.0)), BlastEdge::Top);
+    assert_eq!(edge_for_direction(Vec2::new(1.0, -3.0)), BlastEdge::Bottom);
+
+    let cam = Vec2::new(1000.3, 240.6);
+    let half = Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32) * 0.5;
+    // An enemy launched far off to the right and a little up.
+    let (pos, angle) = edge_marker_placement(cam, Vec2::new(2200.0, 300.0), BlastEdge::Right);
+    assert_eq!(pos, pos.round(), "whole pixels");
+    assert!((pos.x - cam.x) > half.x - 16.0 && (pos.x - cam.x) < half.x, "on the right edge");
+    assert!((pos.y - 300.0).abs() < 1.0, "level with the enemy");
+    assert_eq!(angle, 0.0);
+    // Far above and off to the left: clamped into the top edge, pointing up.
+    let (pos, angle) = edge_marker_placement(cam, Vec2::new(-4000.0, 5000.0), BlastEdge::Top);
+    assert!((pos - cam).x >= -half.x && (pos - cam).y < half.y && (pos - cam).y > half.y - 16.0);
+    assert!((angle - std::f32::consts::FRAC_PI_2).abs() < 1e-6);
+}

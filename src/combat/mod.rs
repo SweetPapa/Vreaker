@@ -159,6 +159,18 @@ impl Hitstun {
     }
 }
 
+/// A hit at or above this knockback (px/s) leaves a [`LaunchTrail`] behind the target.
+pub const LAUNCH_TRAIL_MIN_KB: f32 = 560.0;
+
+/// Where a strong launch started. While the target is still in hitstun, the KO checks measure
+/// how far the launch has carried it ("screen KO", `crate::enemies::screen_ko_edge`), because a
+/// wide stage's real blast zone can be thousands of pixels away. A weaker hit clears it, and it
+/// ends with the hitstun.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct LaunchTrail {
+    pub origin: Vec2,
+}
+
 /// Impact freeze-frame timer (`3`–`8` frames) pausing physics & animation on attacker and target.
 #[derive(Component, Debug, Clone)]
 pub struct Hitstop(pub Timer);
@@ -3603,7 +3615,8 @@ fn tick_hitstop_and_status_timers(
             commands
                 .entity(entity)
                 .remove::<Hitstun>()
-                .remove::<LaunchTumble>();
+                .remove::<LaunchTumble>()
+                .remove::<LaunchTrail>();
             if is_player {
                 // 1.5s post-stun immunity prevents enemy packs / hazards from chain-stunning Levy!
                 commands
@@ -4084,8 +4097,8 @@ fn resolve_hitbox_hurtbox_collisions(
                 target_body.visual_angle = 0.0;
             }
 
-            let immune_to_stun =
-                *target_team == Team::Player && stun_immunity.is_some_and(StunImmunity::is_active);
+            // Levy after a stun, or an enemy that just broke out of a stunlock.
+            let immune_to_stun = stun_immunity.is_some_and(StunImmunity::is_active);
             let trigger_tumble = *target_team == Team::Enemy
                 && !is_breakable
                 && ((percent.0 >= 75.0 && kb_mag >= 260.0) || (hb.is_charged && kb_mag >= 310.0));
@@ -4107,6 +4120,13 @@ fn resolve_hitbox_hurtbox_collisions(
                 commands
                     .entity(target_entity)
                     .insert((Hitstun::new(hitstun_secs), Hitstop::from_frames(hitstop_frames)));
+            }
+            if !immune_to_stun && !is_breakable && !armored && kb_mag >= LAUNCH_TRAIL_MIN_KB {
+                commands.entity(target_entity).insert(LaunchTrail {
+                    origin: target_body.position,
+                });
+            } else {
+                commands.entity(target_entity).remove::<LaunchTrail>();
             }
 
             // Apply matching impact freeze-frames to melee attacker (projectiles don't freeze shooter)

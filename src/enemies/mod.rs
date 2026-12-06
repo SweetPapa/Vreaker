@@ -12,10 +12,10 @@ use bevy::prelude::*;
 use crate::combat::{
     AttachedHitbox, CombatHitEvent, CombatPostPhysicsSystems, CombatPrePhysicsSystems,
     CombatVisualEvent, ComboTracker, DamagePercent, DualSidedHitbox, Hitbox, Hitstop, Hitstun,
-    Hurtbox, Invulnerable, KnockbackWeight, LaunchTumble, OverdriveResonance, StageRunTimer,
-    StunImmunity, SuperArmor, Team,
+    Hurtbox, Invulnerable, KnockbackWeight, LaunchTrail, LaunchTumble, OverdriveResonance,
+    StageRunTimer, StunImmunity, SuperArmor, Team,
 };
-use crate::combat::{BreakerGauge, moveset::GAUGE_PER_KO};
+use crate::combat::{BreakerArtState, BreakerGauge, Grabbed, moveset::GAUGE_PER_KO};
 use crate::physics::{
     ArenaTransitHazard, BossGravityOverride, BreakableWall, CheckpointBeacon, CollectibleItem,
     CollectibleKind, DynamicBossPlatform, ElevatorShaft, HazardBeamPhase, KinematicBody,
@@ -541,6 +541,73 @@ pub enum BlastEdge {
     Bottom,
 }
 
+/// Screen KO reach: how far a launch has to carry a fighter from where it was hit, while it is
+/// still in hitstun, to count as a KO. One screen sideways, a bit more than one screen up or down.
+/// It only applies in open stage sections: lockdown arenas have their gates and blast zones.
+pub const SCREEN_KO_REACH: Vec2 = Vec2::new(640.0, 400.0);
+/// Levy's screen KO reach is this much longer than an enemy's.
+pub const PLAYER_SCREEN_KO_SCALE: f32 = 1.15;
+
+/// Which way a launch from `origin` has left the screen-KO reach (scaled by `scale`), if it has.
+pub fn screen_ko_edge(origin: Vec2, pos: Vec2, scale: f32) -> Option<BlastEdge> {
+    let d = pos - origin;
+    let reach = SCREEN_KO_REACH * scale;
+    if d.y > reach.y {
+        Some(BlastEdge::Top)
+    } else if d.y < -reach.y {
+        Some(BlastEdge::Bottom)
+    } else if d.x > reach.x {
+        Some(BlastEdge::Right)
+    } else if d.x < -reach.x {
+        Some(BlastEdge::Left)
+    } else {
+        None
+    }
+}
+
+/// How far along a launch is toward its screen KO, from 0 (just hit) to 1 (KO).
+pub fn screen_ko_progress(origin: Vec2, pos: Vec2, scale: f32) -> f32 {
+    let d = (pos - origin).abs() / (SCREEN_KO_REACH * scale);
+    d.x.max(d.y).clamp(0.0, 1.0)
+}
+
+/// Continuous hitstun an enemy can be held in before it breaks free.
+pub const STUNLOCK_BREAK_SECS: f32 = 2.4;
+/// How long an enemy that broke free ignores hitstun.
+pub const STUNLOCK_BREAK_ARMOR_SECS: f32 = 1.0;
+/// A gap in hitstun longer than this starts a new chain.
+pub const STUNLOCK_CHAIN_GRACE_SECS: f32 = 0.30;
+/// The break-free shockwave pushes Levy back if he is this close.
+pub const STUNLOCK_BREAK_PUSH_RADIUS: f32 = 84.0;
+
+/// Tracks how long an enemy has been held in hitstun without a real break, so multi-hit
+/// strings can't stunlock a wave forever: past [`STUNLOCK_BREAK_SECS`] it breaks free.
+#[derive(Component, Debug, Clone, Copy, Default, PartialEq)]
+pub struct StunChain {
+    pub held_secs: f32,
+    pub free_secs: f32,
+}
+
+impl StunChain {
+    /// Advances the chain by `dt`; returns `true` when the enemy breaks free this tick.
+    pub fn tick(&mut self, in_hitstun: bool, dt: f32) -> bool {
+        if in_hitstun {
+            self.held_secs += dt;
+            self.free_secs = 0.0;
+        } else {
+            self.free_secs += dt;
+            if self.free_secs > STUNLOCK_CHAIN_GRACE_SECS {
+                self.held_secs = 0.0;
+            }
+        }
+        if self.held_secs >= STUNLOCK_BREAK_SECS {
+            *self = Self::default();
+            return true;
+        }
+        false
+    }
+}
+
 /// Pending 3-second Smash respawn entry tracked deterministically inside `FixedUpdate`.
 #[derive(Component, Debug, Clone)]
 pub struct PendingEnemyRespawn {
@@ -924,6 +991,7 @@ fn spawn_enemy_internal(
         },
         DamagePercent(0.0),
         KnockbackWeight(kb_weight),
+        StunChain::default(),
         KinematicBody {
             position: home_pos,
             half_extents: half,
@@ -1021,6 +1089,7 @@ impl Plugin for EnemiesPlugin {
                     update_breakable_ice_walls,
                     apply_enemy_hp_damage_and_kos,
                     handle_lockdown_wall_slam_kos,
+                    break_enemy_stunlocks,
                     check_blast_zone_kos,
                     tick_pending_enemy_respawns,
                 )
@@ -6333,16 +6402,29 @@ fn handle_lockdown_wall_slam_kos(
 
 /// Checks if any [`EnemyFighter`] has been knocked outside a [`BlastZone`] or off a chasm pit,
 /// triggering a Smash KO event, score increment, and optional 3-second respawn.
+#[allow(clippy::type_complexity)]
 fn check_blast_zone_kos(
     mut commands: Commands,
     blast_zones: Query<&BlastZone>,
-    enemies: Query<(Entity, &EnemyFighter, &KinematicBody, &DamagePercent)>,
+    enc_status: Res<EncounterStatus>,
+    enemies: Query<(
+        Entity,
+        &EnemyFighter,
+        &KinematicBody,
+        &DamagePercent,
+        Option<&LaunchTrail>,
+        Option<&Hitstun>,
+    )>,
     mut score: ResMut<ArenaScore>,
     mut ko_events: MessageWriter<BlastZoneKoEvent>,
 ) {
     let maybe_zone = blast_zones.iter().next();
+    let open_stage = enc_status.camera_lock_center.is_none();
 
-    for (entity, fighter, body, percent) in &enemies {
+    for (entity, fighter, body, percent, trail, hitstun) in &enemies {
+        let screen_ko = trail
+            .filter(|_| open_stage && hitstun.is_some_and(Hitstun::is_active))
+            .and_then(|t| screen_ko_edge(t.origin, body.position, 1.0));
         let ko_edge = if let Some(zone) = maybe_zone
             && zone.contains(fighter.home_pos)
         {
@@ -6363,7 +6445,7 @@ fn check_blast_zone_kos(
             None
         };
 
-        if let Some(edge) = ko_edge {
+        if let Some(edge) = ko_edge.or(screen_ko) {
             score.ko_count += 1;
 
             ko_events.write(BlastZoneKoEvent {
@@ -6386,6 +6468,53 @@ fn check_blast_zone_kos(
             }
 
             commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// An enemy held in hitstun for [`STUNLOCK_BREAK_SECS`] breaks free: it drops its hitstun,
+/// ignores hitstun for [`STUNLOCK_BREAK_ARMOR_SECS`] and its shockwave pushes Levy back.
+/// Bosses, grabbed enemies and BREAKER ART victims are left alone.
+#[allow(clippy::type_complexity)]
+fn break_enemy_stunlocks(
+    mut commands: Commands,
+    fixed_time: Res<Time<Fixed>>,
+    supers: Query<&BreakerArtState>,
+    mut enemies: Query<
+        (Entity, &mut StunChain, &KinematicBody, Option<&Hitstun>),
+        (Without<BossState>, Without<Grabbed>, Without<Player>),
+    >,
+    mut players: Query<&mut KinematicBody, (With<Player>, Without<EnemyFighter>)>,
+    mut vis_events: MessageWriter<CombatVisualEvent>,
+) {
+    let dt = fixed_time.delta_secs();
+    let super_active = supers.iter().any(|s| s.active);
+    for (entity, mut chain, body, hitstun) in &mut enemies {
+        let in_hitstun = hitstun.is_some_and(Hitstun::is_active);
+        if super_active || !chain.tick(in_hitstun, dt) {
+            continue;
+        }
+        commands
+            .entity(entity)
+            .remove::<Hitstun>()
+            .remove::<LaunchTumble>()
+            .remove::<LaunchTrail>()
+            .insert(StunImmunity::new(STUNLOCK_BREAK_ARMOR_SECS));
+        vis_events.write(CombatVisualEvent::ShockwaveRing {
+            pos: body.position,
+            max_radius: STUNLOCK_BREAK_PUSH_RADIUS,
+            color_rgb: [1.0, 0.92, 0.62],
+        });
+        for mut player in &mut players {
+            let away = player.position - body.position;
+            if away.length_squared() > STUNLOCK_BREAK_PUSH_RADIUS * STUNLOCK_BREAK_PUSH_RADIUS {
+                continue;
+            }
+            let dir = if away.x.abs() < 1.0 { -body.facing } else { away.x.signum() };
+            player.velocity = Vec2::new(dir * 300.0, 170.0);
+            player.ground_speed = player.velocity.x;
+            player.state = MovementState::Airborne;
+            player.on_one_way = false;
         }
     }
 }

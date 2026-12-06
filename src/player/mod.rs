@@ -9,11 +9,12 @@ use leafwing_input_manager::prelude::ActionState;
 use crate::combat::{
     AirDodgeState, AttackState, BreakerArtState, BusterState, CombatPrePhysicsSystems,
     CounterStance, DamagePercent, GrabState, GroundDodgeState, Hitstop, Hitstun, Hurtbox,
-    Invulnerable, MeteorDiveState, RiftOvercharge, ShieldState, SmashChargeState, StunImmunity,
-    Team,
+    Invulnerable, LaunchTrail, MeteorDiveState, RiftOvercharge, ShieldState, SmashChargeState,
+    StunImmunity, Team,
 };
 use crate::enemies::{
-    BlastEdge, BlastZone, BlastZoneKoEvent, BossState, EncounterStatus, PlayerCheckpoint,
+    BlastEdge, BlastZone, BlastZoneKoEvent, BossState, EncounterStatus, PLAYER_SCREEN_KO_SCALE,
+    PlayerCheckpoint, screen_ko_edge,
 };
 use crate::input::{ControlConfig, PlayerAction, player_input_map_for_config};
 use crate::physics::{
@@ -368,6 +369,7 @@ fn respawn_if_fallen_out_of_bounds(
     enc_status: Res<EncounterStatus>,
     mut stocks: ResMut<PlayerStocks>,
     blast_zones: Query<&BlastZone>,
+    launches: Query<(&LaunchTrail, &Hitstun), With<Player>>,
     mut bosses: Query<&mut BossState>,
     mut ko_events: MessageWriter<BlastZoneKoEvent>,
     mut state_commands: MessageWriter<GameStateCommand>,
@@ -440,8 +442,16 @@ fn respawn_if_fallen_out_of_bounds(
         } else {
             None
         };
+        // Screen KO: a hard launch in an open stage section that carries Levy a screen away.
+        let screen_ko = launches
+            .get(entity)
+            .ok()
+            .filter(|(_, stun)| stun.is_active() && enc_status.camera_lock_center.is_none())
+            .and_then(|(trail, _)| {
+                screen_ko_edge(trail.origin, body.position, PLAYER_SCREEN_KO_SCALE)
+            });
 
-        let Some(edge) = ko_edge else {
+        let Some(edge) = ko_edge.or(screen_ko) else {
             continue;
         };
 
@@ -522,7 +532,8 @@ fn respawn_if_fallen_out_of_bounds(
             .entity(entity)
             .remove::<Hitstun>()
             .remove::<StunImmunity>()
-            .remove::<Hitstop>();
+            .remove::<Hitstop>()
+            .remove::<LaunchTrail>();
 
         if stocks_left == 0 {
             // Out of Smash Stocks -> transition cleanly to Stage Failed / Game Over!

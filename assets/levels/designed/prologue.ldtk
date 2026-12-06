@@ -11,7 +11,7 @@
  "iid": "77e3c8e7-0a97-5e2e-80fe-694074937103",
  "jsonVersion": "1.5.3",
  "appBuildId": 473703,
- "nextUid": 37,
+ "nextUid": 38,
  "identifierStyle": "Capitalize",
  "toc": [],
  "worldLayout": "Free",
@@ -46,7 +46,7 @@
     "__type": "Entities",
     "identifier": "Entities",
     "type": "Entities",
-    "uid": 35,
+    "uid": 36,
     "doc": null,
     "uiColor": null,
     "gridSize": 16,
@@ -850,7 +850,7 @@
     "fieldDefs": []
    },
    {
-    "identifier": "SingularityWell",
+    "identifier": "RiftGate",
     "doc": null,
     "tags": [],
     "exportToToc": false,
@@ -885,12 +885,47 @@
     "fieldDefs": []
    },
    {
-    "identifier": "Slope",
+    "identifier": "SingularityWell",
     "doc": null,
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
     "uid": 24,
+    "width": 16,
+    "height": 16,
+    "resizableX": true,
+    "resizableY": true,
+    "minWidth": null,
+    "maxWidth": null,
+    "minHeight": null,
+    "maxHeight": null,
+    "keepAspectRatio": false,
+    "tileOpacity": 1.0,
+    "fillOpacity": 0.45,
+    "lineOpacity": 1.0,
+    "hollow": false,
+    "color": "#94A3B8",
+    "renderMode": "Rectangle",
+    "showName": true,
+    "tilesetId": null,
+    "tileRenderMode": "FitInside",
+    "tileRect": null,
+    "uiTileRect": null,
+    "nineSliceBorders": [],
+    "maxCount": 0,
+    "limitScope": "PerLevel",
+    "limitBehavior": "MoveLastOne",
+    "pivotX": 0.0,
+    "pivotY": 0.0,
+    "fieldDefs": []
+   },
+   {
+    "identifier": "Slope",
+    "doc": null,
+    "tags": [],
+    "exportToToc": false,
+    "allowOutOfBounds": true,
+    "uid": 25,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -925,7 +960,7 @@
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
-    "uid": 25,
+    "uid": 26,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -960,7 +995,7 @@
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
-    "uid": 26,
+    "uid": 27,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -995,7 +1030,7 @@
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
-    "uid": 27,
+    "uid": 28,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -1030,7 +1065,7 @@
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
-    "uid": 28,
+    "uid": 29,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -1065,7 +1100,7 @@
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
-    "uid": 29,
+    "uid": 30,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -1100,7 +1135,7 @@
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
-    "uid": 30,
+    "uid": 31,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -1135,7 +1170,7 @@
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
-    "uid": 31,
+    "uid": 32,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -1170,7 +1205,7 @@
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
-    "uid": 32,
+    "uid": 33,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -1205,7 +1240,7 @@
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
-    "uid": 33,
+    "uid": 34,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -1240,7 +1275,7 @@
     "tags": [],
     "exportToToc": false,
     "allowOutOfBounds": true,
-    "uid": 34,
+    "uid": 35,
     "width": 16,
     "height": 16,
     "resizableX": true,
@@ -1279,7 +1314,7 @@
   {
    "identifier": "Prologue",
    "iid": "29b9d023-be10-574d-82bc-ef409ae021a1",
-   "uid": 36,
+   "uid": 37,
    "worldX": 0,
    "worldY": 0,
    "worldDepth": 0,
@@ -1309,8 +1344,8 @@
      "__tilesetDefUid": null,
      "__tilesetRelPath": null,
      "iid": "2c1a54b5-b510-55e5-bdce-2dc73ea34d56",
-     "levelId": 36,
-     "layerDefUid": 35,
+     "levelId": 37,
+     "layerDefUid": 36,
      "pxOffsetX": 0,
      "pxOffsetY": 0,
      "visible": true,
@@ -1339,7 +1374,7 @@
        "iid": "e2703f9a-11cf-52b0-bd63-8a6964d72f5c",
        "width": 640,
        "height": 48,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         584,
         1060
@@ -1364,7 +1399,7 @@
        "iid": "182bf27c-92b3-5011-bdc9-02683e847666",
        "width": 32,
        "height": 32,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         920,
         1028
@@ -1389,7 +1424,7 @@
        "iid": "b2057ba4-b355-549e-b199-bfd07cc46ab6",
        "width": 144,
        "height": 32,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         584,
         1028
@@ -1414,7 +1449,7 @@
        "iid": "f4638de5-ce19-57d9-96a9-5c7d02dd064a",
        "width": 16,
        "height": 32,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         744,
         1028
@@ -1439,7 +1474,7 @@
        "iid": "61810b70-a1c5-5a21-8277-6cfc9f1788af",
        "width": 128,
        "height": 80,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         776,
         980
@@ -1464,7 +1499,7 @@
        "iid": "46276f20-9f2f-5eed-96ff-81fc90f431c5",
        "width": 688,
        "height": 48,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         40,
         980
@@ -1489,7 +1524,7 @@
        "iid": "b34a6119-bba4-5ff1-84d1-9d7090739562",
        "width": 256,
        "height": 80,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         968,
         980
@@ -1514,7 +1549,7 @@
        "iid": "8d2fdc20-bd14-58e7-943d-8d93853aedd7",
        "width": 1056,
        "height": 16,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         1864,
         948
@@ -1539,7 +1574,7 @@
        "iid": "9021f8fa-3629-5bb3-aaaf-621d57fa643f",
        "width": 48,
        "height": 32,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         264,
         948
@@ -1564,7 +1599,7 @@
        "iid": "90a00c5a-55dd-5bea-9d4c-5be69785b192",
        "width": 496,
        "height": 16,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         2424,
         932
@@ -1589,7 +1624,7 @@
        "iid": "449c29c1-88f0-537a-8031-a57f4dd976d0",
        "width": 1264,
        "height": 48,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         3192,
         916
@@ -1614,7 +1649,7 @@
        "iid": "b3c485db-56e2-531f-94aa-dcc4169f24c0",
        "width": 688,
        "height": 16,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         2424,
         916
@@ -1639,7 +1674,7 @@
        "iid": "d4cb82d7-f26e-5d0d-8431-7d43d9795e1b",
        "width": 464,
        "height": 32,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         1864,
         916
@@ -1664,7 +1699,7 @@
        "iid": "4564a750-28d9-54ad-abd9-6ac9f2271b89",
        "width": 160,
        "height": 64,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         1064,
         916
@@ -1689,7 +1724,7 @@
        "iid": "f51de596-4ac0-5bd7-bf3c-db5b92f6f902",
        "width": 1136,
        "height": 48,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         1064,
         868
@@ -1714,7 +1749,7 @@
        "iid": "53a8e725-fe09-5d55-a84e-ea372104571b",
        "width": 560,
        "height": 48,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         1640,
         820
@@ -1739,7 +1774,7 @@
        "iid": "fd24f0fa-c03a-57e4-9d90-31d239f8aa06",
        "width": 16,
        "height": 304,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         40,
         676
@@ -1764,7 +1799,7 @@
        "iid": "d42f55ba-8a3c-5ce6-aaf4-ed93cffadce6",
        "width": 16,
        "height": 304,
-       "defUid": 27,
+       "defUid": 28,
        "px": [
         4440,
         612
@@ -1889,7 +1924,7 @@
        "iid": "ae1ffeeb-9d54-59f9-b757-2d2ac786a7e6",
        "width": 96,
        "height": 12,
-       "defUid": 28,
+       "defUid": 29,
        "px": [
         2328,
         936
@@ -1914,7 +1949,7 @@
        "iid": "544a233d-b517-56e8-964b-b0a0f5da5b50",
        "width": 80,
        "height": 12,
-       "defUid": 28,
+       "defUid": 29,
        "px": [
         1560,
         856
@@ -2796,7 +2831,7 @@
        "iid": "66150859-b387-5b17-b3a1-40b8d6887fbb",
        "width": 20,
        "height": 20,
-       "defUid": 32,
+       "defUid": 33,
        "px": [
         1622,
         818
@@ -2864,7 +2899,7 @@
        "iid": "884cd88f-822f-5b69-b94c-80c6b4a00ff6",
        "width": 544,
        "height": 352,
-       "defUid": 34,
+       "defUid": 35,
        "px": [
         40,
         676
@@ -2898,7 +2933,7 @@
        "iid": "fdcf60e4-551e-51b1-896e-f5d94dc0de85",
        "width": 640,
        "height": 432,
-       "defUid": 34,
+       "defUid": 35,
        "px": [
         584,
         676
@@ -2932,7 +2967,7 @@
        "iid": "15b1e2b2-d641-558c-9738-a4bcbb140b1e",
        "width": 640,
        "height": 352,
-       "defUid": 34,
+       "defUid": 35,
        "px": [
         1224,
         564
@@ -2966,7 +3001,7 @@
        "iid": "36aa762a-b332-5c55-a399-3cf2dd8b6906",
        "width": 208,
        "height": 160,
-       "defUid": 29,
+       "defUid": 30,
        "px": [
         1656,
         660
@@ -3000,7 +3035,7 @@
        "iid": "c0adf35b-e1dc-5f32-97f9-8fd30deea14a",
        "width": 800,
        "height": 448,
-       "defUid": 34,
+       "defUid": 35,
        "px": [
         1864,
         516
@@ -3034,7 +3069,7 @@
        "iid": "7c32bcfd-5b22-5f77-8e4c-64b596ac6c16",
        "width": 736,
        "height": 352,
-       "defUid": 34,
+       "defUid": 35,
        "px": [
         2664,
         612
@@ -3068,7 +3103,7 @@
        "iid": "aa23076a-f68a-5108-970e-edf4aa30b474",
        "width": 352,
        "height": 352,
-       "defUid": 34,
+       "defUid": 35,
        "px": [
         3400,
         612
@@ -3102,7 +3137,7 @@
        "iid": "a3fd5cef-31b4-51bd-b43d-b4c4d30a24f6",
        "width": 144,
        "height": 304,
-       "defUid": 29,
+       "defUid": 30,
        "px": [
         3400,
         612
@@ -3136,7 +3171,7 @@
        "iid": "845037c5-93b0-5507-bad3-a63ee43d99d0",
        "width": 704,
        "height": 352,
-       "defUid": 34,
+       "defUid": 35,
        "px": [
         3752,
         612

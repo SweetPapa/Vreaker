@@ -134,6 +134,7 @@ enum MenuButtonAction {
     PlayStage4,
     Resume,
     DisplayMode,
+    MasterVolume,
     MusicVolume,
     SfxVolume,
     ShieldMode,
@@ -150,6 +151,9 @@ enum MenuButtonAction {
 
 #[derive(Component)]
 struct DisplayModeLabel;
+
+#[derive(Component)]
+struct MasterVolumeLabel;
 
 #[derive(Component)]
 struct MusicVolumeLabel;
@@ -1652,7 +1656,7 @@ fn spawn_pause_overlay(
     primary_window: Query<&Window, With<PrimaryWindow>>,
 ) {
     focus.index = 0;
-    focus.count = 13;
+    focus.count = 14;
     focus.show_moveset_guide = false;
     let is_borderless = primary_window
         .single()
@@ -1742,33 +1746,40 @@ fn spawn_pause_overlay(
                 );
                 spawn_config_button(
                     modal,
+                    format!("MASTER VOLUME: < {:3.0}% >", audio_settings.master_volume * 100.0),
+                    MenuButtonAction::MasterVolume,
+                    6,
+                    MasterVolumeLabel,
+                );
+                spawn_config_button(
+                    modal,
                     format!("MUSIC VOLUME: < {:3.0}% >", audio_settings.music_volume * 100.0),
                     MenuButtonAction::MusicVolume,
-                    6,
+                    7,
                     MusicVolumeLabel,
                 );
                 spawn_config_button(
                     modal,
                     format!("SFX VOLUME: < {:3.0}% >", audio_settings.sfx_volume * 100.0),
                     MenuButtonAction::SfxVolume,
-                    7,
+                    8,
                     SfxVolumeLabel,
                 );
                 spawn_compact_menu_button(
                     modal,
                     "MOVESET GUIDE & PAD MONITOR  [F1]",
                     MenuButtonAction::ToggleMovesetGuide,
-                    8,
+                    9,
                 );
                 spawn_compact_menu_button(
                     modal,
                     "CALIBRATE D-PAD  [F2]",
                     MenuButtonAction::CalibrateDpad,
-                    9,
+                    10,
                 );
-                spawn_compact_menu_button(modal, "RESTART STAGE", MenuButtonAction::RestartStage, 10);
-                spawn_compact_menu_button(modal, "RETURN TO TITLE", MenuButtonAction::ReturnToTitle, 11);
-                spawn_compact_menu_button(modal, "QUIT", MenuButtonAction::Quit, 12);
+                spawn_compact_menu_button(modal, "RESTART STAGE", MenuButtonAction::RestartStage, 11);
+                spawn_compact_menu_button(modal, "RETURN TO TITLE", MenuButtonAction::ReturnToTitle, 12);
+                spawn_compact_menu_button(modal, "QUIT", MenuButtonAction::Quit, 13);
                 modal.spawn((
                     Text::new("TIP: Left/Right adjusts options  •  If Right D-Pad triggers Shield, switch SHIELD BTN to LT ONLY or press F2!"),
                     TextFont {
@@ -2797,6 +2808,13 @@ fn dispatch_menu_action(
                 };
             }
         }
+        MenuButtonAction::MasterVolume => {
+            if audio_settings.master_volume >= 0.99 {
+                audio_settings.master_volume = 0.0;
+            } else {
+                audio_settings.adjust_master(0.10);
+            }
+        }
         MenuButtonAction::MusicVolume => {
             if audio_settings.music_volume >= 0.99 {
                 audio_settings.music_volume = 0.0;
@@ -2870,7 +2888,7 @@ fn handle_menu_keyboard_gamepad_nav(
 
     if keys.just_pressed(KeyCode::F1) {
         focus.show_moveset_guide = !focus.show_moveset_guide;
-        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
         return;
     }
 
@@ -2881,7 +2899,7 @@ fn handle_menu_keyboard_gamepad_nav(
     if focus.show_moveset_guide {
         if actions.just_pressed(&MenuAction::Cancel) || actions.just_pressed(&MenuAction::Confirm) {
             focus.show_moveset_guide = false;
-            play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+            play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
         }
         return;
     }
@@ -2904,10 +2922,10 @@ fn handle_menu_keyboard_gamepad_nav(
 
     if actions.just_pressed(&MenuAction::Up) || cal_up {
         focus.index = (focus.index + focus.count - 1) % focus.count;
-        play_ui_sfx(&mut commands, &ui_audio.hover, audio_settings.sfx_volume);
+        play_ui_sfx(&mut commands, &ui_audio.hover, audio_settings.effective_sfx());
     } else if actions.just_pressed(&MenuAction::Down) || cal_down {
         focus.index = (focus.index + 1) % focus.count;
-        play_ui_sfx(&mut commands, &ui_audio.hover, audio_settings.sfx_volume);
+        play_ui_sfx(&mut commands, &ui_audio.hover, audio_settings.effective_sfx());
     }
 
     let step_dir: i32 = if actions.just_pressed(&MenuAction::Left) || cal_left {
@@ -2931,35 +2949,39 @@ fn handle_menu_keyboard_gamepad_nav(
                                 _ => WindowMode::Windowed,
                             };
                         }
-                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
+                    }
+                    MenuButtonAction::MasterVolume => {
+                        audio_settings.adjust_master(delta_f);
+                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
                     }
                     MenuButtonAction::MusicVolume => {
                         audio_settings.adjust_music(delta_f);
-                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
                     }
                     MenuButtonAction::SfxVolume => {
                         audio_settings.adjust_sfx(delta_f);
-                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
                     }
                     MenuButtonAction::ShieldMode => {
                         control_cfg.shield_mode = control_cfg.shield_mode.cycle(step_dir);
                         control_cfg.save_to_disk();
-                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
                     }
                     MenuButtonAction::ControlLayout => {
                         control_cfg.layout = control_cfg.layout.toggle();
                         control_cfg.save_to_disk();
-                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
                     }
                     MenuButtonAction::TapJump => {
                         control_cfg.tap_jump = !control_cfg.tap_jump;
                         control_cfg.save_to_disk();
-                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
                     }
                     MenuButtonAction::SmashCharge => {
                         control_cfg.smash_charge = !control_cfg.smash_charge;
                         control_cfg.save_to_disk();
-                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+                        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
                     }
                     _ => {}
                 }
@@ -2981,7 +3003,7 @@ fn handle_menu_keyboard_gamepad_nav(
                     &mut primary_window,
                     &mut state_commands,
                 );
-                play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+                play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
                 break;
             }
         }
@@ -3020,7 +3042,7 @@ fn handle_menu_button_activate(
         &mut primary_window,
         &mut state_commands,
     );
-    play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+    play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
 }
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
@@ -3112,7 +3134,23 @@ fn sync_pause_and_control_labels(
             Without<TapJumpLabel>,
         ),
     >,
+    mut master_q: Query<
+        &mut Text,
+        (
+            With<MasterVolumeLabel>,
+            Without<DisplayModeLabel>,
+            Without<MusicVolumeLabel>,
+            Without<SfxVolumeLabel>,
+            Without<ShieldModeLabel>,
+            Without<LayoutModeLabel>,
+            Without<TapJumpLabel>,
+            Without<SmashChargeLabel>,
+        ),
+    >,
 ) {
+    if let Ok(mut t) = master_q.single_mut() {
+        **t = format!("MASTER VOLUME: < {:3.0}% >", audio_settings.master_volume * 100.0);
+    }
     if let Ok(mut t) = display_q.single_mut() {
         let is_borderless = primary_window
             .single()
@@ -3367,7 +3405,7 @@ fn handle_menu_mouse_hover(
     for (hovered, item_idx) in &hovered_buttons {
         if hovered.get() && focus.index != item_idx.0 {
             focus.index = item_idx.0;
-            play_ui_sfx(&mut commands, &ui_audio.hover, audio_settings.sfx_volume);
+            play_ui_sfx(&mut commands, &ui_audio.hover, audio_settings.effective_sfx());
         }
     }
 }
@@ -4747,7 +4785,7 @@ fn handle_ending_screen_input(
     if skip {
         ending.beat = 3;
         ending.beat_elapsed = 0.0;
-        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
         return;
     }
 
@@ -4757,7 +4795,7 @@ fn handle_ending_screen_input(
         || menu_act.is_some_and(|a| a.just_pressed(&MenuAction::Confirm));
     if advance {
         ending.advance();
-        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.sfx_volume);
+        play_ui_sfx(&mut commands, &ui_audio.click, audio_settings.effective_sfx());
     }
 }
 

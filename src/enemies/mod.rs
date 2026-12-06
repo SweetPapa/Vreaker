@@ -13,8 +13,9 @@ use crate::combat::{
     AttachedHitbox, CombatHitEvent, CombatPostPhysicsSystems, CombatPrePhysicsSystems,
     CombatVisualEvent, ComboTracker, DamagePercent, DualSidedHitbox, Hitbox, Hitstop, Hitstun,
     Hurtbox, Invulnerable, KnockbackWeight, LaunchTumble, OverdriveResonance, StageRunTimer,
-    StunImmunity, Team,
+    StunImmunity, SuperArmor, Team,
 };
+use crate::combat::{BreakerGauge, moveset::GAUGE_PER_KO};
 use crate::physics::{
     ArenaTransitHazard, BossGravityOverride, BreakableWall, CheckpointBeacon, CollectibleItem,
     CollectibleKind, DynamicBossPlatform, ElevatorShaft, HazardBeamPhase, KinematicBody,
@@ -182,7 +183,10 @@ impl EnemyHealth {
 
 /// End-of-Level Boss state tracking 2-phase (Stages 1–3) & 3-phase (Stage 4 Architect)
 /// progression, locked laser aim, arena containment, gravity cycles, and Boss Echoes!
+///
+/// Every boss is [`SuperArmor`]ed: it can't be grabbed, launched by the Up-tilt or juggled.
 #[derive(Component, Debug, Clone, Copy)]
+#[require(SuperArmor)]
 pub struct BossState {
     pub phase: u8,
     pub enraged_triggered: bool,
@@ -961,6 +965,18 @@ pub fn spawn_wall_turret(commands: &mut Commands, pos: Vec2, facing: f32) -> Ent
         .id()
 }
 
+/// Every enemy KO (blast zone or HP) adds to the Breaker Gauge (`docs/moveset-v2.md`).
+fn award_breaker_gauge_on_enemy_kos(
+    mut ko_events: MessageReader<BlastZoneKoEvent>,
+    mut gauge: ResMut<BreakerGauge>,
+) {
+    for ev in ko_events.read() {
+        if !ev.is_player {
+            gauge.add(GAUGE_PER_KO);
+        }
+    }
+}
+
 /// Plugin managing enemy AI, Lockdown Ambush Arenas, Boss Fight, wall turrets, hazards, and KOs.
 pub struct EnemiesPlugin;
 
@@ -970,6 +986,7 @@ impl Plugin for EnemiesPlugin {
             .init_resource::<EncounterStatus>()
             .init_resource::<PlayerCheckpoint>()
             .add_message::<BlastZoneKoEvent>()
+            .add_systems(FixedUpdate, award_breaker_gauge_on_enemy_kos)
             .add_systems(
                 FixedUpdate,
                 (

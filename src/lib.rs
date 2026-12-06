@@ -71,6 +71,8 @@ impl Plugin for VelocityBreakerPlugin {
 
 #[cfg(test)]
 mod tests {
+    mod moveset_v2;
+
     use std::time::Duration;
 
     use bevy::input::InputPlugin;

@@ -183,6 +183,11 @@ impl SpriteSheetAnimator {
         }
     }
 
+    /// Whether the baked sheet has a clip called `anim_name`.
+    pub fn has_clip(&self, anim_name: &str) -> bool {
+        self.manifest.animations.contains_key(anim_name)
+    }
+
     /// Switches to `anim_name` if it exists in the manifest and differs from the active clip.
     pub fn play(&mut self, anim_name: &str) {
         if self.current_anim == anim_name {

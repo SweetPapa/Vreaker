@@ -7,9 +7,10 @@ use bevy::prelude::*;
 use leafwing_input_manager::prelude::ActionState;
 
 use crate::combat::{
-    AirDodgeState, AttackState, BusterState, CombatPrePhysicsSystems, CounterStance, DamagePercent,
-    GroundDodgeState, Hitstop, Hitstun, Hurtbox, Invulnerable, MeteorDiveState, RiftOvercharge,
-    ShieldState, SmashChargeState, StunImmunity, Team,
+    AirDodgeState, AttackState, BreakerArtState, BusterState, CombatPrePhysicsSystems,
+    CounterStance, DamagePercent, GrabState, GroundDodgeState, Hitstop, Hitstun, Hurtbox,
+    Invulnerable, MeteorDiveState, RiftOvercharge, ShieldState, SmashChargeState, StunImmunity,
+    Team,
 };
 use crate::enemies::{
     BlastEdge, BlastZone, BlastZoneKoEvent, BossState, EncounterStatus, PlayerCheckpoint,
@@ -130,6 +131,8 @@ fn spawn_player(
             PlayerRespawnState::default(),
             SnowmobileRider::default(),
             RiftOvercharge::default(),
+            GrabState::default(),
+            BreakerArtState::default(),
         ),
         (
             player_input_map_for_config(&control_cfg),

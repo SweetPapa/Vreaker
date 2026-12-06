@@ -4,6 +4,7 @@
 //! afterimage ghost trails, baked normal-mapped AI fighters, Smash KO flash beams,
 //! and velocity look-ahead + Zone C arena framing camera).
 
+pub mod moveset_fx;
 pub mod sprite_lit;
 pub mod vfx_energy;
 
@@ -650,6 +651,7 @@ pub(crate) fn register_rendering_systems(app: &mut App) {
             .init_resource::<AegisArtAssets>()
             .init_resource::<VfxArtAssets>()
             .init_resource::<CameraShake>()
+            .init_resource::<moveset_fx::ImpactSlowMo>()
             .init_resource::<LastVisualAttack>()
             .init_resource::<AfterimageSpawner>()
             .init_resource::<SmokeTrailTimer>()
@@ -726,6 +728,7 @@ pub(crate) fn register_rendering_systems(app: &mut App) {
                     (
                         sync_canvas_integer_scale,
                         drive_player_visuals_and_animations,
+                        moveset_fx::update_breaker_art_presentation,
                         spawn_and_fade_speed_afterimages,
                         update_buster_charge_aura,
                         update_shield_bubble_visual,
@@ -746,6 +749,9 @@ pub(crate) fn register_rendering_systems(app: &mut App) {
                     (
                         handle_combat_hit_and_shot_fx,
                         handle_combat_visual_events,
+                        moveset_fx::handle_moveset_visual_events,
+                        moveset_fx::trigger_lethal_hit_ko_moment,
+                        moveset_fx::drive_impact_slow_mo,
                         spawn_movement_particles,
                         spawn_knockback_smoke_trails,
                         handle_blast_zone_ko_flash,
@@ -1063,6 +1069,7 @@ fn setup_pixel_cameras(
             Transform::from_xyz(0.0, 0.0, 12.0),
             RenderLayers::layer(WORLD_RENDER_LAYER),
         ));
+        moveset_fx::spawn_breaker_art_dim_overlay(cam);
     });
 
     commands.spawn((
@@ -5226,7 +5233,15 @@ fn drive_player_visuals_and_animations(
         } else if in_counter || in_dive {
             animator.play("down_special");
         } else if let Some(move_kind) = attack.active_move {
-            let flip_override = if move_kind == AttackKind::BackAir {
+            // New moves play their own clip once it is baked, and a stand-in clip until then.
+            let has_own_clip = animator.has_clip(move_kind.animation_name());
+            let clip = if has_own_clip {
+                move_kind.animation_name()
+            } else {
+                move_kind.animation_fallback()
+            };
+            // The F-air stand-in for B-air has to be mirrored to swing behind Levy.
+            let flip_override = if move_kind == AttackKind::BackAir && !has_own_clip {
                 !animator.flip_x
             } else {
                 animator.flip_x
@@ -5235,9 +5250,9 @@ fn drive_player_visuals_and_animations(
             let restarted = last_attack.last_move != Some(move_kind)
                 || attack.active_timer > last_attack.last_active_timer + 0.005;
             if restarted {
-                animator.play_restart(move_kind.animation_name());
+                animator.play_restart(clip);
             } else {
-                animator.play(move_kind.animation_name());
+                animator.play(clip);
             }
             last_attack.last_move = Some(move_kind);
             last_attack.last_active_timer = attack.active_timer;
@@ -8198,6 +8213,10 @@ fn handle_combat_visual_events(
                     ));
                 }
             }
+            // Drawn by `moveset_fx::handle_moveset_visual_events`.
+            CombatVisualEvent::BreakerArtStart { .. }
+            | CombatVisualEvent::BreakerArtStrike { .. }
+            | CombatVisualEvent::BreakerArtFinish { .. } => {}
             CombatVisualEvent::FrostShatter { pos } => {
                 // Crystalline glacial frost-shard burst when Borealis's Ice Walls or Icicles shatter!
                 shake.add_impulse(0.32, Vec2::Y);

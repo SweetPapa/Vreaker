@@ -881,6 +881,42 @@ fn play_combat_visual_sfx(
                     vol * 0.72,
                 );
             }
+            CombatVisualEvent::BreakerArtStart { .. } => {
+                play_gated_sfx(
+                    &mut commands,
+                    &mut gate,
+                    now,
+                    "breaker_art_start",
+                    true,
+                    false,
+                    &sfx.counter_boom,
+                    vol * 0.95,
+                );
+            }
+            CombatVisualEvent::BreakerArtStrike { .. } => {
+                play_gated_sfx(
+                    &mut commands,
+                    &mut gate,
+                    now,
+                    "breaker_art_strike",
+                    false,
+                    true,
+                    &sfx.slash_heavy,
+                    vol * 0.60,
+                );
+            }
+            CombatVisualEvent::BreakerArtFinish { .. } => {
+                play_gated_sfx(
+                    &mut commands,
+                    &mut gate,
+                    now,
+                    "breaker_art_finish",
+                    true,
+                    false,
+                    &sfx.ko_blast,
+                    vol * 1.05,
+                );
+            }
             CombatVisualEvent::ShockwaveRing { .. } => {}
         }
     }

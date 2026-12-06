@@ -15,7 +15,7 @@ use leafwing_input_manager::prelude::ActionState;
 
 use crate::audio::AudioSettings;
 use crate::combat::{
-    BusterState, ComboTracker, CounterStance, DamagePercent, GroundDodgeState, Hitstun,
+    BreakerGauge, BusterState, ComboTracker, CounterStance, DamagePercent, GroundDodgeState, Hitstun,
     LastHitTelemetry, LastMoveCallout, MeteorDiveState, OverdriveResonance, RiftOvercharge,
     ShieldState, SmashChargeState, StageRunTimer,
 };
@@ -202,6 +202,17 @@ struct PlayerPercentText;
 /// Marker for the live target Smash `%` label.
 #[derive(Component)]
 struct TargetPercentText;
+
+/// Fill of the Breaker Gauge bar under the P1 `%` card.
+#[derive(Component)]
+struct BreakerGaugeFill;
+
+/// Label next to the Breaker Gauge bar ("BREAKER" / "BREAKER ART READY").
+#[derive(Component)]
+struct BreakerGaugeLabel;
+
+/// Width of the Breaker Gauge bar track (`px`).
+const BREAKER_GAUGE_BAR_WIDTH: f32 = 96.0;
 
 /// Marker for the last-hit knockback / hitstop detail subtitle.
 #[derive(Component)]
@@ -408,9 +419,40 @@ impl Plugin for GameUiPlugin {
                     update_encounter_and_boss_hud,
                     update_combo_and_run_timer_hud,
                     update_story_comms_hud,
+                    update_breaker_gauge_hud,
                 )
                     .run_if(in_state(AppState::Playing)),
             );
+    }
+}
+
+/// Sizes the Breaker Gauge fill, tints it with the active Diamond, and pulses it when full.
+fn update_breaker_gauge_hud(
+    time: Res<Time>,
+    gauge: Res<BreakerGauge>,
+    campaign: Res<CampaignState>,
+    mut fills: Query<(&mut Node, &mut BackgroundColor), With<BreakerGaugeFill>>,
+    mut labels: Query<(&mut Text, &mut TextColor), With<BreakerGaugeLabel>>,
+) {
+    let [r, g, b] = campaign.active_diamond.vfx_rgb();
+    let peak = r.max(g).max(b).max(1.0);
+    let diamond = Color::srgb(r / peak, g / peak, b / peak);
+    let full = gauge.is_full();
+    let pulse = if full {
+        0.65 + 0.35 * (time.elapsed_secs() * 8.0).sin().abs()
+    } else {
+        0.8
+    };
+    for (mut node, mut bg) in &mut fills {
+        node.width = Val::Px(BREAKER_GAUGE_BAR_WIDTH * gauge.ratio());
+        bg.0 = diamond.with_alpha(pulse);
+    }
+    for (mut text, mut color) in &mut labels {
+        let wanted = if full { "BREAKER ART READY" } else { "BREAKER" };
+        if text.0 != wanted {
+            text.0 = wanted.to_string();
+        }
+        color.0 = if full { diamond } else { COLOR_TEXT_PRIMARY };
     }
 }
 
@@ -1371,6 +1413,52 @@ fn spawn_playing_hud(
                                                             )),
                                                         ));
                                                     });
+                                            });
+                                            // Breaker Gauge: fills from hits and KOs; full powers
+                                            // BREAKER ART (Guard + Special).
+                                            pct.spawn(Node {
+                                                flex_direction: FlexDirection::Row,
+                                                align_items: AlignItems::Center,
+                                                column_gap: Val::Px(6.0),
+                                                ..default()
+                                            })
+                                            .with_children(|gauge_row| {
+                                                gauge_row
+                                                    .spawn((
+                                                        Node {
+                                                            width: Val::Px(BREAKER_GAUGE_BAR_WIDTH),
+                                                            height: Val::Px(7.0),
+                                                            border: UiRect::all(Val::Px(1.0)),
+                                                            border_radius: BorderRadius::all(
+                                                                Val::Px(2.0),
+                                                            ),
+                                                            ..default()
+                                                        },
+                                                        BackgroundColor(Color::srgba(
+                                                            0.04, 0.06, 0.12, 0.92,
+                                                        )),
+                                                        BorderColor::all(COLOR_BORDER_IDLE),
+                                                    ))
+                                                    .with_children(|track| {
+                                                        track.spawn((
+                                                            BreakerGaugeFill,
+                                                            Node {
+                                                                width: Val::Px(0.0),
+                                                                height: Val::Percent(100.0),
+                                                                ..default()
+                                                            },
+                                                            BackgroundColor(COLOR_ACCENT_CYAN),
+                                                        ));
+                                                    });
+                                                gauge_row.spawn((
+                                                    BreakerGaugeLabel,
+                                                    Text::new("BREAKER"),
+                                                    TextFont {
+                                                        font_size: FontSize::Px(9.0),
+                                                        ..default()
+                                                    },
+                                                    TextColor(COLOR_TEXT_PRIMARY),
+                                                ));
                                             });
                                             pct.spawn(Node {
                                                 flex_direction: FlexDirection::Row,
@@ -2376,7 +2464,9 @@ fn spawn_moveset_guide_overlay(mut commands: Commands, icons: Res<PromptIconAsse
                                 TextColor(COLOR_ACCENT_CYAN),
                             ));
                             spawn_card_row(card, &icons.xbox_x, "X / J (x3)", "3-Hit Rift Saber Combo", COLOR_ACCENT_CYAN);
-                            spawn_card_row(card, &icons.xbox_x, "UP / DN + X", "Up-Tilt Moon / Low Sweep", COLOR_ACCENT_CYAN);
+                            spawn_card_row(card, &icons.xbox_x, "UP / DN + X", "Up-Tilt Launcher / Low Sweep", COLOR_ACCENT_CYAN);
+                            spawn_card_row(card, &icons.xbox_x, "HIT > NEW MOVE", "Combo Cancel (any different move)", COLOR_ACCENT_CYAN);
+                            spawn_card_row(card, &icons.xbox_lt, "LT + X", "Grab > X Pummel / DIR Throw", COLOR_ACCENT_CYAN);
                             spawn_card_row(card, &icons.stick_l, "R-STICK / U", "Chargeable F / U / D-Smash", COLOR_ACCENT_AMBER);
                             spawn_card_row(card, &icons.xbox_lt, "LT + DIR / DN", "Shield Roll / Spot-Dodge", COLOR_ACCENT_CYAN);
                             spawn_card_row(card, &icons.xbox_rt, "RT / E", "Boost Dash / Spin-Dash", COLOR_ACCENT_CYAN);
@@ -2405,9 +2495,9 @@ fn spawn_moveset_guide_overlay(mut commands: Commands, icons: Res<PromptIconAsse
                                 },
                                 TextColor(COLOR_ACCENT_AMBER),
                             ));
-                            spawn_card_row(card, &icons.xbox_x, "AIR + X", "N-Air 360° Saber Spin", COLOR_ACCENT_AMBER);
+                            spawn_card_row(card, &icons.xbox_x, "AIR + X", "N-Air Rift Wheel (juggle)", COLOR_ACCENT_AMBER);
                             spawn_card_row(card, &icons.xbox_x, "AIR + F / B + X", "F-Air Arc / B-Air Finisher", COLOR_ACCENT_AMBER);
-                            spawn_card_row(card, &icons.xbox_x, "AIR + UP + X", "U-Air Overhead Crescent", COLOR_ACCENT_AMBER);
+                            spawn_card_row(card, &icons.xbox_x, "AIR + UP + X", "U-Air Overhead Flip (juggle)", COLOR_ACCENT_AMBER);
                             spawn_card_row(card, &icons.xbox_x, "AIR + DN + X", "D-Air Meteor Spike", COLOR_ACCENT_AMBER);
                             spawn_card_row(card, &icons.xbox_lt, "AIR + LT / DN", "Air-Dodge / Apex Fast-Fall", COLOR_ACCENT_AMBER);
                         });
@@ -2451,6 +2541,7 @@ fn spawn_moveset_guide_overlay(mut commands: Commands, icons: Res<PromptIconAsse
                             spawn_card_row(card, &icons.xbox_b, "UP + B", "Up-B: Hurricane / Cyclone", violet);
                             spawn_card_row(card, &icons.xbox_b, "DOWN + B", "Down-B: Counter / Meteor Dive", violet);
                             spawn_card_row(card, &icons.xbox_y, "Y / L (HOLD)", "Buster Shot / Charged Beam", Color::srgb(0.35, 0.95, 1.0));
+                            spawn_card_row(card, &icons.xbox_lt, "LT + B (FULL)", "BREAKER ART Super", Color::srgb(1.0, 0.82, 0.30));
                         });
 
                         // Card 4: UNLOCKED ASPECTS (live-synced in update_moveset_guide_overlay)

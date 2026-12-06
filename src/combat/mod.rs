@@ -7,6 +7,11 @@
 //! - Mega Man Buster: max 3 active uncharged pellets; hold `>= 0.7s` for piercing Charged Shot
 //!
 //! Architectural invariant: completely decoupled from rendering for headless 60 Hz testing.
+//!
+//! Moveset v2 (combo cancels, grabs and throws, the Breaker Gauge and BREAKER ART) lives in
+//! [`moveset`].
+
+pub mod moveset;
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -21,6 +26,11 @@ use crate::physics::{
 use crate::player::{Player, PlayerRespawnState};
 use crate::sprite_manifest::SpriteSheetManifest;
 use crate::state::{AppState, AspectDiamond, CampaignState, StageRestartEvent, StageSwitchEvent};
+
+pub use moveset::{
+    BreakerArtState, BreakerGauge, ComboLaunch, GrabPhase, GrabState, Grabbed, MeleeMoveTag,
+    StaleMoveQueue, SuperArmor, ThrowKind, ThrownBody,
+};
 
 /// Maximum uncharged Buster pellets allowed on screen simultaneously per shooter (`SPEC.MD`).
 pub const MAX_UNCHARGED_BUSTER_PELLETS: usize = 3;
@@ -216,6 +226,17 @@ pub enum AttackKind {
     DownSpecialCounter,
     DownSpecialDive,
     Taunt,
+    /// Grab reach (Guard + Melee on the ground).
+    Grab,
+    /// Holding a grabbed enemy.
+    GrabHold,
+    Pummel,
+    ForwardThrow,
+    BackThrow,
+    UpThrow,
+    DownThrow,
+    /// BREAKER ART super (Guard + Special with a full Breaker Gauge).
+    BreakerArt,
 }
 
 impl AttackKind {
@@ -231,15 +252,42 @@ impl AttackKind {
             AttackKind::UpSmash => "up_smash",
             AttackKind::DownSmash => "down_smash",
             AttackKind::DashAttack => "dash_attack",
-            AttackKind::NeutralAir => "sword_spin",
-            AttackKind::ForwardAir | AttackKind::BackAir => "f_air",
-            AttackKind::UpAir => "up_tilt",
+            AttackKind::NeutralAir => "n_air",
+            AttackKind::ForwardAir => "f_air",
+            AttackKind::BackAir => "b_air",
+            AttackKind::UpAir => "u_air",
             AttackKind::DownAir => "d_air",
             AttackKind::NeutralSpecial => "neutral_special",
             AttackKind::SideSpecial => "side_special",
             AttackKind::UpSpecial | AttackKind::CycloneSpin => "sword_spin",
             AttackKind::DownSpecialCounter | AttackKind::DownSpecialDive => "down_special",
             AttackKind::Taunt => "taunt",
+            AttackKind::Grab => "grab",
+            AttackKind::GrabHold => "grab_hold",
+            AttackKind::Pummel => "pummel",
+            AttackKind::ForwardThrow => "f_throw",
+            AttackKind::BackThrow => "b_throw",
+            AttackKind::UpThrow => "u_throw",
+            AttackKind::DownThrow => "d_throw",
+            AttackKind::BreakerArt => "breaker_art",
+        }
+    }
+
+    /// Clip to play when [`AttackKind::animation_name`] is missing from the baked sheet, so new
+    /// moves work before their art is baked.
+    pub fn animation_fallback(self) -> &'static str {
+        match self {
+            AttackKind::NeutralAir | AttackKind::BreakerArt => "sword_spin",
+            AttackKind::BackAir => "f_air",
+            AttackKind::UpAir => "up_tilt",
+            AttackKind::Grab => "buster",
+            AttackKind::GrabHold => "guard",
+            AttackKind::Pummel => "jab",
+            AttackKind::ForwardThrow => "side_special",
+            AttackKind::BackThrow => "f_smash",
+            AttackKind::UpThrow => "up_smash",
+            AttackKind::DownThrow => "d_air",
+            other => other.animation_name(),
         }
     }
 
@@ -267,6 +315,14 @@ impl AttackKind {
             AttackKind::DownSpecialCounter => "AEGIS COUNTER!",
             AttackKind::DownSpecialDive => "METEOR DIVE!",
             AttackKind::Taunt => "BREAK ON!",
+            AttackKind::Grab => "GRAB",
+            AttackKind::GrabHold => "GRABBED!",
+            AttackKind::Pummel => "PUMMEL",
+            AttackKind::ForwardThrow => "FRONTIER HURL!",
+            AttackKind::BackThrow => "CAVALRY SUPLEX!",
+            AttackKind::UpThrow => "SKYWARD HEAVE!",
+            AttackKind::DownThrow => "ANVIL SLAM!",
+            AttackKind::BreakerArt => "BREAKER ART!",
         }
     }
 
@@ -284,7 +340,17 @@ impl AttackKind {
                 | AttackKind::CycloneSpin
                 | AttackKind::DownSpecialCounter
                 | AttackKind::DownSpecialDive
+                | AttackKind::ForwardThrow
+                | AttackKind::BackThrow
+                | AttackKind::UpThrow
+                | AttackKind::DownThrow
+                | AttackKind::BreakerArt
         )
+    }
+
+    /// Steps of the 3-hit jab, which may cancel into each other on hit.
+    pub fn is_jab_step(self) -> bool {
+        matches!(self, AttackKind::Jab1 | AttackKind::Jab2 | AttackKind::Jab3)
     }
 
     pub fn is_dual_sided(self) -> bool {
@@ -571,6 +637,22 @@ pub enum CombatVisualEvent {
     FrostShatter {
         pos: Vec2,
     },
+    /// BREAKER ART begins: screen dims and Levy takes his draw stance.
+    BreakerArtStart {
+        pos: Vec2,
+        color_rgb: [f32; 3],
+    },
+    /// One BREAKER ART strike: Levy blinks from `from` and slashes the target at `to`.
+    BreakerArtStrike {
+        from: Vec2,
+        to: Vec2,
+        color_rgb: [f32; 3],
+    },
+    /// BREAKER ART's final launch.
+    BreakerArtFinish {
+        pos: Vec2,
+        color_rgb: [f32; 3],
+    },
 }
 
 /// Grounded Smash-style energy shield component (blocks hits, drains on hold/block, regenerates).
@@ -691,6 +773,13 @@ pub struct AttackState {
     pub buffered_melee_timer: f32,
     pub buffered_heavy_timer: f32,
     pub buffered_special_timer: f32,
+    /// Remaining hit-confirm cancel window (`s`) opened by a confirmed melee hit.
+    pub hit_confirm_timer: f32,
+    /// Move that opened the current cancel window (it can't cancel into itself).
+    pub hit_confirm_move: Option<AttackKind>,
+    /// Set for one tick while an attack is being chosen through a cancel: the move that may not
+    /// be repeated, and the cooldown to restore if it is.
+    pub cancel_block: Option<(AttackKind, f32)>,
 }
 
 /// Tracks Mega Man Buster tap/charge state on a shooter entity.
@@ -806,6 +895,8 @@ impl Plugin for CombatPlugin {
             .init_resource::<ComboTracker>()
             .init_resource::<StageRunTimer>()
             .init_resource::<OverdriveResonance>()
+            .init_resource::<StaleMoveQueue>()
+            .init_resource::<BreakerGauge>()
             .add_message::<CombatHitEvent>()
             .add_message::<BusterShotEvent>()
             .add_message::<CombatVisualEvent>()
@@ -823,6 +914,8 @@ impl Plugin for CombatPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    moveset::handle_breaker_art,
+                    moveset::handle_player_grab,
                     handle_player_shield_and_air_dodge,
                     handle_player_melee_and_special,
                     handle_buster_weapon,
@@ -842,6 +935,8 @@ impl Plugin for CombatPlugin {
                     sync_attached_hitboxes,
                     check_chrono_bell_hits,
                     check_singularity_orb_overcharge_hits,
+                    moveset::pin_grabbed_targets,
+                    moveset::advance_thrown_bodies,
                     resolve_hitbox_hurtbox_collisions,
                     respawn_launched_dummies,
                 )
@@ -849,7 +944,13 @@ impl Plugin for CombatPlugin {
                     .in_set(CombatPostPhysicsSystems),
             )
             .add_systems(OnEnter(AppState::Title), reset_combo_and_run_timer)
-            .add_systems(Update, reset_combo_and_timer_on_restart);
+            .add_systems(
+                Update,
+                (
+                    reset_combo_and_timer_on_restart,
+                    moveset::reset_moveset_on_stage_events,
+                ),
+            );
     }
 }
 
@@ -858,7 +959,11 @@ fn reset_combo_and_run_timer(
     mut run_timer: ResMut<StageRunTimer>,
     mut callout: ResMut<LastMoveCallout>,
     mut overdrive: ResMut<OverdriveResonance>,
+    mut gauge: ResMut<BreakerGauge>,
+    mut stale: ResMut<StaleMoveQueue>,
 ) {
+    *gauge = BreakerGauge::default();
+    stale.clear();
     *combo = ComboTracker::default();
     *run_timer = StageRunTimer::default();
     *callout = LastMoveCallout::default();
@@ -1011,7 +1116,15 @@ pub fn resolve_move_spec(kind: AttackKind, frame_data: &FighterFrameData) -> Mov
             | AttackKind::NeutralSpecial
             | AttackKind::DownSpecialCounter
             | AttackKind::DownSpecialDive
-            | AttackKind::Taunt => {
+            | AttackKind::Taunt
+            | AttackKind::Grab
+            | AttackKind::GrabHold
+            | AttackKind::Pummel
+            | AttackKind::ForwardThrow
+            | AttackKind::BackThrow
+            | AttackKind::UpThrow
+            | AttackKind::DownThrow
+            | AttackKind::BreakerArt => {
                 // Dedicated directional Smash variants retain their tuned arcs
             }
         }
@@ -1320,6 +1433,29 @@ fn default_move_spec(kind: AttackKind) -> MoveSpec {
             hitbox_facing_sign: 1.0,
             min_hitstop_frames: 6,
         },
+        // Grabs, throws and BREAKER ART are scripted by `moveset` and never spawn a
+        // generic melee hitbox; this spec only exists to keep the table total.
+        AttackKind::Grab
+        | AttackKind::GrabHold
+        | AttackKind::Pummel
+        | AttackKind::ForwardThrow
+        | AttackKind::BackThrow
+        | AttackKind::UpThrow
+        | AttackKind::DownThrow
+        | AttackKind::BreakerArt => MoveSpec {
+            offset: Vec2::ZERO,
+            radius: 0.0,
+            damage: 0.0,
+            base_kb: 0.0,
+            kb_scale: 0.0,
+            momentum_mult: 0.0,
+            angle_deg: 0.0,
+            active_secs: 0.2,
+            cooldown_secs: 0.2,
+            recoil_bounce_vy: None,
+            hitbox_facing_sign: 1.0,
+            min_hitstop_frames: 3,
+        },
         // Stylish Victory Taunt pose (cancellable anytime)
         AttackKind::Taunt => MoveSpec {
             offset: Vec2::ZERO,
@@ -1579,7 +1715,11 @@ fn handle_player_melee_and_special(
             Option<&PlayerRespawnState>,
             Option<&Hitstop>,
             Option<&Hitstun>,
-            Option<&SnowmobileRider>,
+            (
+                Option<&SnowmobileRider>,
+                Option<&GrabState>,
+                Option<&BreakerArtState>,
+            ),
         ),
         With<Player>,
     >,
@@ -1604,7 +1744,7 @@ fn handle_player_melee_and_special(
         respawn,
         hitstop,
         hitstun,
-        rider,
+        (rider, grab, art),
     ) in &mut query
     {
         // Live Aspect Diamond Cycling (`RB/R1` or `R/Tab` forward, `LB/L1` or `[` backward)
@@ -1632,6 +1772,24 @@ fn handle_player_melee_and_special(
         }
         let active_diamond = campaign.active_diamond;
         let aspect_rgb = active_diamond.vfx_rgb();
+
+        // Attack presses during hitstop are buffered, so fast combo inputs never drop.
+        if hitstop.is_some_and(Hitstop::is_active) {
+            if intent.melee_just_pressed {
+                attack.buffered_melee_timer = 0.12;
+            }
+            if intent.heavy_just_pressed {
+                attack.buffered_heavy_timer = 0.12;
+            }
+            if intent.special_just_pressed {
+                attack.buffered_special_timer = 0.12;
+            }
+        }
+
+        // Grabs, throws and BREAKER ART drive their own moves (`moveset`).
+        if grab.is_some_and(GrabState::is_busy) || art.is_some_and(|a| a.active) {
+            continue;
+        }
 
         // Freeze combat state transitions during Hitstop, Angel Respawn hover, or while mounted on Snowmobile
         // (Levy still fires his Buster forward while riding the Snowmobile!).
@@ -1667,6 +1825,10 @@ fn handle_player_melee_and_special(
         attack.buffered_melee_timer = (attack.buffered_melee_timer - dt).max(0.0);
         attack.buffered_heavy_timer = (attack.buffered_heavy_timer - dt).max(0.0);
         attack.buffered_special_timer = (attack.buffered_special_timer - dt).max(0.0);
+        attack.hit_confirm_timer = (attack.hit_confirm_timer - dt).max(0.0);
+        if attack.hit_confirm_timer <= 0.0 {
+            attack.hit_confirm_move = None;
+        }
         if intent.melee_just_pressed {
             attack.buffered_melee_timer = 0.12;
         }
@@ -1799,8 +1961,22 @@ fn handle_player_melee_and_special(
             }
         }
 
+        // Hit-confirm cancel: a confirmed melee hit lets the next attack start before the
+        // current one recovers, as long as it is a different move (`docs/moveset-v2.md`).
+        attack.cancel_block = None;
         if attack.cooldown > 0.0 {
-            continue;
+            let wants_attack = intent.melee_just_pressed
+                || intent.heavy_just_pressed
+                || intent.special_just_pressed
+                || intent.c_stick_just_flicked
+                || attack.buffered_melee_timer > 0.0
+                || attack.buffered_heavy_timer > 0.0
+                || attack.buffered_special_timer > 0.0;
+            if !(wants_attack && attack.hit_confirm_timer > 0.0) {
+                continue;
+            }
+            attack.cancel_block = attack.hit_confirm_move.map(|m| (m, attack.cooldown));
+            attack.cooldown = 0.0;
         }
 
         let attacker_speed = body.speed();
@@ -2622,6 +2798,17 @@ fn execute_melee_attack(
     callout: &mut LastMoveCallout,
     vis_events: &mut MessageWriter<CombatVisualEvent>,
 ) {
+    // A cancel can't repeat the move that opened it (the jab steps are the exception).
+    if let Some((blocked, restore_cooldown)) = attack.cancel_block.take()
+        && blocked == kind
+        && !kind.is_jab_step()
+    {
+        attack.cooldown = restore_cooldown;
+        return;
+    }
+    attack.hit_confirm_timer = 0.0;
+    attack.hit_confirm_move = None;
+
     let mut spec = resolve_move_spec(kind, frame_data);
     let is_charged_smash = charge_ratio >= 0.15;
     if active_diamond == AspectDiamond::Forge && kind.is_heavy_callout() {
@@ -2648,7 +2835,7 @@ fn execute_melee_attack(
     callout.trigger(label, kind.is_heavy_callout() || is_charged_smash);
 
     despawn_owner_attached_hitboxes(commands, entity, active_attached);
-    spawn_melee_hitbox(
+    let hitbox = spawn_melee_hitbox(
         commands,
         entity,
         team,
@@ -2658,6 +2845,7 @@ fn execute_melee_attack(
         kind.is_dual_sided(),
         is_charged_smash,
     );
+    commands.entity(hitbox).insert(MeleeMoveTag(kind));
 
     if is_charged_smash {
         vis_events.write(CombatVisualEvent::SmashChargeRelease {
@@ -3127,7 +3315,7 @@ fn spawn_melee_hitbox(
     spec: &MoveSpec,
     dual_sided: bool,
     is_charged: bool,
-) {
+) -> Entity {
     let g_sign = if body.gravity_sign < 0.0 { -1.0 } else { 1.0 };
     let hb_facing = body.facing * spec.hitbox_facing_sign;
     let world_offset = Vec2::new(spec.offset.x * hb_facing, spec.offset.y * g_sign);
@@ -3166,6 +3354,7 @@ fn spawn_melee_hitbox(
     if dual_sided {
         ec.insert(DualSidedHitbox);
     }
+    ec.id()
 }
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
@@ -3615,7 +3804,13 @@ fn resolve_hitbox_hurtbox_collisions(
     campaign: Res<CampaignState>,
     overdrive: Res<OverdriveResonance>,
     overcharges: Query<&RiftOvercharge>,
-    mut hitboxes: Query<(Entity, &mut Hitbox, &Transform, Has<DualSidedHitbox>)>,
+    mut hitboxes: Query<(
+        Entity,
+        &mut Hitbox,
+        &Transform,
+        Has<DualSidedHitbox>,
+        Option<&MeleeMoveTag>,
+    )>,
     mut targets: Query<(
         Entity,
         &Team,
@@ -3628,7 +3823,12 @@ fn resolve_hitbox_hurtbox_collisions(
         Option<&mut ShieldState>,
         Option<&mut CounterStance>,
         Has<crate::physics::BreakableWall>,
+        Option<&Hitstun>,
+        Has<SuperArmor>,
     )>,
+    mut attack_states: Query<&mut AttackState>,
+    mut stale: ResMut<StaleMoveQueue>,
+    mut gauge: ResMut<BreakerGauge>,
     mut telemetry: ResMut<LastHitTelemetry>,
     mut combo: ResMut<ComboTracker>,
     mut hit_events: MessageWriter<CombatHitEvent>,
@@ -3638,8 +3838,9 @@ fn resolve_hitbox_hurtbox_collisions(
     let mut attacker_recoil_updates: Vec<(Entity, f32)> = Vec::new();
     let mut attacker_hitstops: Vec<(Entity, u32)> = Vec::new();
     let mut pending_volt_chains: Vec<(Entity, Entity, Vec2)> = Vec::new();
+    let mut confirmed_hits: Vec<(Entity, AttackKind)> = Vec::new();
 
-    for (hb_entity, mut hb, hb_tf, is_dual_sided) in &mut hitboxes {
+    for (hb_entity, mut hb, hb_tf, is_dual_sided, melee_tag) in &mut hitboxes {
         if hb.lifetime.is_finished() {
             continue;
         }
@@ -3658,6 +3859,8 @@ fn resolve_hitbox_hurtbox_collisions(
             mut maybe_shield,
             mut maybe_counter,
             is_breakable,
+            target_hitstun,
+            armored,
         ) in &mut targets
         {
             if target_entity == hb.owner || *target_team == hb.team {
@@ -3777,7 +3980,7 @@ fn resolve_hitbox_hurtbox_collisions(
             } else {
                 1.0
             };
-            let kb_mag = compute_smash_knockback(
+            let scaled_kb_mag = compute_smash_knockback(
                 hb.base_kb,
                 percent.0,
                 hb.kb_scale,
@@ -3786,7 +3989,57 @@ fn resolve_hitbox_hurtbox_collisions(
             ) * weight_mult
                 * overdrive_kb
                 * oc_kb_mult;
-            let kb_vec = knockback_vector(kb_mag, hb.angle_deg, hit_facing);
+            let scaled_kb_vec = knockback_vector(scaled_kb_mag, hb.angle_deg, hit_facing);
+
+            // Moveset v2: a player melee hit applies its combo role (launcher or juggle) and
+            // stale-move decay, and opens the attacker's hit-confirm cancel window.
+            let player_melee_kind = melee_tag
+                .filter(|_| hb.team == Team::Player && *target_team == Team::Enemy && !is_breakable)
+                .map(|tag| tag.0);
+            let mut combo_hitstun: Option<f32> = None;
+            let mut stale_hitstun_mult = 1.0_f32;
+            let kb_vec = if let Some(kind) = player_melee_kind {
+                if combo.hits == 0 {
+                    stale.clear();
+                }
+                // A swing that hits several enemies only counts once toward staleness.
+                let first_target_of_swing = hb.hit_entities.is_empty();
+                let staleness = stale
+                    .staleness(kind)
+                    .saturating_sub(usize::from(!first_target_of_swing));
+                if first_target_of_swing {
+                    stale.push(kind);
+                }
+                stale_hitstun_mult = StaleMoveQueue::hitstun_mult(staleness);
+                confirmed_hits.push((hb.owner, kind));
+
+                let juggled = target_body.state != MovementState::Grounded
+                    && target_hitstun.is_some_and(Hitstun::is_active);
+                let role = if armored {
+                    ComboLaunch::Scaled
+                } else {
+                    moveset::combo_launch_for(kind, juggled)
+                };
+                let launch = match role {
+                    ComboLaunch::Launcher => {
+                        combo_hitstun = Some(moveset::LAUNCHER_HITSTUN_SECS);
+                        Vec2::new(
+                            hit_facing * moveset::LAUNCHER_LAUNCH.x,
+                            moveset::LAUNCHER_LAUNCH.y,
+                        )
+                    }
+                    ComboLaunch::Juggle => {
+                        combo_hitstun = Some(moveset::JUGGLE_HITSTUN_SECS);
+                        attacker_recoil_updates.push((hb.owner, moveset::JUGGLE_AIR_STALL_VY));
+                        Vec2::new(hit_facing * moveset::JUGGLE_POP.x, moveset::JUGGLE_POP.y)
+                    }
+                    ComboLaunch::Scaled => scaled_kb_vec,
+                };
+                launch * StaleMoveQueue::knockback_mult(staleness)
+            } else {
+                scaled_kb_vec
+            };
+            let kb_mag = kb_vec.length();
             let is_meteor_spike = hb.angle_deg <= -45.0 && kb_mag >= 220.0;
             let is_heavy_smash = hb.is_charged && hb.momentum_mult > 0.0 && kb_mag >= 300.0;
             let is_high_pct_ko_blow = hb.team == Team::Player
@@ -3806,7 +4059,8 @@ fn resolve_hitbox_hurtbox_collisions(
                     .max(hb.min_hitstop_frames)
                     .clamp(3, 8)
             };
-            let mut hitstun_secs = (0.14 + kb_mag / 1180.0).clamp(0.14, 0.96);
+            let mut hitstun_secs =
+                combo_hitstun.unwrap_or((0.14 + kb_mag / 1180.0).clamp(0.14, 0.96));
             if hb.team == Team::Player
                 && *target_team == Team::Enemy
                 && campaign.active_diamond == AspectDiamond::Stasis
@@ -3814,6 +4068,7 @@ fn resolve_hitbox_hurtbox_collisions(
                 // Stasis Diamond chill extends enemy freeze-stun cleanly!
                 hitstun_secs = (hitstun_secs * 1.25).min(1.08);
             }
+            hitstun_secs *= stale_hitstun_mult;
 
             target_body.velocity = kb_vec;
             target_body.ground_speed = kb_vec.x;
@@ -3874,6 +4129,13 @@ fn resolve_hitbox_hurtbox_collisions(
 
             if hb.team == Team::Player && *target_team == Team::Enemy {
                 combo.register_hit(effective_damage);
+                if !is_breakable {
+                    gauge.add(if player_melee_kind.is_some() {
+                        moveset::GAUGE_PER_MELEE_HIT
+                    } else {
+                        moveset::GAUGE_PER_OTHER_HIT
+                    });
+                }
                 // Volt Diamond Power: Charged Buster Shots & Neutral-Special Volt Arc Bolts
                 // chain electric-violet lightning arcs to up to 2 nearby enemies within 180px!
                 if hb.is_charged
@@ -3917,7 +4179,7 @@ fn resolve_hitbox_hurtbox_collisions(
     const VOLT_CHAIN_RADIUS_SQ: f32 = 180.0 * 180.0;
     for (attacker, primary_target, origin_pos) in pending_volt_chains {
         let mut candidates: Vec<(f32, Entity, Vec2)> = Vec::new();
-        for (e, team, hurtbox, body, _, invuln, _, _, _, _, is_breakable) in targets.iter() {
+        for (e, team, hurtbox, body, _, invuln, _, _, _, _, is_breakable, _, _) in targets.iter() {
             if e == primary_target || e == attacker || *team != Team::Enemy || is_breakable {
                 continue;
             }
@@ -3932,7 +4194,7 @@ fn resolve_hitbox_hurtbox_collisions(
         }
         candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
         for &(_, chain_entity, chain_pos) in candidates.iter().take(2) {
-            if let Ok((_, _, _, mut target_body, mut percent, _, _, kb_weight, _, _, _)) =
+            if let Ok((_, _, _, mut target_body, mut percent, _, _, kb_weight, _, _, _, _, _)) =
                 targets.get_mut(chain_entity)
             {
                 let chain_dmg = 9.0_f32;
@@ -3980,8 +4242,15 @@ fn resolve_hitbox_hurtbox_collisions(
         }
     }
 
+    for (attacker, kind) in confirmed_hits {
+        if let Ok(mut attack) = attack_states.get_mut(attacker) {
+            attack.hit_confirm_timer = moveset::HIT_CONFIRM_WINDOW_SECS;
+            attack.hit_confirm_move = Some(kind);
+        }
+    }
+
     for (attacker, recoil_vy) in attacker_recoil_updates {
-        if let Ok((_, _, _, mut body, _, _, _, _, _, _, _)) = targets.get_mut(attacker) {
+        if let Ok((_, _, _, mut body, _, _, _, _, _, _, _, _, _)) = targets.get_mut(attacker) {
             body.velocity.y = body.velocity.y.max(recoil_vy);
             body.state = MovementState::Airborne;
         }

@@ -92,8 +92,9 @@ pub mod nova {
 pub mod outline {
     use bevy::prelude::*;
 
-    /// Levy: bright cyan-white, matching her saber and Rift cyan.
-    pub const PLAYER: Vec4 = Vec4::new(0.62, 1.30, 1.42, 1.0);
+    /// Levy: cyan, matching his saber and Rift cyan. Kept below ~0.75 so bloom doesn't wash a
+    /// halo into his body: at double this he read as a translucent hologram, like Vex-9's decoys.
+    pub const PLAYER: Vec4 = Vec4::new(0.31, 0.65, 0.71, 1.0);
     /// Regular enemies: warm red-orange.
     pub const ENEMY: Vec4 = Vec4::new(1.25, 0.34, 0.10, 1.0);
     /// Bosses (and their clones / hologram echoes): stronger, brighter amber-red.
@@ -104,7 +105,7 @@ pub mod outline {
     /// Stock cool-silver Fresnel rim light (`rgb`) at stock strength (`a = 1.0`).
     pub const STOCK_RIM: Vec4 = Vec4::new(0.46, 0.62, 0.78, 1.0);
     /// Levy's slightly brighter, cyan-leaning rim light.
-    pub const PLAYER_RIM: Vec4 = Vec4::new(0.56, 0.86, 1.0, 1.6);
+    pub const PLAYER_RIM: Vec4 = Vec4::new(0.56, 0.86, 1.0, 1.2);
 }
 
 /// Which side a lit character sprite is on, which picks its outline and rim colours.

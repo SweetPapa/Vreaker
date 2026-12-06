@@ -13,7 +13,8 @@
 //! | `log <page>` / `close` | opens the Dispatch Log on a page (0 = Prologue) / closes overlays |
 //! | `stage <0-4>` | plays a stage (0 = Prologue) |
 //! | `tp <x> <y>` | moves Levy |
-//! | `well` | moves Levy beside the first hazard singularity |
+//! | `well [dx dy]` | moves Levy beside the first hazard singularity (or to its center + offset) |
+//! | `pause` | toggles the pause menu |
 //! | `quit` | exits |
 //!
 //! Screenshots come from the engine, so no OS screen-recording or keystroke access is needed.
@@ -40,7 +41,9 @@ pub enum CaptureStep {
     Close,
     Stage(usize),
     Teleport(Vec2),
-    BesideWell,
+    /// `None`: just left of the well. `Some(offset)`: the well's center plus `offset`.
+    BesideWell(Option<Vec2>),
+    Pause,
     Quit,
 }
 
@@ -70,7 +73,9 @@ pub fn parse_capture_script(script: &str) -> Result<Vec<CaptureStep>, String> {
                 CaptureStep::Stage(n)
             }
             ["tp", ..] => CaptureStep::Teleport(Vec2::new(num(1)?, num(2)?)),
-            ["well"] => CaptureStep::BesideWell,
+            ["well"] => CaptureStep::BesideWell(None),
+            ["well", _, _] => CaptureStep::BesideWell(Some(Vec2::new(num(1)?, num(2)?))),
+            ["pause"] => CaptureStep::Pause,
             ["quit"] => CaptureStep::Quit,
             _ => return Err(format!("unknown capture step '{}'", raw.trim())),
         };
@@ -153,7 +158,7 @@ fn run_capture_script(
                     body.velocity = Vec2::ZERO;
                 }
             }
-            CaptureStep::BesideWell => {
+            CaptureStep::BesideWell(offset) => {
                 let first = wells
                     .iter()
                     .filter(|w| w.temp_lifetime.is_none())
@@ -161,12 +166,16 @@ fn run_capture_script(
                 match first {
                     Some(well) => {
                         for mut body in &mut players {
-                            body.position = well.center + Vec2::new(-(well.radius + 40.0), 0.0);
+                            body.position = well.center
+                                + offset.unwrap_or(Vec2::new(-(well.radius + 40.0), 0.0));
                             body.velocity = Vec2::ZERO;
                         }
                     }
                     None => warn!("capture: no hazard singularity in this stage"),
                 }
+            }
+            CaptureStep::Pause => {
+                state_commands.write(GameStateCommand::TogglePause);
             }
             CaptureStep::Quit => {
                 exit.write(AppExit::Success);

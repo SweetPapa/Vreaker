@@ -457,7 +457,7 @@ fn test_an_old_finished_save_gets_a_filled_in_dispatch_log() {
 fn test_capture_scripts_parse_and_reject_typos() {
     use crate::ui::dev_capture::{CaptureStep, parse_capture_script};
 
-    let steps = parse_capture_script("wait 3; shot title ;log 1; close; stage 4; well; tp 10 -20; quit;")
+    let steps = parse_capture_script("wait 3; shot title ;log 1; close; stage 4; well; well 0 -30; tp 10 -20; pause; quit;")
         .unwrap();
     assert_eq!(
         steps,
@@ -467,8 +467,10 @@ fn test_capture_scripts_parse_and_reject_typos() {
             CaptureStep::Log(1),
             CaptureStep::Close,
             CaptureStep::Stage(4),
-            CaptureStep::BesideWell,
+            CaptureStep::BesideWell(None),
+            CaptureStep::BesideWell(Some(Vec2::new(0.0, -30.0))),
             CaptureStep::Teleport(Vec2::new(10.0, -20.0)),
+            CaptureStep::Pause,
             CaptureStep::Quit,
         ]
     );

@@ -78,6 +78,7 @@ mod tests {
     mod foundry_act2;
     mod foundry_acts;
     mod level_designer;
+    mod lockdown_seal;
     mod moveset_v2;
     mod playtest_fixes;
     mod readability;

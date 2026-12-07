@@ -19,10 +19,11 @@ use crate::combat::{BreakerArtState, BreakerGauge, Grabbed, moveset::GAUGE_PER_K
 use crate::physics::{
     ArenaTransitHazard, BossGravityOverride, BreakableWall, CheckpointBeacon, CollectibleItem,
     CollectibleKind, DynamicBossPlatform, ElevatorShaft, HazardBeamPhase, KinematicBody,
-    LightningStrikeHazard, LightningStrikePhase, LockdownBarrier, MovementEvent, MovementFxKind,
-    MovementState, OneWayPlatform, PhaseEra, PlayerIntent, RunawaySnowmobile, SingularityWell,
-    SlopeSegment, SnowmobileCheckpointState, SnowmobileDismountZone, SnowmobileRider,
-    SnowmobileSpawn, SolidRect, SpikeHazard, TimedHazardBeam, WallSlamKillEvent, WorldEra,
+    LOCKDOWN_SLAM_KO_SPEED, LightningStrikeHazard, LightningStrikePhase, LockdownBarrier,
+    MovementEvent, MovementFxKind, MovementState, OneWayPlatform, PhaseEra, PhysicsSystems,
+    PlayerIntent, RunawaySnowmobile, SingularityWell, SlopeSegment, SnowmobileCheckpointState,
+    SnowmobileDismountZone, SnowmobileRider, SnowmobileSpawn, SolidRect, SpikeHazard,
+    TimedHazardBeam, WallSlamKillEvent, WorldEra,
 };
 use crate::player::{DEFAULT_PLAYER_SPAWN, Player};
 use crate::state::{
@@ -531,9 +532,43 @@ pub struct LockdownEncounter {
     pub gate_entities: Vec<Entity>,
 }
 
+/// A lockdown gate's inner face sits this far inside the encounter zone's edge
+/// (`min_x + 16` / `max_x - 16`): where the original 16 px gates' inner faces were, so the
+/// arena floor is unchanged.
+pub const LOCKDOWN_GATE_INSET: f32 = 16.0;
+/// Gate collider thickness. The extra width over the old 16 px gate grows outward, away from
+/// the arena, and keeps Levy's grab from reaching an enemy on the far side.
+pub const LOCKDOWN_GATE_THICKNESS: f32 = 48.0;
+/// How far a gate reaches above the arena floor. The old 280 px gate was only ~100 px above the
+/// high ledges arenas perch enemies on (floor + 180..206), and Levy's jump, double jump and
+/// Up-B rise ~230 px, so fighters went over the top and landed outside.
+pub const LOCKDOWN_GATE_REACH: f32 = 720.0;
+/// How far a gate reaches below `floor_y`, so a deck sitting a little under it leaves no gap.
+pub const LOCKDOWN_GATE_FOOTING: f32 = 32.0;
+
 impl LockdownEncounter {
     pub fn total_waves(&self) -> usize {
         self.waves.len().max(1)
+    }
+
+    /// Collider of the left gate (always present while the lockdown is up).
+    pub fn left_gate_rect(&self) -> SolidRect {
+        let inner = self.min_x + LOCKDOWN_GATE_INSET;
+        SolidRect::from_min_max(
+            Vec2::new(inner - LOCKDOWN_GATE_THICKNESS, self.floor_y - LOCKDOWN_GATE_FOOTING),
+            Vec2::new(inner, self.floor_y + LOCKDOWN_GATE_REACH),
+        )
+    }
+
+    /// Collider of the right gate, if this encounter closes one.
+    pub fn right_gate_rect(&self) -> Option<SolidRect> {
+        self.spawn_right_gate.then(|| {
+            let inner = self.max_x - LOCKDOWN_GATE_INSET;
+            SolidRect::from_min_max(
+                Vec2::new(inner, self.floor_y - LOCKDOWN_GATE_FOOTING),
+                Vec2::new(inner + LOCKDOWN_GATE_THICKNESS, self.floor_y + LOCKDOWN_GATE_REACH),
+            )
+        })
     }
 }
 
@@ -542,6 +577,17 @@ impl LockdownEncounter {
 pub struct LockdownGate {
     pub encounter_id: u32,
     pub is_boss: bool,
+    /// The arena floor the gate stands on (its collider also reaches
+    /// [`LOCKDOWN_GATE_FOOTING`] below it, out of sight in the deck).
+    pub floor_y: f32,
+}
+
+/// A fighter sealed into an active lockdown: Levy when he closes it, every wave enemy, and any
+/// enemy standing inside the arena while it is up. [`contain_lockdown_arena_fighters`] keeps
+/// it between the gates until the lockdown ends.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LockdownSealed {
+    pub encounter: Entity,
 }
 
 /// Live HUD & camera coordination resource for active Lockdown Ambush rooms & Boss Fights.
@@ -1230,6 +1276,13 @@ impl Plugin for EnemiesPlugin {
                 )
                     .chain()
                     .in_set(CombatPrePhysicsSystems),
+            )
+            .add_systems(
+                FixedUpdate,
+                contain_lockdown_arena_fighters
+                    .after(PhysicsSystems)
+                    .before(CombatPostPhysicsSystems)
+                    .run_if(in_state(AppState::Playing)),
             )
             .add_systems(
                 FixedUpdate,
@@ -2081,9 +2134,9 @@ fn update_lockdown_encounters(
     mut state_commands: MessageWriter<GameStateCommand>,
     mut vis_events: MessageWriter<CombatVisualEvent>,
     mut story_events: MessageWriter<StoryTriggerEvent>,
-    mut players: Query<(&KinematicBody, &mut DamagePercent), With<Player>>,
+    mut players: Query<(Entity, &KinematicBody, &mut DamagePercent), With<Player>>,
     alive_enemies: Query<Entity, With<EnemyFighter>>,
-    mut encounters: Query<&mut LockdownEncounter>,
+    mut encounters: Query<(Entity, &mut LockdownEncounter)>,
 ) {
     let stage = campaign.active_stage;
     let gate_ring_rgb = stage.meta().gate_ring_rgb;
@@ -2126,13 +2179,13 @@ fn update_lockdown_encounters(
         }
     }
 
-    let Ok((player_body, mut player_pct)) = players.single_mut() else {
+    let Ok((player_entity, player_body, mut player_pct)) = players.single_mut() else {
         return;
     };
 
     let mut any_active = false;
 
-    for mut enc in &mut encounters {
+    for (enc_entity, mut enc) in &mut encounters {
         match enc.phase {
             EncounterPhase::Idle => {
                 if player_body.position.x >= enc.trigger_x
@@ -2143,50 +2196,37 @@ fn update_lockdown_encounters(
                     enc.current_wave = 0;
 
                     // Slam shut glowing laser lockdown gates!
-                    let gate_y = enc.floor_y + 140.0;
-                    let left_gate = commands
-                        .spawn((
-                            Name::new(format!("LockdownGate_{}_L", enc.id)),
-                            LockdownGate {
-                                encounter_id: enc.id,
-                                is_boss: enc.is_boss,
-                            },
-                            LockdownBarrier,
-                            SolidRect::new(Vec2::new(enc.min_x + 8.0, gate_y), Vec2::new(16.0, 280.0)),
-                        ))
-                        .id();
-                    enc.gate_entities.push(left_gate);
-                    vis_events.write(CombatVisualEvent::ShockwaveRing {
-                        pos: Vec2::new(enc.min_x + 8.0, enc.floor_y + 42.0),
-                        max_radius: 46.0,
-                        color_rgb: gate_ring_rgb,
-                    });
-
-                    if enc.spawn_right_gate {
-                        let right_gate = commands
+                    let gate_rects = [Some(enc.left_gate_rect()), enc.right_gate_rect()];
+                    for (rect, side) in gate_rects.into_iter().zip(["L", "R"]) {
+                        let Some(rect) = rect else {
+                            continue;
+                        };
+                        let gate = commands
                             .spawn((
-                                Name::new(format!("LockdownGate_{}_R", enc.id)),
+                                Name::new(format!("LockdownGate_{}_{side}", enc.id)),
                                 LockdownGate {
                                     encounter_id: enc.id,
                                     is_boss: enc.is_boss,
+                                    floor_y: enc.floor_y,
                                 },
                                 LockdownBarrier,
-                                SolidRect::new(
-                                    Vec2::new(enc.max_x - 8.0, gate_y),
-                                    Vec2::new(16.0, 280.0),
-                                ),
+                                rect,
                             ))
                             .id();
-                        enc.gate_entities.push(right_gate);
+                        enc.gate_entities.push(gate);
                         vis_events.write(CombatVisualEvent::ShockwaveRing {
-                            pos: Vec2::new(enc.max_x - 8.0, enc.floor_y + 42.0),
+                            pos: Vec2::new(rect.center.x, enc.floor_y + 42.0),
                             max_radius: 46.0,
                             color_rgb: gate_ring_rgb,
                         });
                     }
+                    // Levy closed it, so he is in it until it clears.
+                    commands.entity(player_entity).insert(LockdownSealed {
+                        encounter: enc_entity,
+                    });
 
                     // Spawn Wave 0 enemies (or Boss!)
-                    spawn_encounter_wave(&mut commands, &mut enc, 0, &mut vis_events);
+                    spawn_encounter_wave(&mut commands, enc_entity, &mut enc, 0, &mut vis_events);
 
                     if enc.is_boss {
                         let intro_beat = campaign.active_act_meta().lockdown_beat;
@@ -2215,7 +2255,13 @@ fn update_lockdown_encounters(
                     if enc.current_wave + 1 < enc.waves.len() {
                         enc.current_wave += 1;
                         let wave_idx = enc.current_wave;
-                        spawn_encounter_wave(&mut commands, &mut enc, wave_idx, &mut vis_events);
+                        spawn_encounter_wave(
+                            &mut commands,
+                            enc_entity,
+                            &mut enc,
+                            wave_idx,
+                            &mut vis_events,
+                        );
                         status.banner_text = format!(
                             "{}  •  WAVE {}/{} — REINFORCEMENTS!",
                             enc.title,
@@ -2357,8 +2403,10 @@ fn update_elevator_ambushes(
     }
 }
 
+/// Spawns a wave into the arena. Every wave enemy is sealed in, wherever its spawn point is.
 fn spawn_encounter_wave(
     commands: &mut Commands,
+    enc_entity: Entity,
     enc: &mut LockdownEncounter,
     wave_idx: usize,
     vis_events: &mut MessageWriter<CombatVisualEvent>,
@@ -2382,6 +2430,9 @@ fn spawn_encounter_wave(
                 remaining: BOSS_ENGAGE_HOLD_SECS,
             });
         }
+        commands.entity(e).insert(LockdownSealed {
+            encounter: enc_entity,
+        });
         enc.active_enemies.push(e);
         vis_events.write(CombatVisualEvent::EnemyBlink {
             from: pos + Vec2::new(0.0, 56.0),
@@ -6766,6 +6817,159 @@ fn resolve_spike_hazards(
                 });
                 break;
             }
+        }
+    }
+}
+
+/// Where an active lockdown's gates stand, for [`contain_lockdown_arena_fighters`].
+#[derive(Debug, Clone, Copy)]
+struct ArenaSeal {
+    encounter: Entity,
+    left_gate: SolidRect,
+    right_gate: Option<SolidRect>,
+    /// Right edge of the encounter zone: how far the arena runs when no right gate closes it.
+    zone_max_x: f32,
+}
+
+impl ArenaSeal {
+    fn of(encounter: Entity, enc: &LockdownEncounter) -> Self {
+        Self {
+            encounter,
+            left_gate: enc.left_gate_rect(),
+            right_gate: enc.right_gate_rect(),
+            zone_max_x: enc.max_x,
+        }
+    }
+
+    /// Whether a fighter centred at `pos` stands in the arena: between the gates' inner faces
+    /// and within their height.
+    fn holds(&self, pos: Vec2) -> bool {
+        let inner_left = self.left_gate.max().x;
+        let inner_right = self.right_gate.map_or(self.zone_max_x, |g| g.min().x);
+        pos.x > inner_left
+            && pos.x < inner_right
+            && pos.y >= self.left_gate.min().y
+            && pos.y <= self.left_gate.max().y
+    }
+}
+
+fn overlaps_rect(body: &KinematicBody, rect: &SolidRect) -> bool {
+    let d = (body.position - rect.center).abs();
+    let reach = body.half_extents + rect.half_extents;
+    d.x < reach.x - 0.01 && d.y < reach.y - 0.01
+}
+
+/// Keeps fighters sealed into an active lockdown between its gates, and everyone else out of
+/// them. Runs straight after the physics step, so whatever moved a body this tick (a knock or a
+/// jump over a gate, a blink, a throw out of a grab, a launch too fast for the collider), a
+/// sealed fighter never ends it on the far side of a gate.
+///
+/// - A sealed fighter past a gate's inner face is put back on it and loses the velocity that
+///   carried it out. An enemy still flying into the gate at [`LOCKDOWN_SLAM_KO_SPEED`] slammed
+///   into it, and gets the wall-slam KO.
+/// - Any other fighter found standing in the arena (an enemy that respawned there, say) is
+///   sealed in from then on.
+/// - Anyone else in a gate's footprint (an enemy that was beside the gate when it closed) is put
+///   back outside. Nobody is ever moved into an arena.
+/// - Only `x` is constrained, so ring-outs off the top or down a pit still count.
+#[allow(clippy::type_complexity)]
+fn contain_lockdown_arena_fighters(
+    mut commands: Commands,
+    encounters: Query<(Entity, &LockdownEncounter)>,
+    mut fighters: Query<
+        (
+            Entity,
+            &mut KinematicBody,
+            Option<&mut Transform>,
+            Option<&LockdownSealed>,
+            Option<&Hitstun>,
+            Has<Player>,
+            Has<Grabbed>,
+        ),
+        Or<(With<Player>, With<EnemyFighter>)>,
+    >,
+    mut wall_slam_events: MessageWriter<WallSlamKillEvent>,
+) {
+    const EPS: f32 = 0.01;
+    let seals: Vec<ArenaSeal> = encounters
+        .iter()
+        .filter(|(_, enc)| enc.phase == EncounterPhase::Active)
+        .map(|(e, enc)| ArenaSeal::of(e, enc))
+        .collect();
+
+    for (entity, mut body, transform, sealed, hitstun, is_player, grabbed) in &mut fighters {
+        let mut seal =
+            sealed.and_then(|s| seals.iter().find(|a| a.encounter == s.encounter).copied());
+        if sealed.is_some() && seal.is_none() {
+            // That lockdown has cleared (or was reset by a retry).
+            commands.entity(entity).remove::<LockdownSealed>();
+        }
+        // A held enemy goes where Levy holds it (he is sealed himself); the throw or escape that
+        // frees it is caught here the next tick. A body inside a Rift Gate is out of play.
+        if grabbed || body.rift_transit.is_some() {
+            continue;
+        }
+        if seal.is_none()
+            && let Some(found) = seals.iter().find(|a| a.holds(body.position))
+        {
+            commands.entity(entity).insert(LockdownSealed {
+                encounter: found.encounter,
+            });
+            seal = Some(*found);
+        }
+
+        let start_x = body.position.x;
+        let hx = body.half_extents.x;
+        if let Some(seal) = seal {
+            let faces = [
+                Some((-1_i8, seal.left_gate.max().x)),
+                seal.right_gate.map(|right| (1_i8, right.min().x)),
+            ];
+            for (dir, face) in faces.into_iter().flatten() {
+                let side = f32::from(dir);
+                let limit = face - side * hx;
+                if (body.position.x - limit) * side <= EPS {
+                    continue;
+                }
+                let slammed = !is_player
+                    && hitstun.is_some_and(Hitstun::is_active)
+                    && body.velocity.x * side >= LOCKDOWN_SLAM_KO_SPEED;
+                if slammed {
+                    wall_slam_events.write(WallSlamKillEvent {
+                        entity,
+                        pos: Vec2::new(face, body.position.y),
+                        wall_dir: dir,
+                    });
+                }
+                body.position.x = limit;
+                if body.velocity.x * side > 0.0 {
+                    body.velocity.x = 0.0;
+                }
+                if body.ground_speed * side > 0.0 {
+                    body.ground_speed = 0.0;
+                }
+            }
+        } else {
+            for arena in &seals {
+                if overlaps_rect(&body, &arena.left_gate) {
+                    body.position.x = arena.left_gate.min().x - hx;
+                    body.velocity.x = body.velocity.x.min(0.0);
+                    body.ground_speed = body.ground_speed.min(0.0);
+                }
+                if let Some(right) = arena.right_gate
+                    && overlaps_rect(&body, &right)
+                {
+                    body.position.x = right.max().x + hx;
+                    body.velocity.x = body.velocity.x.max(0.0);
+                    body.ground_speed = body.ground_speed.max(0.0);
+                }
+            }
+        }
+
+        if body.position.x != start_x
+            && let Some(mut tf) = transform
+        {
+            tf.translation.x = body.position.x;
         }
     }
 }

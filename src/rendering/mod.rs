@@ -3075,6 +3075,14 @@ fn decorate_added_solids(
     }
 }
 
+/// Where the lockdown grid shader (`vfx_energy.wgsl`, mode 6) draws its containment rails, as a
+/// fraction of the beam's half-width.
+const LOCKDOWN_GATE_RAIL_FRAC: f32 = 0.78;
+/// Height above the deck of a lockdown gate's glow light.
+const LOCKDOWN_GATE_GLOW_HEIGHT: f32 = 140.0;
+/// Grid pattern repeats per beam width along the beam's height (the old gates' proportion).
+const LOCKDOWN_GATE_PATTERN_SCALE: f32 = 1.55;
+
 /// Decorates active [`LockdownGate`] containment barriers with a distinct segmented hexagonal
 /// energy-grid shader (`vfx_mode::LOCKDOWN_GRID`) + heavy top/bottom emitter pylons so active
 /// Smash boundaries NEVER blend into vertical background lava or nitrogen streams!
@@ -3141,10 +3149,30 @@ fn decorate_added_lockdown_gates(
                 }
             }
         };
+        // The beam is the collider: as wide (its containment rails, drawn at
+        // `LOCKDOWN_GATE_RAIL_FRAC` of the half-width, sit on the collider's faces) and running
+        // from the deck to the collider's top. The collider's footing below the deck stays out
+        // of sight in the floor.
+        let beam_bottom = gate.floor_y.clamp(rect.min().y, rect.max().y);
+        let beam_top = rect.max().y;
+        let beam_size = Vec2::new(
+            (size.x / LOCKDOWN_GATE_RAIL_FRAC).max(24.0),
+            (beam_top - beam_bottom).max(1.0),
+        );
+        // The glow (and the gate entity) sits where the old 280 px gate's middle was, lighting
+        // the arena's edge rather than the sky far above it.
+        let anchor_y = (beam_bottom + LOCKDOWN_GATE_GLOW_HEIGHT).min(beam_top);
         let beam_mat = vfx_materials.add(VfxEnergyMaterial {
             data: VfxEnergyUniform {
                 params0: Vec4::new(vfx_mode::LOCKDOWN_GRID, 0.0, 1.0, 1.18),
-                params1: Vec4::new((size.y / size.x.max(14.0)).max(6.0), 1.0, 0.0, 1.0),
+                // Pattern repeats along the beam's height: scaled with its width so the hex
+                // cells keep the shape they had on the old gate.
+                params1: Vec4::new(
+                    (LOCKDOWN_GATE_PATTERN_SCALE * beam_size.y / beam_size.x).max(6.0),
+                    1.0,
+                    0.0,
+                    1.0,
+                ),
                 color_a: col_a,
                 color_b: col_b,
             },
@@ -3160,7 +3188,7 @@ fn decorate_added_lockdown_gates(
                     height: 28.0,
                     falloff: 1.4,
                 },
-                Transform::from_xyz(rect.center.x, rect.center.y, 4.2),
+                Transform::from_xyz(rect.center.x, anchor_y, 4.2),
                 Visibility::default(),
             ))
             .with_children(|parent| {
@@ -3171,13 +3199,15 @@ fn decorate_added_lockdown_gates(
                     },
                     Mesh2d(shared_quad.0.clone()),
                     MeshMaterial2d(beam_mat),
-                    Transform::from_xyz(0.0, 0.0, 0.0)
-                        .with_scale(Vec3::new((size.x * 1.55).max(24.0), size.y, 1.0)),
+                    Transform::from_xyz(0.0, (beam_bottom + beam_top) * 0.5 - anchor_y, 0.0)
+                        .with_scale(beam_size.extend(1.0)),
                     world_layer.clone(),
                 ));
-                // Heavy armored top & bottom emitter pylons with glowing warning bars
+                // Heavy armored emitter pylons with glowing warning bars: one on the deck, one
+                // at the beam's top.
                 for (py_sign, flip_y) in [(-1.0_f32, false), (1.0_f32, true)] {
-                    let cap_y = py_sign * (rect.half_extents.y - 7.0);
+                    let edge_y = if py_sign < 0.0 { beam_bottom } else { beam_top };
+                    let cap_y = edge_y - py_sign * 7.0 - anchor_y;
                     let pylon_sp = if let Some(ref nozzle) = vfx.emitter_nozzle {
                         Sprite {
                             image: nozzle.clone(),

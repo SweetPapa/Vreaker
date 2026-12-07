@@ -77,6 +77,7 @@ mod tests {
     mod enemy_pursuit;
     mod foundry_acts;
     mod level_designer;
+    mod lockdown_seal;
     mod moveset_v2;
     mod playtest_fixes;
     mod readability;

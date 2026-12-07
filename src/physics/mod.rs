@@ -87,6 +87,10 @@ pub struct MovementEvent {
     pub dir: Vec2,
 }
 
+/// Horizontal speed (`px/s`) at which a launched enemy hitting a [`LockdownBarrier`] is KO'd
+/// by the slam; slower knocks bounce off the gate.
+pub const LOCKDOWN_SLAM_KO_SPEED: f32 = 240.0;
+
 /// Message emitted when a high-velocity launched enemy slams into a [`LockdownBarrier`] laser gate,
 /// allowing `EnemiesPlugin` to trigger an explosive Smash instant-KO blast!
 #[derive(Message, Debug, Clone, Copy)]
@@ -1981,7 +1985,7 @@ fn step_hitstun_body(
     if let Some((wall_dir, solid_idx)) = wall_hit {
         let hit_lockdown = solid_lockdown.get(solid_idx).copied().unwrap_or(false);
         let impact_pos = body.position + Vec2::new(wall_dir as f32 * body.half_extents.x, 0.0);
-        if hit_lockdown && !is_player && pre_vx.abs() >= 240.0 {
+        if hit_lockdown && !is_player && pre_vx.abs() >= LOCKDOWN_SLAM_KO_SPEED {
             // Slamming an enemy at high knockback into a Lockdown Laser Gate -> instant KO blast!
             // (Bosses skip instant KO in EnemiesPlugin and cleanly inherit the rebound below.)
             wall_slam_events.write(WallSlamKillEvent {

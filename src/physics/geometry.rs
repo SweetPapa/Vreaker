@@ -1491,6 +1491,10 @@ pub fn resolve_horizontal_solids(
 
 /// Extended horizontal solid resolution also returning the index of the impacted [`SolidRect`]
 /// so Smash wall-bounce & Lockdown Barrier slam-KO physics can distinguish laser gates from stone walls.
+///
+/// The move is swept: a body fast enough to start on one side of a solid and end the step
+/// wholly past the other side (a high-% launch covers 40+ px a tick) is stopped at the face it
+/// hit instead of tunnelling through.
 pub fn resolve_horizontal_solids_indexed(
     prev_x: f32,
     pos: Vec2,
@@ -1509,16 +1513,24 @@ pub fn resolve_horizontal_solids_indexed(
         if body_top <= min.y || body_bottom >= max.y {
             continue;
         }
-        let overlap = (half_extents.x + rect.half_extents.x) - (x - rect.center.x).abs();
-        if overlap <= 0.0 {
-            continue;
-        }
 
         // Only push out horizontally if the body approached from outside the left or right face
         // (small 6px margin allows minor sub-step / moving-platform seam resolution without
         // ever teleporting a body across a wide floor).
         let came_from_left = prev_x + half_extents.x <= min.x + 6.0;
         let came_from_right = prev_x - half_extents.x >= max.x - 6.0;
+
+        let overlap = (half_extents.x + rect.half_extents.x) - (x - rect.center.x).abs();
+        if overlap <= 0.0 {
+            if came_from_left && x - half_extents.x >= max.x {
+                x = min.x - half_extents.x;
+                hit_info = Some((1, idx));
+            } else if came_from_right && x + half_extents.x <= min.x {
+                x = max.x + half_extents.x;
+                hit_info = Some((-1, idx));
+            }
+            continue;
+        }
 
         if came_from_left {
             x = min.x - half_extents.x;

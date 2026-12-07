@@ -152,9 +152,11 @@ class SourceAndCompile(unittest.TestCase):
         self.assertEqual(spawn.center, (8.0, 20.0), "spawn center sits 20 px above the floor top")
 
 
-def rift_entity(at: tuple[int, int], link: int, angle: float, speed: float = 500.0) -> str:
+def rift_entity(at: tuple[int, int], link: int, angle: float, speed: float = 500.0,
+                exit_only: bool | None = None) -> str:
+    extra = "" if exit_only is None else f", exit_only = {'true' if exit_only else 'false'}"
     return (f'[[room.entity]]\ntype = "RiftGate"\nat = [{at[0]}, {at[1]}]\n'
-            f'fields = {{ link_id = {link}, exit_angle_deg = {angle}, exit_speed = {speed} }}\n')
+            f'fields = {{ link_id = {link}, exit_angle_deg = {angle}, exit_speed = {speed}{extra} }}\n')
 
 
 RIFT_ROOM = "\n".join([
@@ -195,6 +197,41 @@ class RiftGates(unittest.TestCase):
         into_floor = level_from([RIFT_ROOM], room_extra=[rift_entity((2, 3), 4, 90.0) + rift_entity((5, 3), 4, -90.0)])
         with self.assertRaises(CompileError):
             compile_level(into_floor)
+
+    def test_an_exit_only_flag_compiles_as_a_bool(self):
+        lvl = level_from([RIFT_ROOM], room_extra=[
+            rift_entity((2, 3), 4, 90.0) + rift_entity((7, 1), 4, 0.0, 300.0, exit_only=True)])
+        flags = sorted(
+            dict((n, (t, v)) for n, t, v in g.fields).get("exit_only", ("Bool", False))
+            for g in compile_level(lvl) if g.ident == "RiftGate"
+        )
+        self.assertEqual(flags, [("Bool", False), ("Bool", True)])
+        bad = level_from([RIFT_ROOM], room_extra=[
+            rift_entity((2, 3), 4, 90.0) + rift_entity((7, 1), 4, 0.0).replace(
+                "exit_speed = 500.0", 'exit_speed = 500.0, exit_only = "yes"')])
+        with self.assertRaises(CompileError) as ctx:
+            compile_level(bad)
+        self.assertIn("Bool", str(ctx.exception))
+
+    def test_a_pair_with_both_gates_exit_only_is_a_compile_error(self):
+        lvl = level_from([RIFT_ROOM], room_extra=[
+            rift_entity((2, 3), 4, 90.0, exit_only=True) + rift_entity((7, 1), 4, 0.0, exit_only=True)])
+        with self.assertRaises(CompileError) as ctx:
+            compile_level(lvl)
+        self.assertIn("neither ever teleports", str(ctx.exception))
+
+    def test_a_one_way_entry_never_fires_levy_out_so_its_exit_is_not_checked(self):
+        # The gate beside the wall aims into it. As the entry of a one-way pair nobody comes out
+        # of it, so that is fine...
+        ok = level_from([RIFT_ROOM], room_extra=[
+            rift_entity((9, 2), 4, 0.0) + rift_entity((2, 3), 4, 90.0, exit_only=True)])
+        self.assertEqual(len([e for e in compile_level(ok) if e.ident == "RiftGate"]), 2)
+        # ...but as the arrival ring it fires Levy into the wall.
+        bad = level_from([RIFT_ROOM], room_extra=[
+            rift_entity((2, 3), 4, 90.0) + rift_entity((9, 2), 4, 0.0, exit_only=True)])
+        with self.assertRaises(CompileError) as ctx:
+            compile_level(bad)
+        self.assertIn("inside", str(ctx.exception))
 
 
 if __name__ == "__main__":

@@ -345,9 +345,12 @@ def build_aegis_prime() -> dict[str, Any]:
         exit_speed: float,
         tag: str,
         radius: float = 24.0,
+        exit_only: bool = False,
     ) -> None:
         """One gate of a pair. `exit_angle_deg` (CCW from +X) and `exit_speed` apply when Levy comes
-        OUT of this gate, i.e. after entering its partner."""
+        OUT of this gate, i.e. after entering its partner. `exit_only` marks the arrival ring of a
+        one-way pair: Levy is fired out of it but touching it never sends him anywhere, so the
+        partner is the only entry (and its own exit settings go unused)."""
         add_entity(
             "RiftGate",
             bevy_point_to_ldtk(x, y, int(round(radius * 2))),
@@ -356,6 +359,7 @@ def build_aegis_prime() -> dict[str, Any]:
                 field_inst("exit_angle_deg", "Float", float(exit_angle_deg), 871),
                 field_inst("exit_speed", "Float", float(exit_speed), 872),
                 field_inst("radius", "Float", float(radius), 873),
+                field_inst("exit_only", "Bool", bool(exit_only), 874),
             ],
             tag,
         )
@@ -426,7 +430,9 @@ def build_aegis_prime() -> dict[str, Any]:
     # 2085 Directorate ruins and an immediate Chrono Bell & Singularity Orb!
     # =========================================================================
     add_entity("PlayerSpawn", bevy_point_to_ldtk(-240, 56, 24), [], "spawn")
-    add_solid(-352, 0, -320, 440, "s1_atrium_left_wall", era="both")
+    # Full height up to the blast ceiling: from the Rift Cache ledge (y = 390) a jump + double jump
+    # cleared the old 440 px top and dropped Levy off the west edge of the stage.
+    add_solid(-352, 0, -320, 820, "s1_atrium_left_wall", era="both")
     # Warm 1700s colonial cobblestone street entry (-320 .. -30, y = 28)
     add_solid(-320, 4, -30, 28, "s1_colonial_cobble_street", era="both")
     add_oneway(-220, 104, -95, 110, "s1_colonial_balcony_1700", era="era1700")
@@ -752,32 +758,50 @@ def build_aegis_prime() -> dict[str, Any]:
     # the Paradox Chamber (3420..4160), the Singularity Vault (9370..10360) or the boss gate.
     # Every exit is checked in open air and simulated to a safe landing by
     # `src/tests/rift_gates.rs`.
+    #
+    # Every pair is ONE-WAY (second playtest: a Plasma Blitz along the rejoin deck clipped the
+    # gate Levy arrives at there and fired him back up to the relic spire). The ENTRY is the
+    # spinning vortex; the EXIT (`exit_only`) is a compact arrival ring he can walk, fall or
+    # dash through without being sent anywhere. Every trip leads east and lands where he can walk
+    # on; the ENTRY's own exit fields are unused.
     # =========================================================================
-    # Pair 1 "Rift Cache" (Sector 1): the first thing behind Levy at the spawn. A sits at the
-    # street's left dead end; B floats high above the colonial balcony (out of jump reach) and
-    # geysers him straight up through a hidden one-way cache ledge holding three Cores. Dropping
-    # back into B returns him to A, which pops him back out onto the street.
-    add_rift_gate(1, -292, 54, 30.0, 300.0, "rift1_a_street_dead_end")
-    add_rift_gate(1, -150, 270, 90.0, 560.0, "rift1_b_cache_geyser")
+    # Pair 1 "Rift Cache" (Sector 1): the first thing behind Levy at the spawn. The entry sits at
+    # the street's left dead end; the exit ring floats high above the colonial balcony (out of
+    # jump reach) and geysers him straight up through a hidden one-way cache ledge holding three
+    # Cores. The way back is on foot: drop through the ledge or walk off its east end to the
+    # street. Without the cache wall, holding left drifted him off the ledge's west end, back
+    # down onto the street and into the entry again, forever.
+    add_rift_gate(1, -292, 54, 30.0, 300.0, "rift1_entry_street_dead_end")
+    add_rift_gate(1, -150, 270, 90.0, 560.0, "rift1_exit_cache_geyser", radius=16.0, exit_only=True)
     add_oneway(-235, 384, -65, 390, "rift1_cache_ledge", era="both")
+    # The cache's west wall: taller than the geyser flight plus a double jump (feet <= ~490) and
+    # than a jump + double jump off the ledge (feet <= ~537), so holding left keeps Levy on the
+    # ledge instead of over the edge and back down into the entry.
+    add_solid(-251, 384, -235, 560, "rift1_cache_wall", era="both")
     add_core(-205, 414, "rift1_cache_core_1")
     add_core(-150, 414, "rift1_cache_core_2")
     add_core(-95, 414, "rift1_cache_core_3")
 
-    # Pair 2 "Rift Express" (Sector 4 fork hub): A hangs over the hub (a jump into it); B is
-    # high in the sky above the R1/R2 gap, out of reach from the rooftops, and fires Levy across
-    # the gap and down into the high route's Strider / Enforcer rooftops. Coming back out of A is
-    # a flat shot onto the slab past the hub: a 45-degree lob gave him time to steer back over
-    # the hub into the sky gap.
-    add_rift_gate(2, 5262, 318, 0.0, 320.0, "rift2_a_fork_hub")
-    add_rift_gate(2, 5545, 700, -10.0, 600.0, "rift2_b_sky_launch")
+    # Pair 2 "Rift Express" (Sector 4 fork hub): the entry hangs over the hub (a jump into it);
+    # the exit ring is high in the sky above the R1/R2 gap, out of reach from the rooftops, and
+    # fires Levy across the gap and down into the high route's Strider / Enforcer rooftops. If he
+    # ever does reach the ring on foot, he just passes through it.
+    add_rift_gate(2, 5262, 318, 0.0, 320.0, "rift2_entry_fork_hub")
+    add_rift_gate(2, 5545, 700, -10.0, 600.0, "rift2_exit_sky_launch", radius=16.0, exit_only=True)
+    # A one-way canopy just over the entry: a jump from the hub still goes up into it, but a
+    # fall from above lands on the canopy, and walking off either end misses the disc. Without
+    # it, steering west out of the sky ring with a double jump dropped Levy straight back into
+    # the entry, again and again.
+    add_oneway(5222, 350, 5302, 356, "rift2_entry_canopy", era="both")
 
-    # Pair 3 "Spire Rift" (Sector 4 -> 5): low-route players can reach Secret Relic #2. A hangs
-    # over the rejoin deck past CP #3; B sits in the gap between rooftop 4 and the relic spire,
-    # below rooftop level, and launches Levy up and over onto the spire. Falling into that gap
-    # sends him back down to A, which hops him back toward CP #3.
-    add_rift_gate(3, 6880, 208, 160.0, 300.0, "rift3_a_rejoin_deck")
-    add_rift_gate(3, 6322, 300, 76.0, 620.0, "rift3_b_spire_launch")
+    # Pair 3 "Spire Rift" (Sector 4 -> 5): the entry sits in the gap between rooftop 4 and the
+    # relic spire, below rooftop level, where a missed jump on the high route (or a walk along
+    # the low route's roof) falls into it; it delivers Levy to the west end of the rejoin deck,
+    # just before CP #3, so the trip never skips the checkpoint. The arrival ring there fires him
+    # gently east along the deck; dashing through it is harmless. (It used to run the other way:
+    # a gate hanging over the deck past CP #3 fired anyone who clipped it back up to the spire.)
+    add_rift_gate(3, 6322, 300, 76.0, 620.0, "rift3_entry_spire_gap")
+    add_rift_gate(3, 6670, 176, 0.0, 150.0, "rift3_exit_rejoin_deck", radius=16.0, exit_only=True)
 
     return {
         "__header__": {

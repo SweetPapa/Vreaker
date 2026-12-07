@@ -31,8 +31,8 @@ pub use geometry::{
     DynamicBossPlatform, DynamicPlatformPhase, ElevatorDeckChild, ElevatorShaft, GravityFlipGate,
     GroundHit, HazardBeamPhase, IceSurface, JumpPad, LightningStrikeHazard, LightningStrikePhase,
     LockdownBarrier, LowGZone, MAX_WALKABLE_SLOPE_COS, MagRail, MovingPlatform, OneWayPlatform,
-    PhaseEra, RIFT_EXIT_CLEARANCE, RIFT_REENTRY_COOLDOWN_SECS, RIFT_TRANSIT_SECS, RiftGate,
-    RiftTransit, RunawaySnowmobile, SingularityWell, SlopeSegment, SnowmobileDismountZone,
+    PhaseEra, RIFT_EXIT_CLEARANCE, RIFT_REENTRY_COOLDOWN_SECS, RIFT_TRANSIT_SECS,
+    RIFT_TWO_WAY_REARM_SECS, RiftGate, RiftGateRole, RiftTransit, RunawaySnowmobile, SingularityWell, SlopeSegment, SnowmobileDismountZone,
     SnowmobileSpawn, SolidRect, SpikeHazard, TemporalPulseZone, TimedHazardBeam,
     TransitHazardPhase, WindZone, WindZonePhase, WorldEra, WorldEraKind,
 };
@@ -315,7 +315,12 @@ pub struct KinematicBody {
     /// The gate this body last came out of. It never re-captures the body while the body is
     /// still leaving it (inside its disc or within the cooldown).
     pub rift_ignore_gate: Option<Entity>,
+    /// Seconds since this body was last fired out of a [`RiftGate`] (huge if it never was).
+    pub rift_since_exit: f32,
 }
+
+/// [`KinematicBody::rift_since_exit`] for a body that has not come out of a gate.
+pub const RIFT_SINCE_EXIT_NEVER: f32 = 1.0e6;
 
 impl Default for KinematicBody {
     fn default() -> Self {
@@ -350,6 +355,7 @@ impl Default for KinematicBody {
             rift_transit: None,
             rift_cooldown: 0.0,
             rift_ignore_gate: None,
+            rift_since_exit: RIFT_SINCE_EXIT_NEVER,
         }
     }
 }
@@ -552,6 +558,7 @@ fn reset_stage4_physics_on_restart_or_switch(
             body.rift_transit = None;
             body.rift_cooldown = 0.0;
             body.rift_ignore_gate = None;
+            body.rift_since_exit = RIFT_SINCE_EXIT_NEVER;
         }
     }
 }
@@ -1478,14 +1485,53 @@ fn advance_stage4_temporal_and_gravity_fields(
     }
 }
 
+/// Whether a body is mid-dash: a Plasma Blitz / Volt Blink, an air dodge or a ground roll.
+fn is_dashing(
+    attack: Option<&AttackState>,
+    air_dodge: Option<&AirDodgeState>,
+    ground_dodge: Option<&GroundDodgeState>,
+) -> bool {
+    attack.is_some_and(|a| {
+        a.active_move == Some(crate::combat::AttackKind::SideSpecial) && a.active_timer > 0.0
+    }) || air_dodge.is_some_and(|d| d.active_timer > 0.0)
+        || ground_dodge.is_some_and(GroundDodgeState::is_active)
+}
+
+/// Whether touching `gate`, whose role in its pair is `role`, pulls the body in this tick.
+/// - The arrival ring of a one-way pair ([`RiftGateRole::Exit`]) never does, nor does a gate
+///   without a usable partner.
+/// - A one-way entry does as soon as the body's collider touches its disc.
+/// - A two-way gate wants a deliberate entry: the body's center must be inside the disc, it must
+///   not be moving away from the gate's center, and it must not be mid-dash, so grazing the rim
+///   or blitzing through it does nothing.
+fn rift_gate_takes(gate: &RiftGate, role: RiftGateRole, body: &KinematicBody, dashing: bool) -> bool {
+    if !gate.overlaps(body.position, body.half_extents) {
+        return false;
+    }
+    match role {
+        RiftGateRole::Entry => true,
+        RiftGateRole::TwoWay => {
+            let to_center = gate.center - body.position;
+            to_center.length_squared() <= gate.radius * gate.radius
+                && body.velocity.dot(to_center) >= 0.0
+                && !dashing
+        }
+        RiftGateRole::Exit | RiftGateRole::Inert => false,
+    }
+}
+
 /// Paired [`RiftGate`] portals, deterministic at 60 Hz:
-/// - Levy (bodies with [`PlayerIntent`] only) touching a gate that has a partner is pulled in,
-///   unless he is in hitstun, respawning, riding the snowmobile, or still on re-entry cooldown.
+/// - Levy (bodies with [`PlayerIntent`] only) touching a gate that can take him (see
+///   [`rift_gate_takes`]) is pulled in, unless he is in hitstun, respawning, riding the
+///   snowmobile, or still on re-entry cooldown. A stun stops the pull, so a knockback never
+///   flings him through a portal; once the pull has him, the rift's i-frames beat any hit.
 /// - For [`RIFT_TRANSIT_SECS`] he is held inside it (no gravity, no input), drawn to its center.
 /// - He is then placed just outside the partner gate along its exit direction and launched at
-///   its exit speed, airborne with his double jump refreshed. For
-///   [`RIFT_REENTRY_COOLDOWN_SECS`] no gate captures him, and the gate he left never does until
-///   he has cleared it, so a pair can't bounce him back and forth.
+///   its exit speed, airborne with his double jump refreshed, facing the way he is fired (away
+///   from the gate he entered when fired straight up, and always away from it for a two-way
+///   pair). For [`RIFT_REENTRY_COOLDOWN_SECS`] ([`RIFT_TWO_WAY_REARM_SECS`] after a two-way trip)
+///   no gate captures him, and the gate he left never does until he has cleared it, so a pair
+///   can't bounce him back and forth.
 #[allow(clippy::type_complexity)]
 fn step_rift_gates(
     mut commands: Commands,
@@ -1506,6 +1552,11 @@ fn step_rift_gates(
                 Option<&PlayerRespawnState>,
                 Option<&crate::combat::Invulnerable>,
             ),
+            (
+                Option<&AttackState>,
+                Option<&AirDodgeState>,
+                Option<&GroundDodgeState>,
+            ),
         ),
         Without<BreakableWall>,
     >,
@@ -1519,8 +1570,15 @@ fn step_rift_gates(
     let mut gates: Vec<(Entity, RiftGate)> = gates_q.iter().map(|(e, g)| (e, *g)).collect();
     gates.sort_by_key(|&(e, _)| e);
 
-    for (entity, mut body, mut tf, is_player, rider, (hitstop, hitstun, respawn, invuln)) in
-        &mut bodies
+    for (
+        entity,
+        mut body,
+        mut tf,
+        is_player,
+        rider,
+        (hitstop, hitstun, respawn, invuln),
+        (attack, air_dodge, ground_dodge),
+    ) in &mut bodies
     {
         if !is_player {
             continue;
@@ -1534,6 +1592,7 @@ fn step_rift_gates(
             continue;
         }
         body.rift_cooldown = (body.rift_cooldown - dt).max(0.0);
+        body.rift_since_exit = (body.rift_since_exit + dt).min(RIFT_SINCE_EXIT_NEVER);
 
         if let Some(mut transit) = body.rift_transit {
             if !gates.iter().any(|&(e, _)| e == transit.exit_gate) {
@@ -1544,6 +1603,9 @@ fn step_rift_gates(
             transit.elapsed += dt;
             if transit.elapsed + 1e-4 >= RIFT_TRANSIT_SECS {
                 let exit = transit.exit;
+                // A one-way pair comes out of its `exit_only` gate; anything else is two-way
+                // (the gate he went into could take him, so it is never the exit-only one).
+                let two_way = !exit.exit_only;
                 let mut pos = exit.exit_position(body.half_extents);
                 let solids: Vec<SolidRect> = solids_q
                     .iter()
@@ -1569,12 +1631,22 @@ fn step_rift_gates(
                 body.ground_normal = Vec2::new(0.0, body.gravity_sign.signum());
                 body.visual_angle = 0.0;
                 body.air_jumps_remaining = 1;
-                if exit.exit_dir.x.abs() > 0.1 {
+                let away_from_entry = exit.center.x - transit.entry_center.x;
+                if two_way && away_from_entry.abs() > 1.0 {
+                    body.facing = away_from_entry.signum();
+                } else if exit.exit_dir.x.abs() > 0.1 {
                     body.facing = exit.exit_dir.x.signum();
+                } else if away_from_entry.abs() > 1.0 {
+                    body.facing = away_from_entry.signum();
                 }
                 body.rift_transit = None;
-                body.rift_cooldown = RIFT_REENTRY_COOLDOWN_SECS;
+                body.rift_cooldown = if two_way {
+                    RIFT_TWO_WAY_REARM_SECS
+                } else {
+                    RIFT_REENTRY_COOLDOWN_SECS
+                };
                 body.rift_ignore_gate = Some(transit.exit_gate);
+                body.rift_since_exit = 0.0;
                 movement_events.write(MovementEvent {
                     entity,
                     kind: MovementFxKind::RiftExit,
@@ -1614,14 +1686,13 @@ fn step_rift_gates(
         if !can_enter {
             continue;
         }
+        let dashing = is_dashing(attack, air_dodge, ground_dodge);
 
-        // The closest touching gate that has a partner pulls him in.
+        // The closest gate that takes him pulls him in.
         let mut capture: Option<(RiftGate, Entity, RiftGate)> = None;
         let mut best_dist = f32::INFINITY;
         for &(gate_e, gate) in &gates {
-            if Some(gate_e) == body.rift_ignore_gate
-                || !gate.overlaps(body.position, body.half_extents)
-            {
+            if Some(gate_e) == body.rift_ignore_gate {
                 continue;
             }
             let Some(&(partner_e, partner)) = gates
@@ -1630,6 +1701,9 @@ fn step_rift_gates(
             else {
                 continue;
             };
+            if !rift_gate_takes(&gate, gate.role(Some(&partner)), &body, dashing) {
+                continue;
+            }
             let dist = gate.center.distance_squared(body.position);
             if dist < best_dist {
                 best_dist = dist;

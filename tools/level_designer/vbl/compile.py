@@ -168,14 +168,22 @@ def rift_exit_position(e: WorldEntity) -> tuple[float, float]:
 
 
 def check_rift_gates(level: S.Level, ents: list[WorldEntity]) -> None:
-    """RiftGates come in pairs (two per `link_id`), and both gates and the points Levy is fired
-    out at must be in open air, not inside solid tiles."""
+    """RiftGates come in pairs (two per `link_id`), both gates must be in open air, and so must
+    the point Levy is fired out at from every gate he can come out of.
+
+    A pair is two-way by default. Marking one gate `exit_only` makes the pair one-way: the other
+    gate is the entry (it teleports, but nobody comes out of it, so its exit point is never
+    used) and the `exit_only` gate is the arrival ring (it never teleports). Both gates of a
+    pair `exit_only` is an error: neither would ever teleport."""
     by_link: dict[int, list[WorldEntity]] = defaultdict(list)
     for e in ents:
         if e.ident == "RiftGate":
             link = {name: value for name, _, value in e.fields}.get("link_id", 0)
             by_link[int(link)].append(e)
     hx, hy = player_half_extents()
+
+    def exit_only(g: WorldEntity) -> bool:
+        return bool({name: value for name, _, value in g.fields}.get("exit_only", False))
 
     def blocked(x0: float, y0: float, x1: float, y1: float) -> bool:
         for c in range(math.floor(x0 / TILE), math.floor((x1 - 1e-3) / TILE) + 1):
@@ -189,10 +197,19 @@ def check_rift_gates(level: S.Level, ents: list[WorldEntity]) -> None:
             tags = ", ".join(g.tag for g in gates)
             raise CompileError(f"RiftGate link_id {link} has {len(gates)} gate(s) ({tags}); "
                                f"every link_id needs exactly two")
+        if all(exit_only(g) for g in gates):
+            raise CompileError(
+                f"RiftGate link_id {link}: both gates ({gates[0].tag}, {gates[1].tag}) are "
+                f"`exit_only`, so neither ever teleports; clear it on the entry"
+            )
+        one_way = any(exit_only(g) for g in gates)
         for g in gates:
             cx, cy = g.center
             if blocked(cx - 1, cy - 1, cx + 1, cy + 1):
                 raise CompileError(f"RiftGate {g.tag} (link {link}) is buried in a solid tile at {g.center}")
+            if one_way and not exit_only(g):
+                # The entry of a one-way pair: Levy never comes out of it.
+                continue
             ex, ey = rift_exit_position(g)
             if blocked(ex - hx, ey - hy, ex + hx, ey + hy):
                 raise CompileError(

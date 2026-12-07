@@ -1035,7 +1035,7 @@
               "__identifier": "SolidBlock",
               "__grid": [
                 0,
-                33
+                10
               ],
               "__pivot": [
                 0.0,
@@ -1045,14 +1045,14 @@
               "__tile": null,
               "__smartColor": "#F5F2EB",
               "__worldX": 8,
-              "__worldY": 540,
+              "__worldY": 160,
               "iid": "5cf38274-2200-5909-bf63-5fb97c15c718",
               "width": 32,
-              "height": 440,
+              "height": 820,
               "defUid": 2,
               "px": [
                 8,
-                540
+                160
               ],
               "fieldInstances": []
             },
@@ -7696,7 +7696,7 @@
               "__smartColor": "#FBBF24",
               "__worldX": 44,
               "__worldY": 902,
-              "iid": "73c815aa-4834-5ec7-b516-7dc0c163fa7c",
+              "iid": "5f8d036e-ac69-5175-89bb-28cff6748538",
               "width": 48,
               "height": 48,
               "defUid": 25,
@@ -7736,14 +7736,22 @@
                   "__tile": null,
                   "defUid": 873,
                   "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_only",
+                  "__type": "Bool",
+                  "__value": false,
+                  "__tile": null,
+                  "defUid": 874,
+                  "realEditorValues": []
                 }
               ]
             },
             {
               "__identifier": "RiftGate",
               "__grid": [
-                11,
-                42
+                12,
+                43
               ],
               "__pivot": [
                 0.0,
@@ -7752,15 +7760,15 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#FBBF24",
-              "__worldX": 186,
-              "__worldY": 686,
-              "iid": "a06f6474-5615-5821-a0a0-877d92f40adb",
-              "width": 48,
-              "height": 48,
+              "__worldX": 194,
+              "__worldY": 694,
+              "iid": "317fc5e9-8e86-5a58-8226-6e2335e102f3",
+              "width": 32,
+              "height": 32,
               "defUid": 25,
               "px": [
-                186,
-                686
+                194,
+                694
               ],
               "fieldInstances": [
                 {
@@ -7790,9 +7798,17 @@
                 {
                   "__identifier": "radius",
                   "__type": "Float",
-                  "__value": 24.0,
+                  "__value": 16.0,
                   "__tile": null,
                   "defUid": 873,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_only",
+                  "__type": "Bool",
+                  "__value": true,
+                  "__tile": null,
+                  "defUid": 874,
                   "realEditorValues": []
                 }
               ]
@@ -7823,6 +7839,31 @@
               "fieldInstances": []
             },
             {
+              "__identifier": "SolidBlock",
+              "__grid": [
+                6,
+                26
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#F5F2EB",
+              "__worldX": 109,
+              "__worldY": 420,
+              "iid": "a4a2ea64-c36d-594f-90d0-d3ce56a829cc",
+              "width": 16,
+              "height": 176,
+              "defUid": 2,
+              "px": [
+                109,
+                420
+              ],
+              "fieldInstances": []
+            },
+            {
               "__identifier": "Collectible",
               "__grid": [
                 9,
@@ -7837,7 +7878,7 @@
               "__smartColor": "#FDE047",
               "__worldX": 147,
               "__worldY": 558,
-              "iid": "1175b599-68e4-5f4a-bf24-95a802296f81",
+              "iid": "2dda0b61-cff4-5e60-b4a6-f72a50a85292",
               "width": 16,
               "height": 16,
               "defUid": 13,
@@ -7871,7 +7912,7 @@
               "__smartColor": "#FDE047",
               "__worldX": 202,
               "__worldY": 558,
-              "iid": "8b49c79d-1a5b-5ccf-b6ce-3361319d3b77",
+              "iid": "7b3be596-e14b-5fe5-a7fd-567d70323f69",
               "width": 16,
               "height": 16,
               "defUid": 13,
@@ -7905,7 +7946,7 @@
               "__smartColor": "#FDE047",
               "__worldX": 257,
               "__worldY": 558,
-              "iid": "1b9a6937-60a0-5599-964b-5c9467b90e55",
+              "iid": "3e622039-651e-5c3a-9096-b7cf6b55cc9d",
               "width": 16,
               "height": 16,
               "defUid": 13,
@@ -7939,7 +7980,7 @@
               "__smartColor": "#FBBF24",
               "__worldX": 5598,
               "__worldY": 638,
-              "iid": "08cd7ea9-3e0c-565a-812c-1d31be907065",
+              "iid": "1266e8e8-5dcc-5175-b8c0-ef1470f841a3",
               "width": 48,
               "height": 48,
               "defUid": 25,
@@ -7979,13 +8020,21 @@
                   "__tile": null,
                   "defUid": 873,
                   "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_only",
+                  "__type": "Bool",
+                  "__value": false,
+                  "__tile": null,
+                  "defUid": 874,
+                  "realEditorValues": []
                 }
               ]
             },
             {
               "__identifier": "RiftGate",
               "__grid": [
-                367,
+                368,
                 16
               ],
               "__pivot": [
@@ -7995,15 +8044,15 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#FBBF24",
-              "__worldX": 5881,
-              "__worldY": 256,
-              "iid": "cce99fee-2a95-5d7e-9eda-3a02fbde248c",
-              "width": 48,
-              "height": 48,
+              "__worldX": 5889,
+              "__worldY": 264,
+              "iid": "8c1566b3-ce9e-5643-ab2d-c778bc838263",
+              "width": 32,
+              "height": 32,
               "defUid": 25,
               "px": [
-                5881,
-                256
+                5889,
+                264
               ],
               "fieldInstances": [
                 {
@@ -8033,18 +8082,26 @@
                 {
                   "__identifier": "radius",
                   "__type": "Float",
-                  "__value": 24.0,
+                  "__value": 16.0,
                   "__tile": null,
                   "defUid": 873,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_only",
+                  "__type": "Bool",
+                  "__value": true,
+                  "__tile": null,
+                  "defUid": 874,
                   "realEditorValues": []
                 }
               ]
             },
             {
-              "__identifier": "RiftGate",
+              "__identifier": "OneWayPlatform",
               "__grid": [
-                451,
-                46
+                348,
+                39
               ],
               "__pivot": [
                 0.0,
@@ -8052,51 +8109,18 @@
               ],
               "__tags": [],
               "__tile": null,
-              "__smartColor": "#FBBF24",
-              "__worldX": 7216,
-              "__worldY": 748,
-              "iid": "2adc726c-4b32-5b37-8472-78b58cc24ca1",
-              "width": 48,
-              "height": 48,
-              "defUid": 25,
+              "__smartColor": "#FACC15",
+              "__worldX": 5582,
+              "__worldY": 624,
+              "iid": "1e3f84b3-8331-5915-9951-c045778971ac",
+              "width": 80,
+              "height": 6,
+              "defUid": 16,
               "px": [
-                7216,
-                748
+                5582,
+                624
               ],
-              "fieldInstances": [
-                {
-                  "__identifier": "link_id",
-                  "__type": "Int",
-                  "__value": 3,
-                  "__tile": null,
-                  "defUid": 870,
-                  "realEditorValues": []
-                },
-                {
-                  "__identifier": "exit_angle_deg",
-                  "__type": "Float",
-                  "__value": 160.0,
-                  "__tile": null,
-                  "defUid": 871,
-                  "realEditorValues": []
-                },
-                {
-                  "__identifier": "exit_speed",
-                  "__type": "Float",
-                  "__value": 300.0,
-                  "__tile": null,
-                  "defUid": 872,
-                  "realEditorValues": []
-                },
-                {
-                  "__identifier": "radius",
-                  "__type": "Float",
-                  "__value": 24.0,
-                  "__tile": null,
-                  "defUid": 873,
-                  "realEditorValues": []
-                }
-              ]
+              "fieldInstances": []
             },
             {
               "__identifier": "RiftGate",
@@ -8113,7 +8137,7 @@
               "__smartColor": "#FBBF24",
               "__worldX": 6658,
               "__worldY": 656,
-              "iid": "186071b1-3370-525d-ba3c-bf8e8c04eac7",
+              "iid": "40daba79-3c1e-5018-9a22-aeb6d1e6a8fd",
               "width": 48,
               "height": 48,
               "defUid": 25,
@@ -8152,6 +8176,80 @@
                   "__value": 24.0,
                   "__tile": null,
                   "defUid": 873,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_only",
+                  "__type": "Bool",
+                  "__value": false,
+                  "__tile": null,
+                  "defUid": 874,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
+              "__identifier": "RiftGate",
+              "__grid": [
+                438,
+                49
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FBBF24",
+              "__worldX": 7014,
+              "__worldY": 788,
+              "iid": "d40c0d4e-c621-50f6-8107-3bfd9cadb4e9",
+              "width": 32,
+              "height": 32,
+              "defUid": 25,
+              "px": [
+                7014,
+                788
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "link_id",
+                  "__type": "Int",
+                  "__value": 3,
+                  "__tile": null,
+                  "defUid": 870,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_angle_deg",
+                  "__type": "Float",
+                  "__value": 0.0,
+                  "__tile": null,
+                  "defUid": 871,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_speed",
+                  "__type": "Float",
+                  "__value": 150.0,
+                  "__tile": null,
+                  "defUid": 872,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "radius",
+                  "__type": "Float",
+                  "__value": 16.0,
+                  "__tile": null,
+                  "defUid": 873,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "exit_only",
+                  "__type": "Bool",
+                  "__value": true,
+                  "__tile": null,
+                  "defUid": 874,
                   "realEditorValues": []
                 }
               ]

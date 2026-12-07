@@ -99,6 +99,19 @@ pub mod rift {
         Vec4::new(0.45, 4.6, 5.8, 1.0),
         Vec4::new(5.6, 4.4, 1.2, 1.0),
     ];
+
+    /// The arrival ring of a one-way pair (the `exit_only` gate): a compact, hollow, still mint
+    /// receptor ring with no swirl, no core and no gold, so it never reads as a portal that will
+    /// take Levy anywhere.
+    pub const EXIT_RING: Vec4 = Vec4::new(0.85, 5.2, 2.5, 1.0);
+    /// Thin inner ring of the arrival ring.
+    pub const EXIT_RING_INNER: Vec4 = Vec4::new(2.2, 5.4, 4.0, 0.7);
+    /// Arrival ring while Levy is fired out of it.
+    pub const EXIT_RING_FLASH: Vec4 = Vec4::new(4.2, 6.4, 5.0, 1.0);
+    /// Chevrons marching out of the arrival ring along its launch direction.
+    pub const EXIT_CHEVRON: Vec4 = Vec4::new(1.3, 5.4, 2.8, 1.0);
+    /// 2D point light of the arrival ring (dimmer than an entry's).
+    pub const EXIT_LIGHT: Vec4 = Vec4::new(0.35, 1.0, 0.6, 1.0);
 }
 
 /// Levy's Core Diamond **Singularity Nova** palette (player attack: stays orange / gold).

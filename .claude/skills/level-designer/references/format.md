@@ -117,6 +117,31 @@ fields = { gravity_scale = 0.5 }
 Field names and types are checked against `hydrate_ldtk_entities` in `src/level/mod.rs`, so a
 typo is a compile error that lists the fields the loader actually reads.
 
+With `at`, `size` may also be `[width, height]` in px, for a box that must not snap to whole
+tiles (still centred on the tile).
+
+#### Lifts (`ElevatorShaft`)
+
+The entity is the deck (width 220 px or more), with its top where the ride starts; `end_y` is
+the world y its top stops at, so make it the landing's floor top. Levy rides when he stands on
+it. `title`, `wave1` and `wave2` give the ride its own banner and riders (archetype keys separated
+by commas, up to three a wave, boarding at 16 % and 56 % of the climb); without them it plays the
+Orbital Spire's ambush. Falling off resets an unfinished lift to its dock. The reach solver
+carries the route from the dock to the top, but not the fight.
+
+Leave **16 px** between the deck's edge and a landing beside its stop (size the deck in px with
+`at` and `size`): Levy standing on the deck's tip then clears the landing's underside on the way
+up, and his feet still bridge the gap at the top. Wider gaps drop a creeping player into the
+shaft; narrower ones catch a rider's head. `levels/foundry_act2.toml` room 7 is the example.
+
+```toml
+[[room.entity]]
+type = "ElevatorShaft"
+at = [12, 36]
+size = [272, 16]
+fields = { shaft_id = 1, end_y = 448.0, speed = 20.0, title = "CORE LIFT", wave1 = "light,light", wave2 = "heavy,assassin,light" }
+```
+
 #### Rift Gate pairs
 
 Two `RiftGate`s with the same `link_id` form a portal pair: touching one pulls Levy in (0.2 s)

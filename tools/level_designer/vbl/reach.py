@@ -17,7 +17,7 @@ from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 
 from . import source as S
-from .compile import slope_chains
+from .compile import entity_box_size, slope_chains
 from .engine import TILE, metrics
 
 WALK, JUMP, HARD_JUMP, DOUBLE_JUMP, WALL_CLIMB, SPRINT_JUMP, SKILL_JUMP = range(7)
@@ -231,9 +231,60 @@ def _wall_climbs(grid: Grid, nodes, a) -> list[tuple[tuple[int, int], int]]:
     return out
 
 
+# Mirrors the loader's ElevatorShaft defaults in `src/level/mod.rs`.
+LIFT_MIN_DECK_W = 220.0
+LIFT_DEFAULT_RISE = 340.0
+
+
+def lift_decks(level: S.Level) -> list[dict]:
+    """Every `ElevatorShaft` the level places: the deck's columns, the row its top starts at and
+    the row it stops at (node rows, so feet on the deck stand at `row * TILE`)."""
+    decks = []
+    for room in level.rooms:
+        for spec in room.entities:
+            if spec.get("type") != "ElevatorShaft":
+                continue
+            if "rect" in spec:
+                lc0, lr0, lc1, lr1 = spec["rect"]
+                (wc0, wr_top), (wc1, _wr_bot) = room.world(lc0, lr0), room.world(lc1, lr1)
+                start_y = (wr_top + 1) * TILE
+                cx = (wc0 * TILE + (wc1 + 1) * TILE) / 2
+                width = (wc1 + 1 - wc0) * TILE
+            elif "at" in spec:
+                wc, wr = room.world(*spec["at"])
+                width, height = entity_box_size(spec, TILE)
+                cx = wc * TILE + TILE / 2
+                start_y = wr * TILE + TILE / 2 + height / 2
+            else:
+                continue
+            end_y = float(spec.get("fields", {}).get("end_y", start_y + LIFT_DEFAULT_RISE))
+            half = max(width, LIFT_MIN_DECK_W) / 2
+            cols = [c for c in range(math.floor((cx - half) / TILE), math.ceil((cx + half) / TILE))
+                    if cx - half <= c * TILE + TILE / 2 <= cx + half]
+            decks.append({"room": room.index, "cols": cols,
+                          "start": round(start_y / TILE), "end": round(end_y / TILE)})
+    return decks
+
+
+def _add_lift_nodes(grid: Grid, nodes: dict[tuple[int, int], int]) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+    """Adds standing spots on each lift's deck at its dock and at the top of its climb, and
+    returns the (dock, top) pairs a ride connects. The deck is an entity, not a tile, so the
+    surface scan can't see it; it does stay at the top once ridden."""
+    rides = []
+    for deck in lift_decks(grid.level):
+        for c in deck["cols"]:
+            a, b = (c, deck["start"]), (c, deck["end"])
+            if grid.clear(*a) and grid.clear(*b):
+                nodes.setdefault(a, deck["room"])
+                nodes.setdefault(b, deck["room"])
+                rides.append((a, b))
+    return rides
+
+
 def build_graph(level: S.Level, breakables_solid: bool = True) -> ReachResult:
     grid = Grid(level, breakables_solid)
     nodes, slope_nodes = _surface_nodes(grid)
+    rides = _add_lift_nodes(grid, nodes)
     by_col: dict[int, list[int]] = {}
     for (c, r) in nodes:
         by_col.setdefault(c, []).append(r)
@@ -265,6 +316,9 @@ def build_graph(level: S.Level, breakables_solid: bool = True) -> ReachResult:
                     edges[a].append(Edge(a, b, cls))
         for b, cls in _wall_climbs(grid, nodes, a):
             edges[a].append(Edge(a, b, cls))
+    # Riding a lift: stand on its deck at the dock and it carries you to the top.
+    for a, b in rides:
+        edges[a].append(Edge(a, b, WALK))
 
     spawn = next((p for p, t in level.tiles.items() if t.kind == S.SPAWN), None)
     start = None

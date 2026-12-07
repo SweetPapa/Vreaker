@@ -201,6 +201,17 @@ def check_rift_gates(level: S.Level, ents: list[WorldEntity]) -> None:
                 )
 
 
+def entity_box_size(spec: dict, default: float) -> tuple[float, float]:
+    """Width and height (px) of a `[[room.entity]]` placed with `at`: `size` is a side, or
+    `[width, height]` for a box that isn't square (a lift deck sized to clear its landing)."""
+    size = spec.get("size", default)
+    if isinstance(size, (list, tuple)):
+        if len(size) != 2:
+            raise CompileError(f"entity {spec.get('type')}: `size` is a number or [width, height]")
+        return float(size[0]), float(size[1])
+    return float(size), float(size)
+
+
 def compile_level(level: S.Level) -> list[WorldEntity]:
     ents: list[WorldEntity] = []
     frame = ldtk_frame()
@@ -311,9 +322,9 @@ def compile_level(level: S.Level) -> list[WorldEntity]:
                 if ident == "RiftGate":
                     radius = spec.get("fields", {}).get("radius", rift_gate_rules().default_radius)
                     default_size = 2 * float(radius)
-                size = float(spec.get("size", default_size))
+                w, h = entity_box_size(spec, default_size)
                 cx, cy = wc * TILE + TILE / 2, wr * TILE + TILE / 2
-                rect = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
+                rect = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
             else:
                 raise CompileError(f"{where}: [[room.entity]] {ident} needs `rect` or `at`")
             add(ident, rect, dict(spec.get("fields", {})), f"r{room.index}_e{j}", where)

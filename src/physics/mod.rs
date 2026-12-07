@@ -29,12 +29,12 @@ pub use geometry::{
     ArenaTransitHazard, BoostPad, BreakableWall, CeilingSlab, CheckpointBeacon, ChronoBell,
     CollectibleItem, CollectibleKind, CollapsingPlatform, CollapsingPlatformState,
     DynamicBossPlatform, DynamicPlatformPhase, ElevatorDeckChild, ElevatorShaft, GravityFlipGate,
-    GroundHit, HazardBeamPhase, IceSurface, JumpPad, LightningStrikeHazard, LightningStrikePhase,
-    LockdownBarrier, LowGZone, MAX_WALKABLE_SLOPE_COS, MagRail, MovingPlatform, OneWayPlatform,
-    PhaseEra, RIFT_EXIT_CLEARANCE, RIFT_REENTRY_COOLDOWN_SECS, RIFT_TRANSIT_SECS, RiftGate,
-    RiftTransit, RunawaySnowmobile, SingularityWell, SlopeSegment, SnowmobileDismountZone,
-    SnowmobileSpawn, SolidRect, SpikeHazard, TemporalPulseZone, TimedHazardBeam,
-    TransitHazardPhase, WindZone, WindZonePhase, WorldEra, WorldEraKind,
+    GroundHit, HazardBeamPhase, IceSurface, JumpPad, LIFT_SHELF_WIDTH, LightningStrikeHazard,
+    LightningStrikePhase, LockdownBarrier, LowGZone, MAX_WALKABLE_SLOPE_COS, MagRail,
+    MovingPlatform, OneWayPlatform, PhaseEra, RIFT_EXIT_CLEARANCE, RIFT_REENTRY_COOLDOWN_SECS,
+    RIFT_TRANSIT_SECS, RiftGate, RiftTransit, RunawaySnowmobile, SingularityWell, SlopeSegment,
+    SnowmobileDismountZone, SnowmobileSpawn, SolidRect, SpikeHazard, TemporalPulseZone,
+    TimedHazardBeam, TransitHazardPhase, WindZone, WindZonePhase, WorldEra, WorldEraKind,
 };
 pub use loop_spline::{LoopSpline, SplineSample};
 

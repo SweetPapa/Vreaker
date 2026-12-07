@@ -14,6 +14,18 @@ use crate::state::{
     AppState, CAMPAIGN_ORDER, CampaignState, StageId, StageRestartEvent, StageSwitchEvent,
 };
 
+/// The beats levels place with `StoryTrigger` entities, by the id in the trigger's `beat` field.
+const LEVEL_PLACED_BEATS: [(&str, StoryBeat); 8] = [
+    ("prologue_broadcast", StoryBeat::PrologueBroadcast),
+    ("prologue_mina_roof", StoryBeat::PrologueMinaRoof),
+    ("foundry1_intro", StoryBeat::Foundry1Intro),
+    ("foundry1_overlook", StoryBeat::Foundry1Overlook),
+    ("foundry1_foreman", StoryBeat::Foundry1ForemanDoor),
+    ("foundry2_lift", StoryBeat::Foundry2Lift),
+    ("foundry2_gallery", StoryBeat::Foundry2Gallery),
+    ("foundry2_throne", StoryBeat::Foundry2Throne),
+];
+
 /// How long (`seconds`) a boss-intro line stays up before Jump / Attack / Enter can advance it.
 pub const BOSS_LINE_MIN_READ_SECS: f32 = 1.6;
 
@@ -105,11 +117,14 @@ pub enum StoryBeat {
     Foundry1Relic2Letter,
     Foundry1Relic3Doll,
     Foundry1Cleared,
+    Foundry2Lift,
+    Foundry2Gallery,
+    Foundry2Throne,
 }
 
 impl StoryBeat {
     /// Every beat, for looking one up by its saved id.
-    pub const ALL: [StoryBeat; 39] = [
+    pub const ALL: [StoryBeat; 42] = [
         StoryBeat::Stage1Intro,
         StoryBeat::Relic1Compass,
         StoryBeat::Relic2Portrait,
@@ -149,6 +164,9 @@ impl StoryBeat {
         StoryBeat::Foundry1Relic2Letter,
         StoryBeat::Foundry1Relic3Doll,
         StoryBeat::Foundry1Cleared,
+        StoryBeat::Foundry2Lift,
+        StoryBeat::Foundry2Gallery,
+        StoryBeat::Foundry2Throne,
     ];
 
     /// The id this beat is saved under in the Dispatch Log.
@@ -195,14 +213,16 @@ impl StoryBeat {
 
     /// Beats a level can place with a `StoryTrigger` entity, by the id in its `beat` field.
     pub fn from_trigger_id(id: &str) -> Option<StoryBeat> {
-        match id.trim() {
-            "prologue_broadcast" => Some(StoryBeat::PrologueBroadcast),
-            "prologue_mina_roof" => Some(StoryBeat::PrologueMinaRoof),
-            "foundry1_intro" => Some(StoryBeat::Foundry1Intro),
-            "foundry1_overlook" => Some(StoryBeat::Foundry1Overlook),
-            "foundry1_foreman" => Some(StoryBeat::Foundry1ForemanDoor),
-            _ => None,
-        }
+        let id = id.trim();
+        LEVEL_PLACED_BEATS
+            .iter()
+            .find(|(key, _)| *key == id)
+            .map(|&(_, beat)| beat)
+    }
+
+    /// Whether a level places this beat with a `StoryTrigger` (see [`Self::from_trigger_id`]).
+    pub fn is_level_placed(self) -> bool {
+        LEVEL_PLACED_BEATS.iter().any(|&(_, beat)| beat == self)
     }
 
     /// The save key ([`crate::state::ActMeta::id`]) of the act this beat belongs to, for beats
@@ -323,6 +343,11 @@ pub fn backfill_heard_dispatches(campaign: &mut CampaignState) {
         for &beat in beats_for_stage(stage) {
             // Acts added after a save was made were never played on it.
             if beat.act_id().is_some_and(|act| !campaign.is_act_cleared(act)) {
+                continue;
+            }
+            // Nor were the story triggers of levels designed since: a beat a level places is
+            // logged when Levy walks into it.
+            if beat.is_level_placed() {
                 continue;
             }
             let heard = match (beat.relic_slot(), beat.act_keepsake()) {
@@ -747,6 +772,42 @@ pub fn script_for_beat(beat: StoryBeat) -> &'static [DialogueLine] {
                 speaker: SpeakerId::Levy,
                 text: "One furnace at a time.",
                 duration_secs: 2.6,
+            },
+        ],
+        StoryBeat::Foundry2Lift => &[
+            DialogueLine {
+                speaker: SpeakerId::Barnaby,
+                text: "That freight lift runs straight up the core to the crown furnace. The Iron Legion rides it too.",
+                duration_secs: 5.2,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Then they can get off at any floor they like. Quickest way down is over the side.",
+                duration_secs: 4.6,
+            },
+        ],
+        StoryBeat::Foundry2Gallery => &[
+            DialogueLine {
+                speaker: SpeakerId::Mina,
+                text: "You're above the slag line. Vulcanus keeps the Forge Diamond in his chest, two floors up.",
+                duration_secs: 5.2,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "In his chest. Course he does.",
+                duration_secs: 2.8,
+            },
+        ],
+        StoryBeat::Foundry2Throne => &[
+            DialogueLine {
+                speaker: SpeakerId::Barnaby,
+                text: "Core temperature is off my scale, and my scale is very optimistic. Full repair now, Levy.",
+                duration_secs: 5.0,
+            },
+            DialogueLine {
+                speaker: SpeakerId::Levy,
+                text: "Patch the dents, Barnaby. I'm going to collect some new ones.",
+                duration_secs: 3.6,
             },
         ],
         StoryBeat::PrologueCleared => &[

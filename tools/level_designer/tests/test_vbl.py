@@ -197,5 +197,45 @@ class RiftGates(unittest.TestCase):
             compile_level(into_floor)
 
 
+
+def lift_room(with_lift: bool) -> S.Level:
+    """A dock at the bottom left and a one-tile landing 20 tiles up on the right: too high to jump,
+    so only an `ElevatorShaft` (deck in the dock's row, cols 4-19) can carry the route up."""
+    rows = ["." * 30 for _ in range(24)]
+    rows[3] = "." * 20 + "#" * 10
+    rows[22] = ".P" + "." * 28
+    rows[23] = "####" + "." * 26
+    lift = ('[[room.entity]]\ntype = "ElevatorShaft"\nrect = [4, 23, 19, 23]\n'
+            'fields = { shaft_id = 1, end_y = 336.0, speed = 30.0 }\n') if with_lift else ""
+    return level_from(["\n".join(rows)], extra="base_row = 0\nstart_col = 0\n", room_extra=[lift])
+
+
+class Lifts(unittest.TestCase):
+    def landing_reached(self, level: S.Level) -> bool:
+        return any(r == 21 and c >= 20 for c, r in solve(level).reachable)
+
+    def test_a_lift_carries_the_route_up_to_a_floating_landing(self):
+        self.assertFalse(self.landing_reached(lift_room(False)), "20 tiles is no jump")
+        self.assertTrue(self.landing_reached(lift_room(True)), "the ride reaches the landing")
+
+    def test_a_box_placed_with_at_can_be_sized_in_pixels(self):
+        lvl = level_from(
+            ["P.......\n########"],
+            extra="base_row = -1\nstart_col = 0\n",
+            room_extra=['[[room.entity]]\ntype = "ElevatorShaft"\nat = [4, 0]\nsize = [272, 16]\n'
+                        'fields = { shaft_id = 1, end_y = 200.0 }'],
+        )
+        deck = next(e for e in compile_level(lvl) if e.ident == "ElevatorShaft")
+        self.assertEqual((deck.max_x - deck.min_x, deck.max_y - deck.min_y), (272.0, 16.0))
+        self.assertEqual(((deck.min_x + deck.max_x) / 2, (deck.min_y + deck.max_y) / 2), (72.0, 8.0),
+                         "centred on the tile")
+        bad = level_from(
+            ["P...\n####"],
+            room_extra=['[[room.entity]]\ntype = "JumpPad"\nat = [2, 0]\nsize = [16, 16, 16]'],
+        )
+        with self.assertRaises(CompileError):
+            compile_level(bad)
+
+
 if __name__ == "__main__":
     unittest.main()

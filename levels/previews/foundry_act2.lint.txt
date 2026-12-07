@@ -1,0 +1,18 @@
+FOUNDRY ACT 2: THE FOUNDRY CITADEL [foundry_act2]
+Idea: Every fight stands over the slag: knock the Iron Legion off the edge before they knock you off.
+
+12 rooms, 13.6 screens wide, ~9.6 min planned, hardest required move: jump
+surfaces: 619 standable, 619 reachable from P
+
+INFO  R8 room 1 'Core Intake': hardest required move: walk
+INFO  R8 room 2 'Bellows Run': hardest required move: walk
+INFO  R8 room 3 'Pour Ring': hardest required move: walk
+INFO  R8 room 4 'Slag Bridges': hardest required move: jump
+INFO  R8 room 5 'Crucible Rim': hardest required move: jump
+INFO  R8 room 6 'Lift Dock': hardest required move: walk
+INFO  R8 room 7 'Core Lift': hardest required move: walk
+INFO  R8 room 8 'Cooling Gallery': hardest required move: walk
+INFO  R8 room 9 'Flue Climb': hardest required move: jump
+INFO  R8 room 10 'Legion Floor': hardest required move: walk
+INFO  R8 room 11 'Crown Stair': hardest required move: walk
+INFO  R8 room 12 'Forge Crown': hardest required move: walk

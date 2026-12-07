@@ -75,6 +75,7 @@ mod tests {
     mod audio_mix;
     mod boss_breakout;
     mod enemy_pursuit;
+    mod foundry_act2;
     mod foundry_acts;
     mod level_designer;
     mod moveset_v2;
@@ -4053,8 +4054,22 @@ SpriteSheetManifest(
             assert_eq!(comms.current.unwrap().speaker, expected);
         }
 
-        // Collect all 3 Stage 1 keepsakes at Sector 2, Sector 4, and Sector 6 coordinates
-        for relic_x in [720.0_f32, 2600.0_f32, 5700.0_f32] {
+        // Collect all 3 Stage 1 keepsakes at Sector 2, Sector 4, and Sector 6 coordinates. The
+        // Citadel is a designed level, which numbers its keepsakes left to right among the
+        // relics its loader placed.
+        let relic_xs = [720.0_f32, 2600.0_f32, 5700.0_f32];
+        let mut placed = crate::level::StageDynamicSpawns::default();
+        for relic_x in relic_xs {
+            placed
+                .collectibles
+                .push((CollectibleKind::SecretRelic, Vec2::new(relic_x, 20.0)));
+        }
+        app.insert_resource(placed);
+        for relic_x in relic_xs {
+            app.world_mut().spawn(CollectibleItem::new(
+                CollectibleKind::SecretRelic,
+                Vec2::new(relic_x, 20.0),
+            ));
             app.world_mut()
                 .spawn(CollectibleItem::new(CollectibleKind::SecretRelic, Vec2::new(relic_x, 20.0)));
             app.world_mut().get_mut::<KinematicBody>(player).unwrap().position =
@@ -4066,9 +4081,39 @@ SpriteSheetManifest(
             "Collecting Sector 2, 4, and 6 relics must record all three 1700s keepsakes"
         );
 
-        // Entering Sector 8 Sanctum threshold fires verbatim 4-line Vulcanus pre-boss confrontation
-        app.world_mut().get_mut::<KinematicBody>(player).unwrap().position =
-            Vec2::new(8610.0, 220.0);
+        // Walking into the Forge Crown's boss lockdown fires the verbatim 4-line Vulcanus
+        // pre-boss confrontation.
+        {
+            use crate::enemies::{EncounterPhase, LockdownEncounter};
+            app.world_mut()
+                .spawn(crate::physics::SolidRect::from_min_max(
+                    Vec2::new(8400.0, 196.0),
+                    Vec2::new(9200.0, 220.0),
+                ));
+            app.world_mut().spawn(LockdownEncounter {
+                id: 8,
+                title: "IRON TITAN: VULCANUS".to_string(),
+                is_boss: true,
+                trigger_x: 8605.0,
+                min_x: 8500.0,
+                max_x: 9150.0,
+                floor_y: 220.0,
+                arena_center: Vec2::new(8825.0, 312.0),
+                spawn_right_gate: false,
+                waves: vec![vec![(
+                    EnemyArchetype::FoundryBoss,
+                    Vec2::new(9000.0, 254.0),
+                )]],
+                current_wave: 0,
+                phase: EncounterPhase::Idle,
+                active_enemies: Vec::new(),
+                gate_entities: Vec::new(),
+            });
+        }
+        app.world_mut()
+            .get_mut::<KinematicBody>(player)
+            .unwrap()
+            .position = Vec2::new(8610.0, 240.0);
         step_fixed_ticks(&mut app, 2);
         {
             let comms = app.world().resource::<StoryCommsState>();

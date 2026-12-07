@@ -1,7 +1,8 @@
 //! Zones with two acts (PRODUCTION_PLAN P3). The Foundry now opens with Act 1, the designed
 //! smelter warrens (`levels/foundry_act1.toml`) that end at the Slag Foreman's lockdown, and
-//! continues into Act 2, the original Citadel and Vulcanus. An act clear shows its own results
-//! and saves its own keepsakes; only the last act clears the zone and awards its Diamond.
+//! continues into Act 2, the designed Citadel core climb to Vulcanus (`levels/foundry_act2.toml`,
+//! which replaced the recycled hand-built Citadel). An act clear shows its own results and saves
+//! its own keepsakes; only the last act clears the zone and awards its Diamond.
 
 use bevy::prelude::*;
 
@@ -28,9 +29,14 @@ fn app_state(app: &App) -> AppState {
 
 /// A headless game playing act `act` of the Foundry, Levy standing at `at`.
 fn foundry_act_app(act: usize, at: Vec2) -> (App, Entity) {
+    stage_act_app(StageId::Stage1Foundry, act, at)
+}
+
+/// A headless game playing act `act` of `stage`, Levy standing at `at`.
+fn stage_act_app(stage: StageId, act: usize, at: Vec2) -> (App, Entity) {
     let (mut app, player) = physics_test_app(at);
     app.world_mut()
-        .write_message(GameStateCommand::SelectStageActAndPlay(StageId::Stage1Foundry, act));
+        .write_message(GameStateCommand::SelectStageActAndPlay(stage, act));
     app.update();
     app.world_mut()
         .entity_mut(player)
@@ -49,9 +55,18 @@ fn test_the_foundry_plays_two_acts_and_ends_in_the_citadel() {
         std::path::Path::new("assets").join(acts[0].ldtk_path).exists(),
         "Act 1 must be compiled: python3 tools/level_designer/vbl.py build levels/foundry_act1.toml"
     );
-    // The zone's last act is its original level, so every stage-level path still holds.
+    // The zone's last act is the level every stage-level path names. Act 2 is designed too
+    // now: the Citadel core climb replaced the recycled hand-built Citadel.
     assert_eq!(acts[1].ldtk_path, StageId::Stage1Foundry.ldtk_asset_path());
-    assert!(!acts[1].designed);
+    assert_eq!(acts[1].id, "foundry_act2");
+    assert!(acts[1].designed);
+    assert_eq!(acts[1].boss_title, "IRON TITAN: VULCANUS");
+    assert!(
+        std::path::Path::new("assets")
+            .join(acts[1].ldtk_path)
+            .exists(),
+        "Act 2 must be compiled: python3 tools/level_designer/vbl.py build levels/foundry_act2.toml"
+    );
 
     let mut ids = Vec::new();
     for stage in crate::state::CAMPAIGN_ORDER {
@@ -66,12 +81,14 @@ fn test_the_foundry_plays_two_acts_and_ends_in_the_citadel() {
 
 #[test]
 fn test_menus_start_a_zone_at_act_one_and_the_default_is_its_original_level() {
-    // Code and saves that know nothing of acts keep meaning the zone's original level.
+    // Code and saves that know nothing of acts keep meaning the zone's last act (the Citadel,
+    // a designed level since it was rebuilt).
     let campaign = CampaignState::default();
     assert_eq!(campaign.active_stage, StageId::Stage1Foundry);
     assert_eq!(campaign.active_act(), 1);
     assert!(campaign.is_final_act());
-    assert!(!campaign.playing_designed_level());
+    assert!(campaign.playing_designed_level());
+    assert_eq!(campaign.active_default_spawn(), FOUNDRY_ACTS[1].spawn);
 
     let mut campaign = CampaignState::default();
     campaign.select_stage(StageId::Stage1Foundry);
@@ -133,8 +150,9 @@ fn test_act_one_spawn_matches_its_compiled_player_spawn() {
     );
 }
 
-/// The hand-built Citadel's x-position checkpoint table must not fire inside Act 1, whose
-/// checkpoints are real beacons at different places.
+/// A hand-built level's x-position checkpoint table must not fire inside a designed act, whose
+/// checkpoints are real beacons at different places. (Both Foundry acts are designed now, so
+/// Cryo stands in as the hand-built level whose table must still work.)
 #[test]
 fn test_designed_acts_ignore_the_citadels_checkpoint_table() {
     let standing_at = Vec2::new(700.0, 40.0);
@@ -155,17 +173,31 @@ fn test_designed_acts_ignore_the_citadels_checkpoint_table() {
         "no Citadel checkpoint inside the warrens"
     );
 
-    let (mut act2, player) = foundry_act_app(1, standing_at);
+    let (mut act2, _) = foundry_act_app(1, standing_at);
     floor(&mut act2);
+    let before = act2.world().resource::<PlayerCheckpoint>().0;
     step_fixed_ticks(&mut act2, 20);
     assert_eq!(
-        act2.world().get::<KinematicBody>(player).unwrap().state,
+        act2.world().resource::<PlayerCheckpoint>().0,
+        before,
+        "the rebuilt Citadel places beacons, not a table"
+    );
+
+    let past_cryo_first = Vec2::new(1300.0, 40.0);
+    let (mut cryo, player) = stage_act_app(StageId::Stage2Cryo, 0, past_cryo_first);
+    cryo.world_mut().spawn(SolidRect::from_min_max(
+        Vec2::new(1100.0, -40.0),
+        Vec2::new(1500.0, 20.0),
+    ));
+    step_fixed_ticks(&mut cryo, 20);
+    assert_eq!(
+        cryo.world().get::<KinematicBody>(player).unwrap().state,
         MovementState::Grounded
     );
     assert_eq!(
-        act2.world().resource::<PlayerCheckpoint>().0,
-        Vec2::new(720.0, 248.0),
-        "the Citadel keeps its table"
+        cryo.world().resource::<PlayerCheckpoint>().0,
+        Vec2::new(1205.0, 68.0),
+        "a hand-built level keeps its table"
     );
 }
 
@@ -367,8 +399,9 @@ fn test_backfill_never_marks_unplayed_act_dispatches_heard() {
     assert!(!campaign.heard_dispatches.contains(&StoryBeat::Foundry1Relic2Letter.id()));
 }
 
-/// Act 1 runs past x = 8605, where the Citadel's sanctum starts Vulcanus's intro (which also
-/// freezes combat). Found in an Act 1 capture: that table must only apply to the Citadel.
+/// Act 1 runs past x = 8605, where the old Citadel's sanctum started Vulcanus's intro (which
+/// also freezes combat). Found in an Act 1 capture: Vulcanus speaks only when his own lockdown
+/// in Act 2 closes.
 #[test]
 fn test_vulcanus_intro_never_plays_inside_act_one() {
     let deep = Vec2::new(10_400.0, 60.0);
@@ -381,10 +414,50 @@ fn test_vulcanus_intro_never_plays_inside_act_one() {
     let (mut act2, _) = foundry_act_app(1, deep);
     step_fixed_ticks(&mut act2, 4);
     assert!(
-        act2.world()
+        !act2
+            .world()
             .resource::<StoryCommsState>()
             .triggered
             .contains(&StoryBeat::BossVulcanusIntro),
-        "the Citadel's sanctum still opens the Vulcanus fight"
+        "no position table plays it in the rebuilt Citadel either"
     );
+
+    // Vulcanus's lockdown closing behind Levy opens the fight. (The test app has no level
+    // blast zone, so the arena sits below the fallback ceiling at y = 560.)
+    let arena = Vec2::new(2940.0, 240.0);
+    let (mut act2, _) = foundry_act_app(1, arena);
+    // The act's briefing is long over by the time Levy reaches the throne.
+    act2.world_mut()
+        .resource_mut::<StoryCommsState>()
+        .skip_all();
+    act2.world_mut().spawn(SolidRect::from_min_max(
+        Vec2::new(2800.0, 196.0),
+        Vec2::new(3500.0, 220.0),
+    ));
+    act2.world_mut().spawn(LockdownEncounter {
+        id: 4,
+        title: "IRON TITAN: VULCANUS".to_string(),
+        is_boss: true,
+        trigger_x: 2900.0,
+        min_x: 2820.0,
+        max_x: 3460.0,
+        floor_y: 220.0,
+        arena_center: Vec2::new(3140.0, 312.0),
+        spawn_right_gate: false,
+        waves: vec![vec![(
+            EnemyArchetype::FoundryBoss,
+            Vec2::new(3300.0, 254.0),
+        )]],
+        current_wave: 0,
+        phase: EncounterPhase::Idle,
+        active_enemies: Vec::new(),
+        gate_entities: Vec::new(),
+    });
+    step_fixed_ticks(&mut act2, 4);
+    let comms = act2.world().resource::<StoryCommsState>();
+    assert!(
+        comms.triggered.contains(&StoryBeat::BossVulcanusIntro),
+        "the boss lockdown opens the Vulcanus fight"
+    );
+    assert!(comms.is_boss_intro_active());
 }

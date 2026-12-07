@@ -273,6 +273,35 @@ pub struct BossEngageHold {
     pub remaining: f32,
 }
 
+/// A level's own roster for an [`ElevatorShaft`] ride, read from the LDtk entity's `title`,
+/// `wave1` and `wave2` fields. A shaft without one plays the Orbital Spire's original ambush.
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct LiftAmbushPlan {
+    /// Banner name for the ride, e.g. `CORE LIFT`.
+    pub title: String,
+    /// Up to three enemies per wave, spawned at 16 % and 56 % of the climb.
+    pub waves: [Vec<EnemyArchetype>; 2],
+}
+
+impl LiftAmbushPlan {
+    /// Where the `i`th enemy of a wave appears, relative to the deck's centre and top: on the
+    /// left shelf, the right shelf (`shelf_x` from the centre), then the deck itself.
+    pub fn slot_offset(i: usize, shelf_x: f32) -> Vec2 {
+        match i % 3 {
+            0 => Vec2::new(-shelf_x, 98.0),
+            1 => Vec2::new(shelf_x, 98.0),
+            _ => Vec2::new(0.0, 28.0),
+        }
+    }
+}
+
+/// An enemy spawned by a lift ambush, so a ride that is reset (Levy lost a stock mid-climb)
+/// can clear the riders it brought before boarding again.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LiftAmbusher {
+    pub shaft: Entity,
+}
+
 /// Rapid hits inside one combo window that make a boss break out of a combo (Super-Armor Breakout).
 pub const BOSS_BREAKOUT_HITS: u32 = 7;
 /// Combo damage inside one combo window that makes a boss break out of a combo.
@@ -2253,15 +2282,45 @@ fn update_elevator_ambushes(
     mut commands: Commands,
     mut status: ResMut<EncounterStatus>,
     mut vis_events: MessageWriter<CombatVisualEvent>,
-    mut shafts: Query<&mut ElevatorShaft>,
+    mut shafts: Query<(Entity, &mut ElevatorShaft, Option<&LiftAmbushPlan>)>,
 ) {
-    for mut shaft in &mut shafts {
+    for (shaft_entity, mut shaft, plan) in &mut shafts {
         if !shaft.active || shaft.completed {
             continue;
         }
         let prog = shaft.progress();
         let cx = shaft.center_x;
         let deck_y = shaft.current_y;
+        let shelf_x = shaft.shelf_offset();
+        if let Some(plan) = plan {
+            let wave = if prog >= 0.16 && !shaft.spawned_wave1 {
+                shaft.spawned_wave1 = true;
+                0
+            } else if prog >= 0.56 && !shaft.spawned_wave2 {
+                shaft.spawned_wave2 = true;
+                1
+            } else {
+                continue;
+            };
+            for (i, &arch) in plan.waves[wave].iter().take(3).enumerate() {
+                let pos = Vec2::new(cx, deck_y) + LiftAmbushPlan::slot_offset(i, shelf_x);
+                let e = spawn_stage_enemy(&mut commands, arch, pos, true, None);
+                commands.entity(e).insert(LiftAmbusher {
+                    shaft: shaft_entity,
+                });
+                vis_events.write(CombatVisualEvent::EnemyBlink {
+                    from: pos + Vec2::new(0.0, 56.0),
+                    to: pos,
+                });
+            }
+            status.banner_text = if wave == 0 {
+                format!("{}  •  WAVE 1/2 — SMASH FOES OFF THE LIFT!", plan.title)
+            } else {
+                format!("{}  •  WAVE 2/2 — HOLD THE DECK!", plan.title)
+            };
+            status.banner_timer = 2.6;
+            continue;
+        }
         if prog >= 0.16 && !shaft.spawned_wave1 {
             shaft.spawned_wave1 = true;
             let wave1 = [

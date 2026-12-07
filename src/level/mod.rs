@@ -13,18 +13,19 @@ use crate::combat::{
     SingularityNovaOrb,
 };
 use crate::enemies::{
-    ArenaScore, BlastZone, BossHologramEcho, BreakableIceWall, EncounterPhase, EnemyArchetype,
-    EnemyFighter, FallingIcicle, FreezingFloorZone, LockdownEncounter, LockdownGate,
-    PendingArcanePillar, PendingEnemyRespawn, TurretProjectile, Vex9DecoyClone, WallTurret,
-    spawn_breakable_wall, spawn_stage_enemy_with_gravity, spawn_wall_turret,
+    ArenaScore, BlastZone, BlastZoneKoEvent, BossHologramEcho, BreakableIceWall, EncounterPhase,
+    EnemyArchetype, EnemyFighter, FallingIcicle, FreezingFloorZone, LiftAmbushPlan, LiftAmbusher,
+    LockdownEncounter, LockdownGate, PendingArcanePillar, PendingEnemyRespawn, TurretProjectile,
+    Vex9DecoyClone, WallTurret, spawn_breakable_wall, spawn_stage_enemy_with_gravity,
+    spawn_wall_turret,
 };
 use crate::physics::{
     ArenaTransitHazard, BoostPad, BreakableWall, CeilingSlab, CheckpointBeacon, ChronoBell,
-    CollectibleItem, CollectibleKind, CollapsingPlatform, DynamicBossPlatform, ElevatorDeckChild,
-    ElevatorShaft, GravityFlipGate, IceSurface, JumpPad, KinematicBody, LightningStrikeHazard,
-    LoopSpline, LowGZone, MagRail, MovingPlatform, OneWayPlatform, PhaseEra, RiftGate,
-    RunawaySnowmobile, SingularityWell, SlopeSegment, SnowmobileDismountZone, SnowmobileSpawn,
-    SolidRect, SpikeHazard, TemporalPulseZone, TimedHazardBeam, WindZone,
+    CollapsingPlatform, CollectibleItem, CollectibleKind, DynamicBossPlatform, ElevatorDeckChild,
+    ElevatorShaft, GravityFlipGate, IceSurface, JumpPad, KinematicBody, LIFT_SHELF_WIDTH,
+    LightningStrikeHazard, LoopSpline, LowGZone, MagRail, MovingPlatform, OneWayPlatform, PhaseEra,
+    RiftGate, RunawaySnowmobile, SingularityWell, SlopeSegment, SnowmobileDismountZone,
+    SnowmobileSpawn, SolidRect, SpikeHazard, TemporalPulseZone, TimedHazardBeam, WindZone,
 };
 use crate::player::{Player, PlayerSpawnPoint};
 use crate::state::{
@@ -84,6 +85,7 @@ impl Plugin for LevelPlugin {
                     handle_stage_restart,
                     handle_checkpoint_retry,
                     reset_lightning_and_singularities,
+                    reset_lift_on_player_ko,
                 )
                     .chain(),
             );
@@ -295,6 +297,28 @@ fn string_field<'a>(entity: &'a EntityInstance, name: &'a str, default: &'a str)
         .get_string_field(name)
         .map(String::as_str)
         .unwrap_or(default)
+}
+
+/// A lift's ambush roster from its LDtk fields: `wave1` / `wave2` list archetypes separated by
+/// commas (`light,heavy`). `None` when both waves are empty, so the shaft keeps its stage's
+/// original ambush.
+pub fn lift_ambush_plan(title: &str, wave1: &str, wave2: &str) -> Option<LiftAmbushPlan> {
+    let parse = |text: &str| -> Vec<EnemyArchetype> {
+        text.split(',')
+            .map(str::trim)
+            .filter(|k| !k.is_empty())
+            .map(parse_archetype)
+            .collect()
+    };
+    let waves = [parse(wave1), parse(wave2)];
+    if waves.iter().all(Vec::is_empty) {
+        return None;
+    }
+    let title = match title.trim() {
+        "" => "ASCENT".to_string(),
+        t => t.to_uppercase(),
+    };
+    Some(LiftAmbushPlan { title, waves })
 }
 
 fn parse_archetype(s: &str) -> EnemyArchetype {
@@ -791,18 +815,28 @@ fn hydrate_ldtk_entities(
                 let deck_center = Vec2::new(center.x, start_y - deck_thick * 0.5);
                 // Main elevator floor is a solid non-drop-through SolidRect so downward inputs
                 // during intense lift combat can NEVER drop Levy through the floor!
+                let shaft = ElevatorShaft::new(shaft_id, center.x, deck_w, start_y, end_y, speed);
+                let shelf_ox = shaft.shelf_offset();
                 let shaft_entity = commands
                     .spawn((
                         Name::new(format!("LdtkElevatorShaft_{shaft_id}")),
                         StageWorldEntity,
-                        ElevatorShaft::new(shaft_id, center.x, deck_w, start_y, end_y, speed),
+                        shaft,
                         SolidRect::new(deck_center, Vec2::new(deck_w, deck_thick)),
                         Transform::from_xyz(deck_center.x, deck_center.y, -1.2),
                         Visibility::default(),
                     ))
                     .id();
+                // A level can give the ride its own name and riders (see `LiftAmbushPlan`).
+                if let Some(plan) = lift_ambush_plan(
+                    string_field(inst, "title", ""),
+                    string_field(inst, "wave1", ""),
+                    string_field(inst, "wave2", ""),
+                ) {
+                    commands.entity(shaft_entity).insert(plan);
+                }
                 // Spawn twin upper Smash catwalk shelves riding cleanly with the ElevatorShaft!
-                for (tag, ox) in [("L", -105.0_f32), ("R", 105.0_f32)] {
+                for (tag, ox) in [("L", -shelf_ox), ("R", shelf_ox)] {
                     let shelf_y = start_y + 76.0 - 3.0;
                     commands.spawn((
                         Name::new(format!("ElevatorDeckShelf_{shaft_id}_{tag}")),
@@ -811,7 +845,11 @@ fn hydrate_ldtk_entities(
                             shaft_entity,
                             local_offset: Vec2::new(ox, 76.0),
                         },
-                        OneWayPlatform::new(Vec2::new(center.x + ox, shelf_y), 112.0, 6.0),
+                        OneWayPlatform::new(
+                            Vec2::new(center.x + ox, shelf_y),
+                            LIFT_SHELF_WIDTH,
+                            6.0,
+                        ),
                         Transform::from_xyz(center.x + ox, shelf_y, -1.0),
                         Visibility::default(),
                     ));
@@ -1116,6 +1154,13 @@ pub(crate) fn add_ldtk_hydration_for_tests(app: &mut App) {
         .add_systems(Update, hydrate_ldtk_entities);
 }
 
+/// Test hook: also runs the lift reset on a player KO (see [`reset_lift_on_player_ko`]), for
+/// headless games that hydrate a level through [`add_ldtk_hydration_for_tests`].
+#[cfg(test)]
+pub(crate) fn add_lift_reset_for_tests(app: &mut App) {
+    app.add_systems(Update, reset_lift_on_player_ko.after(hydrate_ldtk_entities));
+}
+
 /// Resets dynamic fighters, turrets, collectibles, breakable walls, checkpoints, encounters,
 /// gates, projectiles, moving platforms, and telemetry cleanly on Stage Restart.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -1309,20 +1354,8 @@ fn handle_checkpoint_retry(
     mut retries: MessageReader<CheckpointRetryEvent>,
     mut telemetry: ResMut<LastHitTelemetry>,
     mut encounters: Query<&mut LockdownEncounter>,
-    mut shafts_q: Query<
-        (
-            Entity,
-            &mut ElevatorShaft,
-            Option<&mut SolidRect>,
-            Option<&mut OneWayPlatform>,
-            Option<&mut Transform>,
-        ),
-        Without<ElevatorDeckChild>,
-    >,
-    mut shaft_children_q: Query<
-        (&ElevatorDeckChild, &mut OneWayPlatform, Option<&mut Transform>),
-        Without<ElevatorShaft>,
-    >,
+    mut shafts_q: Query<ShaftParts, Without<ElevatorDeckChild>>,
+    mut shaft_children_q: Query<ShaftChildParts, Without<ElevatorShaft>>,
     cleanup_q: Query<
         Entity,
         Or<(
@@ -1355,38 +1388,7 @@ fn handle_checkpoint_retry(
     }
 
     // Reset unfinished rising elevators so respawning at the boarding dock finds the lift ready!
-    let mut shaft_starts: Vec<(Entity, f32, f32)> = Vec::new();
-    for (shaft_e, mut shaft, mut maybe_solid, mut maybe_plat, maybe_tf) in &mut shafts_q {
-        if !shaft.completed {
-            shaft.reset();
-            shaft_starts.push((shaft_e, shaft.center_x, shaft.start_y));
-            let next_cy = if let Some(ref mut rect) = maybe_solid {
-                rect.center.y = shaft.start_y - rect.half_extents.y;
-                rect.center.y
-            } else if let Some(ref mut plat) = maybe_plat {
-                plat.center.y = shaft.start_y - plat.thickness * 0.5;
-                plat.center.y
-            } else {
-                shaft.start_y - 8.0
-            };
-            if let Some(mut tf) = maybe_tf {
-                tf.translation.y = next_cy;
-            }
-        }
-    }
-    for (child, mut plat, maybe_tf) in &mut shaft_children_q {
-        if let Some(&(_, cx, sy)) = shaft_starts
-            .iter()
-            .find(|&&(e, _, _)| e == child.shaft_entity)
-        {
-            plat.center.x = cx + child.local_offset.x;
-            plat.center.y = sy + child.local_offset.y - plat.thickness * 0.5;
-            if let Some(mut tf) = maybe_tf {
-                tf.translation.x = plat.center.x;
-                tf.translation.y = plat.center.y;
-            }
-        }
-    }
+    reset_unfinished_lifts(&mut shafts_q, &mut shaft_children_q, |_| true);
 
     for mut enc in &mut encounters {
         if enc.phase == EncounterPhase::Active {
@@ -1402,6 +1404,83 @@ fn handle_checkpoint_retry(
             }
             enc.current_wave = 0;
             enc.phase = EncounterPhase::Idle;
+        }
+    }
+}
+
+type ShaftParts = (
+    Entity,
+    &'static mut ElevatorShaft,
+    Option<&'static mut SolidRect>,
+    Option<&'static mut OneWayPlatform>,
+    Option<&'static mut Transform>,
+);
+type ShaftChildParts = (
+    &'static ElevatorDeckChild,
+    &'static mut OneWayPlatform,
+    Option<&'static mut Transform>,
+);
+
+/// Sends every unfinished [`ElevatorShaft`] that `pick` selects back to its boarding dock, with
+/// its shelves, ready to ride again. Returns the shafts it reset.
+fn reset_unfinished_lifts(
+    shafts_q: &mut Query<ShaftParts, Without<ElevatorDeckChild>>,
+    shaft_children_q: &mut Query<ShaftChildParts, Without<ElevatorShaft>>,
+    pick: impl Fn(&ElevatorShaft) -> bool,
+) -> Vec<Entity> {
+    let mut shaft_starts: Vec<(Entity, f32, f32)> = Vec::new();
+    for (shaft_e, mut shaft, mut maybe_solid, mut maybe_plat, maybe_tf) in shafts_q.iter_mut() {
+        if shaft.completed || !pick(&shaft) {
+            continue;
+        }
+        shaft.reset();
+        shaft_starts.push((shaft_e, shaft.center_x, shaft.start_y));
+        let next_cy = if let Some(ref mut rect) = maybe_solid {
+            rect.center.y = shaft.start_y - rect.half_extents.y;
+            rect.center.y
+        } else if let Some(ref mut plat) = maybe_plat {
+            plat.center.y = shaft.start_y - plat.thickness * 0.5;
+            plat.center.y
+        } else {
+            shaft.start_y - 8.0
+        };
+        if let Some(mut tf) = maybe_tf {
+            tf.translation.y = next_cy;
+        }
+    }
+    for (child, mut plat, maybe_tf) in shaft_children_q.iter_mut() {
+        if let Some(&(_, cx, sy)) = shaft_starts
+            .iter()
+            .find(|&&(e, _, _)| e == child.shaft_entity)
+        {
+            plat.center.x = cx + child.local_offset.x;
+            plat.center.y = sy + child.local_offset.y - plat.thickness * 0.5;
+            if let Some(mut tf) = maybe_tf {
+                tf.translation.x = plat.center.x;
+                tf.translation.y = plat.center.y;
+            }
+        }
+    }
+    shaft_starts.into_iter().map(|(e, _, _)| e).collect()
+}
+
+/// Levy lost a stock while riding a lift: he respawns at the checkpoint below it, so send the
+/// lift back down to its dock (and clear the riders it brought) instead of leaving him
+/// stranded under a shaft he can no longer climb.
+fn reset_lift_on_player_ko(
+    mut commands: Commands,
+    mut kos: MessageReader<BlastZoneKoEvent>,
+    mut shafts_q: Query<ShaftParts, Without<ElevatorDeckChild>>,
+    mut shaft_children_q: Query<ShaftChildParts, Without<ElevatorShaft>>,
+    ambushers: Query<(Entity, &LiftAmbusher)>,
+) {
+    if !kos.read().any(|ko| ko.is_player) {
+        return;
+    }
+    let reset = reset_unfinished_lifts(&mut shafts_q, &mut shaft_children_q, |s| s.active);
+    for (enemy, rider) in &ambushers {
+        if reset.contains(&rider.shaft) {
+            commands.entity(enemy).despawn();
         }
     }
 }

@@ -68,14 +68,23 @@ fn test_every_story_beat_plays_in_exactly_one_act() {
 /// The hand-built levels were tuned with these numbers when they lived in `match` arms.
 #[test]
 fn test_stage_data_keeps_the_hand_built_levels_tuning() {
+    // The Foundry's hand-built Citadel (8 checkpoints, sanctum at x = 8605, heal at 8100,
+    // keepsake splits at 2000 / 5000) was replaced by the designed `foundry_act2`, which places
+    // all of that in the level, so none of its tables may linger in the data.
     let citadel = StageId::Stage1Foundry.final_act();
-    assert_eq!(citadel.checkpoints.len(), 8);
-    assert_eq!(citadel.checkpoints[1], (680.0, Vec2::new(720.0, 248.0), false));
-    assert_eq!(citadel.sanctum, Some((8605.0, StoryBeat::BossVulcanusIntro)));
-    assert_eq!(citadel.final_heal_x, Some(8100.0));
-    assert_eq!(stage_relic_index_for_x(StageId::Stage1Foundry, 1999.0), 0);
-    assert_eq!(stage_relic_index_for_x(StageId::Stage1Foundry, 2000.0), 1);
-    assert_eq!(stage_relic_index_for_x(StageId::Stage1Foundry, 5000.0), 2);
+    assert!(citadel.designed);
+    assert!(citadel.checkpoints.is_empty());
+    assert_eq!(citadel.sanctum, None);
+    assert_eq!(citadel.final_heal_x, None);
+    assert_eq!(citadel.relic_splits, None);
+    assert_eq!(citadel.lockdown_beat, StoryBeat::BossVulcanusIntro);
+    for x in [1999.0, 2000.0, 5000.0] {
+        assert_eq!(
+            stage_relic_index_for_x(StageId::Stage1Foundry, x),
+            0,
+            "no splits at {x}"
+        );
+    }
 
     let cryo = StageId::Stage2Cryo.final_act();
     assert_eq!(cryo.checkpoints.len(), 9);

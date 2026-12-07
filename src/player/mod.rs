@@ -26,8 +26,11 @@ use crate::state::{
     StageRestartEvent, StageSwitchEvent,
 };
 
-/// Default player spawn center in *"The Foundry Citadel"* (elevated overhead smelter catwalk).
-pub const DEFAULT_PLAYER_SPAWN: Vec2 = Vec2::new(-240.0, 174.0);
+/// Default player spawn center: the start of the default campaign position, the Iron Foundry's
+/// last act (*"The Foundry Citadel"*, on its outer catwalk; `spawn` in `assets/stages/stages.ron`,
+/// kept in step by `test_default_spawn_is_the_foundry_citadels`). Also the "no level spawn yet"
+/// marker for [`PlayerSpawnPoint`].
+pub const DEFAULT_PLAYER_SPAWN: Vec2 = Vec2::new(-264.0, 308.0);
 
 /// Duration (`seconds`) the player hovers on the Smash-style respawn angel platform.
 pub const RESPAWN_ANGEL_PLATFORM_SECS: f32 = 1.5;

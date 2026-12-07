@@ -2,7 +2,7 @@
 //
 // Compiled into the game (src/stage_def.rs embeds this file), so it can never be missing at
 // run time; `cargo test` checks that it parses and matches the campaign. A zone plays its acts
-// in order; its last act is its original level, which the save's per-stage fields describe.
+// in order; clearing its last act clears the zone, and the save's per-stage fields record that act.
 //
 // Act fields: `designed` levels come from tools/level_designer and place their own checkpoints,
 // keepsakes and final heal, so `relic_splits`, `sanctum`, `final_heal_x` and `checkpoints` (the
@@ -112,10 +112,10 @@
                 id: "foundry_act2",
                 number: 2,
                 title: "ACT 2: THE FOUNDRY CITADEL",
-                ldtk_path: "levels/demo_gym.ldtk",
+                ldtk_path: "levels/designed/foundry_act2.ldtk",
                 boss_title: "IRON TITAN: VULCANUS",
-                designed: false,
-                spawn: (-240.0, 174.0),
+                designed: true,
+                spawn: (-264.0, 308.0),
                 intro_beat: Stage1Intro,
                 lockdown_beat: BossVulcanusIntro,
                 clear_beat: BossVulcanusDefeated,
@@ -124,23 +124,17 @@
                 epilogue_all_keepsakes: "MINA: \"All three 1700s keepsakes intact... Forge Diamond unlocked! Next stop: The Cryo Conduit.\"",
                 epilogue_default: "LEVY: \"One Diamond down, three to go. Hold on back home—I'm coming.\"",
                 keepsakes: [("BRASS POCKET COMPASS", Relic1Compass), ("TORN FAMILY PORTRAIT", Relic2Portrait), ("WIFE'S SILVER LOCKET", Relic3Locket)],
-                relic_splits: Some((2000.0, 5000.0)),
-                sanctum: Some((8605.0, BossVulcanusIntro)),
-                final_heal_x: Some(8100.0),
-                checkpoints: [
-                    (335.0, (380.0, 56.0), false),
-                    (680.0, (720.0, 248.0), false),
-                    (1780.0, (1810.0, 248.0), false),
-                    (3490.0, (3530.0, 248.0), false),
-                    (4860.0, (4940.0, 368.0), false),
-                    (6630.0, (6680.0, 248.0), false),
-                    (7480.0, (7540.0, 248.0), false),
-                    (8300.0, (8360.0, 248.0), false),
-                ],
+                relic_splits: None,
+                sanctum: None,
+                final_heal_x: None,
+                checkpoints: [],
                 dispatches: [
                     Stage1Intro,
                     Relic1Compass,
+                    Foundry2Lift,
+                    Foundry2Gallery,
                     Relic2Portrait,
+                    Foundry2Throne,
                     Relic3Locket,
                     BossVulcanusIntro,
                     BossVulcanusDefeated,

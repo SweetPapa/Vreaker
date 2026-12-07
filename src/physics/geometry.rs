@@ -923,7 +923,17 @@ pub struct ElevatorShaft {
     pub spawned_wave2: bool,
 }
 
+/// Width (`px`) of each of a lift's two riding shelves.
+pub const LIFT_SHELF_WIDTH: f32 = 112.0;
+
 impl ElevatorShaft {
+    /// Horizontal offset of the lift's two riding shelves from its center: 105 px, pulled in on
+    /// narrower decks so a shelf never overhangs the deck. A landing can then sit one tile from
+    /// the deck without a rider on a shelf tip catching its underside on the way up.
+    pub fn shelf_offset(&self) -> f32 {
+        (self.width * 0.5 - LIFT_SHELF_WIDTH * 0.5).min(105.0)
+    }
+
     pub fn new(id: u32, center_x: f32, width: f32, start_y: f32, end_y: f32, speed: f32) -> Self {
         Self {
             id,

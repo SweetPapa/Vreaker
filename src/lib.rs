@@ -83,6 +83,7 @@ mod tests {
     mod rift_gates;
     mod second_playtest;
     mod stage_data;
+    mod third_playtest;
 
     use std::time::Duration;
 

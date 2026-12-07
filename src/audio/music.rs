@@ -341,8 +341,10 @@ pub fn update_bgm_duck(
     let app_state = *state.get();
     let paused = app_state == AppState::Paused;
     let in_stage = matches!(app_state, AppState::Playing | AppState::Paused);
+    // Only briefings and boss intros duck: keepsake, room and lockdown lines play over the
+    // music (see `StoryBeat::ducks_music`).
     let (comms_on_screen, boss_intro) = match comms.as_deref() {
-        Some(c) if in_stage => (c.current.is_some(), c.is_boss_intro_active()),
+        Some(c) if in_stage => (c.ducks_music(), c.is_boss_intro_active()),
         _ => (false, false),
     };
     let target = bgm_duck_target(paused, comms_on_screen, boss_intro);

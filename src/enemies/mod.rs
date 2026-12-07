@@ -262,6 +262,17 @@ impl BossState {
     }
 }
 
+/// Seconds a boss spawned by its lockdown stands its ground, facing Levy, before its first
+/// attack (counted after its intro monologue): time for the BOSS LOCKDOWN banner to land.
+pub const BOSS_ENGAGE_HOLD_SECS: f32 = 1.6;
+
+/// A boss that has just been spawned by its lockdown and is still squaring up to Levy (see
+/// [`BOSS_ENGAGE_HOLD_SECS`]). It can be hit, but does not move or attack until this runs out.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct BossEngageHold {
+    pub remaining: f32,
+}
+
 /// Rapid hits inside one combo window that make a boss break out of a combo (Super-Armor Breakout).
 pub const BOSS_BREAKOUT_HITS: u32 = 7;
 /// Combo damage inside one combo window that makes a boss break out of a combo.
@@ -2307,6 +2318,11 @@ fn spawn_encounter_wave(
             }
             _ => spawn_stage_enemy(commands, arch, pos, true, bounds),
         };
+        if arch.is_boss() {
+            commands.entity(e).insert(BossEngageHold {
+                remaining: BOSS_ENGAGE_HOLD_SECS,
+            });
+        }
         enc.active_enemies.push(e);
         vis_events.write(CombatVisualEvent::EnemyBlink {
             from: pos + Vec2::new(0.0, 56.0),
@@ -2648,6 +2664,7 @@ fn update_boss_ai(
         &EnemyHealth,
         Option<&Hitstop>,
         Option<&Hitstun>,
+        Option<&mut BossEngageHold>,
     )>,
 ) {
     let dt = fixed_time.delta_secs();
@@ -2659,7 +2676,7 @@ fn update_boss_ai(
 
     // Pause boss AI cleanly during the pre-boss monologue so bosses never attack or get attacked mid-speech!
     if comms.as_deref().is_some_and(StoryCommsState::is_boss_intro_active) {
-        for (_, mut fighter, boss, mut body, _, _, _) in &mut bosses {
+        for (_, mut fighter, boss, mut body, _, _, _, _) in &mut bosses {
             body.position.x = body.position.x.clamp(boss.arena_min_x, boss.arena_max_x);
             body.ground_speed = 0.0;
             body.velocity.x = 0.0;
@@ -2679,7 +2696,7 @@ fn update_boss_ai(
         .map(|(e, w)| (e, w.lifetime))
         .collect();
 
-    for (entity, mut fighter, mut boss, mut body, hp, hitstop, hitstun) in &mut bosses {
+    for (entity, mut fighter, mut boss, mut body, hp, hitstop, hitstun, engage_hold) in &mut bosses {
         enc_status.boss_phase = boss.phase;
         boss.breakout_flash_timer = (boss.breakout_flash_timer - dt).max(0.0);
         boss.breakout_cooldown = (boss.breakout_cooldown - dt).max(0.0);
@@ -2693,6 +2710,30 @@ fn update_boss_ai(
         if hitstop.is_some_and(Hitstop::is_active) {
             continue;
         }
+
+        // Fresh from its lockdown: square up to Levy for a beat before the first attack.
+        if let Some(mut hold) = engage_hold {
+            hold.remaining -= dt;
+            if hitstun.is_none() {
+                body.ground_speed = 0.0;
+                body.velocity.x = 0.0;
+                if body.levitating {
+                    body.velocity.y = 0.0;
+                }
+            }
+            body.facing = if p_pos.x >= body.position.x { 1.0 } else { -1.0 };
+            fighter.state = EnemyAiState::Patrol;
+            if hold.remaining <= 0.0 {
+                commands.entity(entity).remove::<BossEngageHold>();
+                vis_events.write(CombatVisualEvent::ShockwaveRing {
+                    pos: body.position,
+                    max_radius: 84.0,
+                    color_rgb: [4.2, 3.0, 1.6],
+                });
+            }
+            continue;
+        }
+
         fighter.jump_cooldown = (fighter.jump_cooldown - dt).max(0.0);
         fighter.special_cooldown = (fighter.special_cooldown - dt).max(0.0);
 

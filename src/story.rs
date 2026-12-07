@@ -14,6 +14,9 @@ use crate::state::{
     AppState, CAMPAIGN_ORDER, CampaignState, StageId, StageRestartEvent, StageSwitchEvent,
 };
 
+/// How long (`seconds`) a boss-intro line stays up before Jump / Attack / Enter can advance it.
+pub const BOSS_LINE_MIN_READ_SECS: f32 = 1.6;
+
 /// Cast speakers with matching pixel-art portraits in `assets/ui/portraits/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpeakerId {
@@ -155,6 +158,28 @@ impl StoryBeat {
 
     pub fn from_id(id: &str) -> Option<StoryBeat> {
         Self::ALL.into_iter().find(|b| b.id() == id)
+    }
+
+    /// Whether this beat's comms lower the music: an act's opening briefing and the boss
+    /// confrontations. Everything Levy hears mid-run (keepsakes, room lines, lockdown chatter,
+    /// clears) plays over the music untouched, so picking up a keepsake never cuts the BGM.
+    pub fn ducks_music(self) -> bool {
+        self.is_boss_intro()
+            || crate::stage_def::ZONES
+                .iter()
+                .flat_map(|zone| zone.acts.iter())
+                .any(|act| act.intro_beat == self)
+    }
+
+    /// A boss's pre-fight monologue, during which combat is paused.
+    pub fn is_boss_intro(self) -> bool {
+        matches!(
+            self,
+            StoryBeat::BossVulcanusIntro
+                | StoryBeat::BossBorealisIntro
+                | StoryBeat::BossVex9Intro
+                | StoryBeat::BossArchitectIntro
+        )
     }
 
     /// The keepsake slot (0-2) this beat reveals, if it is a keepsake beat.
@@ -773,16 +798,21 @@ impl StoryCommsState {
     /// Returns `true` while an active pre-boss confrontation monologue (`Vulcanus` or `Borealis`)
     /// is playing, pausing player & enemy combat until finished or skipped!
     pub fn is_boss_intro_active(&self) -> bool {
-        self.current.is_some()
-            && matches!(
-                self.active_beat,
-                Some(
-                    StoryBeat::BossVulcanusIntro
-                        | StoryBeat::BossBorealisIntro
-                        | StoryBeat::BossVex9Intro
-                        | StoryBeat::BossArchitectIntro
-                )
-            )
+        self.current.is_some() && self.active_beat.is_some_and(StoryBeat::is_boss_intro)
+    }
+
+    /// Whether the comms on screen should duck the music (see [`StoryBeat::ducks_music`]).
+    /// A line with no recorded beat ducks, as every dispatch used to.
+    pub fn ducks_music(&self) -> bool {
+        self.current.is_some() && self.active_beat.is_none_or(StoryBeat::ducks_music)
+    }
+
+    /// Whether Jump / Attack / Enter may advance the current line yet. During a boss intro a
+    /// line must stay up [`BOSS_LINE_MIN_READ_SECS`] first, so a player still mashing from the
+    /// approach can't skip the boss's speech unread. Tab / Select and the skip-all keys are
+    /// deliberate and always work.
+    pub fn gameplay_advance_allowed(&self) -> bool {
+        !self.is_boss_intro_active() || self.elapsed_in_line >= BOSS_LINE_MIN_READ_SECS
     }
 
     /// Queues `beat` if it has not already played during this stage run.
@@ -1032,14 +1062,17 @@ fn handle_comms_skip_input(
         return;
     }
 
+    // Enter, Space and A are also gameplay or menu buttons, so they only advance once the
+    // line has had time to be read (see `gameplay_advance_allowed`).
+    let gameplay_ok = comms.gameplay_advance_allowed();
     let key_advance = keys.as_deref().is_some_and(|k| {
         k.just_pressed(KeyCode::Tab)
-            || k.just_pressed(KeyCode::Enter)
-            || (boss_intro && k.just_pressed(KeyCode::Space))
+            || (gameplay_ok && k.just_pressed(KeyCode::Enter))
+            || (boss_intro && gameplay_ok && k.just_pressed(KeyCode::Space))
     });
     let pad_advance = gamepads.iter().any(|gp| {
         gp.just_pressed(GamepadButton::Select)
-            || (boss_intro && gp.just_pressed(GamepadButton::South))
+            || (boss_intro && gameplay_ok && gp.just_pressed(GamepadButton::South))
     });
     if key_advance || pad_advance {
         comms.advance_or_skip();

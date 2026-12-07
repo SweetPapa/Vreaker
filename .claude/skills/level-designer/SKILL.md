@@ -80,7 +80,8 @@ timed beams, lightning, wind, low gravity, collapsing platforms, mag rails, boos
 - **Story beats are placed, not timed.** A `StoryTrigger` entity (`[[room.entity]]` with
   `fields = { beat = "<id>" }`) plays a comms beat the first time Levy enters it. Put them in
   rooms of intensity 1-2, never mid-fight: players can't read comms while dodging. Beat ids
-  are listed in `StoryBeat::from_trigger_id` (`src/story.rs`).
+  are listed in `LEVEL_PLACED_BEATS` (`src/story.rs`); add a new beat there and to its act's
+  `dispatches` in `assets/stages/stages.ron`.
 - **Room names show on the HUD.** Every room compiles to a `ZoneLabel` with its `name` in
   capitals, so name rooms the way a player would ("Mina's Roof", not "rest 2").
 - **Anything else the loader reads** (moving platforms, wind, low-g zones, beams, loops, gravity

@@ -144,23 +144,49 @@ fields = { shaft_id = 1, end_y = 448.0, speed = 20.0, title = "CORE LIFT", wave1
 
 #### Rift Gate pairs
 
-Two `RiftGate`s with the same `link_id` form a portal pair: touching one pulls Levy in (0.2 s)
+Two `RiftGate`s with the same `link_id` form a portal pair: entering one pulls Levy in (0.2 s)
 and fires him out of the other. Each gate's `exit_angle_deg` (counter-clockwise from +X, so 90 is
 straight up) and `exit_speed` apply when he comes **out** of that gate. Only Levy uses them;
-enemies walk through. After a trip, no gate captures him for 0.6 s, and the gate he came out of
-ignores him until he has left it, so a pair can't ping-pong him.
+enemies walk through. Hitstun keeps him out of every gate until he recovers, so a knockback never
+flings him through one; once he is pulled in, the trip's i-frames win.
+
+**Make progression pairs one-way.** Set `exit_only = true` on the gate Levy should come out of.
+The other gate is then the entry: a swirling portal that takes him (any touch counts, dashes
+included) and shows no exit arrows. The `exit_only` gate is a compact, still, mint arrival ring
+with no swirl and no pull: touching it, standing in it or dashing through it does nothing. After
+a one-way trip no gate takes him for 0.6 s.
 
 ```toml
 [[room.entity]]
 type = "RiftGate"
 at = [6, 12]                  # gate center; the box defaults to the 48 px capture disc
 fields = { link_id = 1, exit_angle_deg = 90.0, exit_speed = 560.0 }   # optional: radius = 24.0
+[[room.entity]]
+type = "RiftGate"
+at = [30, 20]
+fields = { link_id = 1, exit_angle_deg = 0.0, exit_speed = 300.0, exit_only = true, radius = 16.0 }
 ```
 
-The compiler rejects a `link_id` without exactly two gates, a gate buried in solid tiles, and an
-exit point (where Levy's body is placed) inside solid tiles. The reach solver doesn't model the
-trip, so playtest each direction: make sure every exit lands on a floor, a gate on the main path
-is meant to be taken, and no pair carries Levy past a lockdown room.
+A pair with neither gate `exit_only` is two-way. Keep that for optional loops where both
+directions are wanted. Two-way gates are deliberately harder to trigger: Levy's center has to be
+inside the disc while he is not moving away from it and not dashing (Plasma Blitz, air or ground
+dodge), so a graze or a dash past does nothing. After a trip he faces away from the gate he went
+in, no gate takes him for 1.5 s, and the gate he came out of ignores him until he has left it.
+
+The compiler rejects:
+- a `link_id` without exactly two gates;
+- a pair with both gates `exit_only` (neither would ever teleport);
+- a gate buried in solid tiles;
+- an exit point (where Levy's body is placed) inside solid tiles, checked only for gates he can
+  come out of. A one-way entry's `exit_angle_deg` is never used.
+
+The reach solver doesn't model the trip, so playtest each trip and check that:
+- every exit lands on a floor he can walk, hop or drop away from;
+- holding a direction after landing doesn't carry him back into the entry (add a wall or a
+  one-way canopy over the entry if it does);
+- a dead-end cache has a way back down;
+- no exit sits just past a checkpoint, facing back the way he came;
+- no pair carries him past a lockdown room.
 
 ## Joining rooms
 

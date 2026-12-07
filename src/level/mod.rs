@@ -793,14 +793,17 @@ fn hydrate_ldtk_entities(
             "RiftGate" => {
                 // A paired portal: gates sharing `link_id` send Levy to each other. Each gate's
                 // `exit_angle_deg` (CCW from +X) and `exit_speed` apply when he comes out of it.
+                // `exit_only` marks the arrival ring of a one-way pair: it never sends him back.
                 let link_id = int_field(inst, "link_id", 0).max(0) as u32;
                 let exit_angle_deg = float_field(inst, "exit_angle_deg", 90.0);
                 let exit_speed = float_field(inst, "exit_speed", 520.0);
                 let radius = float_field(inst, "radius", RiftGate::DEFAULT_RADIUS);
+                let mut gate = RiftGate::new(link_id, center, radius, exit_angle_deg, exit_speed);
+                gate.exit_only = bool_field(inst, "exit_only", false);
                 commands.spawn((
                     Name::new(format!("LdtkRiftGate_{link_id}_{}", inst.iid)),
                     StageWorldEntity,
-                    RiftGate::new(link_id, center, radius, exit_angle_deg, exit_speed),
+                    gate,
                     Transform::from_xyz(center.x, center.y, -1.4),
                     Visibility::default(),
                 ));

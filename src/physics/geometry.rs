@@ -1254,14 +1254,19 @@ impl SingularityWell {
 pub const RIFT_TRANSIT_SECS: f32 = 0.2;
 /// After coming out of a gate, no gate can capture Levy for this long (`s`).
 pub const RIFT_REENTRY_COOLDOWN_SECS: f32 = 0.6;
+/// After a trip through a *two-way* pair, no gate captures Levy for this long (`s`), so the gate
+/// he arrives at can't send him straight back while he is still finding his feet.
+pub const RIFT_TWO_WAY_REARM_SECS: f32 = 1.5;
 /// Gap left between the gate's capture disc and Levy's collider when he is placed at an exit (`px`).
 pub const RIFT_EXIT_CLEARANCE: f32 = 2.0;
 
 /// A paired **Rift Gate** portal. Two gates share a `link_id`: touching one pulls Levy in, holds
 /// him for [`RIFT_TRANSIT_SECS`], then fires him out of the other along that gate's own exit
-/// direction at its `exit_speed`. Pairs work both ways; each gate's exit settings apply when Levy
-/// comes *out* of it. Player-only movement tech (enemies ignore it), unlike the violet
-/// [`SingularityWell`] hazards.
+/// direction at its `exit_speed`. Each gate's exit settings apply when Levy comes *out* of it.
+/// Player-only movement tech (enemies ignore it), unlike the violet [`SingularityWell`] hazards.
+///
+/// Marking one gate of a pair `exit_only` makes the pair one-way (see [`RiftGateRole`]): the other
+/// gate is the ENTRY that teleports, and the exit is an arrival ring Levy simply passes through.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct RiftGate {
     /// Gates with the same id form a pair.
@@ -1273,6 +1278,28 @@ pub struct RiftGate {
     pub exit_dir: Vec2,
     /// Launch speed (`px/s`) when Levy comes out of this gate.
     pub exit_speed: f32,
+    /// Arrival only: Levy is fired out of this gate, but touching it never sends him anywhere.
+    pub exit_only: bool,
+}
+
+/// What a [`RiftGate`] does, given its own `exit_only` flag and its partner's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RiftGateRole {
+    /// Neither gate is exit-only: each sends Levy to the other.
+    TwoWay,
+    /// The spinning vortex of a one-way pair: touching it sends Levy out of its exit.
+    Entry,
+    /// The arrival ring of a one-way pair: Levy comes out of it and can walk through it freely.
+    Exit,
+    /// No partner, or both gates are exit-only: the gate does nothing.
+    Inert,
+}
+
+impl RiftGateRole {
+    /// Whether touching a gate with this role can send Levy anywhere.
+    pub fn captures(self) -> bool {
+        matches!(self, Self::TwoWay | Self::Entry)
+    }
 }
 
 impl RiftGate {
@@ -1288,6 +1315,26 @@ impl RiftGate {
             radius: radius.clamp(12.0, 48.0),
             exit_dir: Vec2::new(angle.cos(), angle.sin()),
             exit_speed: exit_speed.clamp(0.0, 1400.0),
+            exit_only: false,
+        }
+    }
+
+    /// The same gate, marked arrival only (the exit of a one-way pair).
+    pub fn as_exit_only(mut self) -> Self {
+        self.exit_only = true;
+        self
+    }
+
+    /// This gate's role in its pair (`partner` = the other gate with the same `link_id`).
+    pub fn role(&self, partner: Option<&RiftGate>) -> RiftGateRole {
+        match partner {
+            None => RiftGateRole::Inert,
+            Some(p) => match (self.exit_only, p.exit_only) {
+                (false, false) => RiftGateRole::TwoWay,
+                (false, true) => RiftGateRole::Entry,
+                (true, false) => RiftGateRole::Exit,
+                (true, true) => RiftGateRole::Inert,
+            },
         }
     }
 

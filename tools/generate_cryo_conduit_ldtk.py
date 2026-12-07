@@ -549,11 +549,19 @@ def build_cryo_conduit() -> dict[str, Any]:
     add_core(6933, 116, "s4_sm_hop_core_4")
 
     # High-Skill Upper Ramp Jump Arc -> SECRET RELIC #2/3 (*SARAH'S HANDKERCHIEF*)!
+    # The arc that reaches the keepsake starts with a jump in the first 40 % of the kicker
+    # (x 7080..7150); a jump at the lip sails 60-80 px over it. Breadcrumb cores trace that early
+    # arc from mid-ramp to the ridge so a rider sees where to go before flying past
+    # (src/tests/cryo_breadcrumbs.rs rides it on this geometry, with and without Turbo).
     add_slope(7080, 50, 7260, 152, "s4_sm_relic_kicker", icy=True)
     add_boost(7085, 50, 7152, 64, 595.0, 1.0, "s4_sm_kicker_boost")
+    add_core(7210, 186, "s4_sm_kicker_trail_1")
+    add_core(7260, 214, "s4_sm_kicker_trail_2")
     add_core(7312, 232, "s4_sm_upper_arc_1")
+    add_core(7370, 250, "s4_sm_kicker_trail_3")
 
-    # UPPER HIGH-SKILL SKY-BRIDGE (7370 .. 7640, y=214) — Turbo Boost + Jump lands right on the Relic!
+    # UPPER HIGH-SKILL SKY-BRIDGE (7370 .. 7640, y=214): an early jump off the kicker lands on it,
+    # collecting the keepsake.
     add_solid(7370, 192, 7640, 214, "s4_sm_high_relic_ridge", icy=True)
     add_core(7430, 248, "s4_sm_relic_lead")
     add_relic(7505, 250, "s4_relic_2_handkerchief")

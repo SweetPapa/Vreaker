@@ -74,6 +74,7 @@ impl Plugin for VelocityBreakerPlugin {
 mod tests {
     mod audio_mix;
     mod boss_breakout;
+    mod cryo_breadcrumbs;
     mod enemy_pursuit;
     mod foundry_act2;
     mod foundry_acts;

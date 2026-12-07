@@ -12,6 +12,7 @@
 //! | `shot <name>` | saves the window to `<VB_CAPTURE_DIR or target/captures>/<name>.png` |
 //! | `log <page>` / `close` | opens the Dispatch Log on a page (0 = Prologue) / closes overlays |
 //! | `stage <0-4>` | plays a stage (0 = Prologue) |
+//! | `act <0-4> <act>` | plays act `act` of a stage (0 = its first; Foundry Act 2 is `act 1 1`) |
 //! | `tp <x> <y>` | moves Levy |
 //! | `well [dx dy]` | moves Levy beside the first hazard singularity (or to its center + offset) |
 //! | `pause` | toggles the pause menu |
@@ -40,6 +41,8 @@ pub enum CaptureStep {
     Log(usize),
     Close,
     Stage(usize),
+    /// `(stage, act)`: plays act `act` (0-based) of a stage.
+    Act(usize, usize),
     Teleport(Vec2),
     /// `None`: just left of the well. `Some(offset)`: the well's center plus `offset`.
     BesideWell(Option<Vec2>),
@@ -71,6 +74,17 @@ pub fn parse_capture_script(script: &str) -> Result<Vec<CaptureStep>, String> {
                     return Err(format!("stage {n} doesn't exist (0-4)"));
                 }
                 CaptureStep::Stage(n)
+            }
+            ["act", ..] => {
+                let n = num(1)? as usize;
+                if n >= CAMPAIGN_ORDER.len() {
+                    return Err(format!("stage {n} doesn't exist (0-4)"));
+                }
+                let act = num(2)? as usize;
+                if act >= CAMPAIGN_ORDER[n].acts().len() {
+                    return Err(format!("stage {n} has no act {act}"));
+                }
+                CaptureStep::Act(n, act)
             }
             ["tp", ..] => CaptureStep::Teleport(Vec2::new(num(1)?, num(2)?)),
             ["well"] => CaptureStep::BesideWell(None),
@@ -150,6 +164,10 @@ fn run_capture_script(
             }
             CaptureStep::Stage(n) => {
                 state_commands.write(GameStateCommand::SelectStageAndPlay(CAMPAIGN_ORDER[n]));
+                script.resume_at = now + 0.5;
+            }
+            CaptureStep::Act(n, act) => {
+                state_commands.write(GameStateCommand::SelectStageActAndPlay(CAMPAIGN_ORDER[n], act));
                 script.resume_at = now + 0.5;
             }
             CaptureStep::Teleport(to) => {

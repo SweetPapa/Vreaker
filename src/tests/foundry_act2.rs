@@ -338,3 +338,87 @@ fn test_falling_off_the_core_lift_resets_it_to_the_dock() {
         }
     }
 }
+
+/// The capture script can open an act directly, so Act 2 can be screenshotted without a run.
+#[test]
+fn test_capture_scripts_can_open_foundry_act_two() {
+    use crate::ui::dev_capture::{CaptureStep, parse_capture_script};
+
+    assert_eq!(parse_capture_script("act 1 1").unwrap(), vec![CaptureStep::Act(1, 1)]);
+    assert!(parse_capture_script("act 1 2").is_err(), "the Foundry has two acts");
+    assert!(parse_capture_script("act 2 1").is_err(), "Cryo has one");
+    assert!(parse_capture_script("act 9 0").is_err());
+    assert!(parse_capture_script("act 1").is_err());
+}
+
+/// Knocked off a climbing lift onto its dock (found in an Act 2 capture: a Strider's hit dropped
+/// Levy back onto the dock while the lift climbed on without him). After a second's grace to
+/// jump back on, the lift comes back down with its riders gone, so he can ride it again.
+#[test]
+fn test_lift_comes_back_for_a_rider_knocked_onto_the_dock() {
+    use crate::level::LIFT_LEFT_BEHIND_SECS;
+
+    let (mut app, player, shaft) = core_lift_app(Vec2::new(4552.0, 115.0));
+    for _ in 0..600 {
+        step_fixed_ticks(&mut app, 1);
+        if app.world().get::<ElevatorShaft>(shaft).unwrap().spawned_wave1 {
+            break;
+        }
+    }
+    step_fixed_ticks(&mut app, 2);
+    let riders = |app: &mut App| {
+        let world = app.world_mut();
+        world.query_filtered::<Entity, With<LiftAmbusher>>().iter(world).count()
+    };
+    assert!(riders(&mut app) > 0);
+    let climbed = app.world().get::<ElevatorShaft>(shaft).unwrap().current_y;
+    assert!(climbed > 96.0 + 40.0, "well clear of the dock: {climbed}");
+
+    // Knocked onto the dock.
+    {
+        let mut body = app.world_mut().get_mut::<KinematicBody>(player).unwrap();
+        body.position = Vec2::new(4380.0, 115.0);
+        body.velocity = Vec2::ZERO;
+        body.ground_speed = 0.0;
+        body.state = MovementState::Airborne;
+    }
+    let grace_ticks = (LIFT_LEFT_BEHIND_SECS * 60.0) as usize;
+    step_fixed_ticks(&mut app, grace_ticks / 2);
+    assert_eq!(app.world().get::<KinematicBody>(player).unwrap().state, MovementState::Grounded);
+    let lift = *app.world().get::<ElevatorShaft>(shaft).unwrap();
+    assert!(lift.active && lift.current_y > climbed, "still climbing during the grace");
+
+    step_fixed_ticks(&mut app, grace_ticks);
+    let lift = *app.world().get::<ElevatorShaft>(shaft).unwrap();
+    assert!(!lift.active && !lift.completed && !lift.spawned_wave1, "{lift:?}");
+    assert_eq!(lift.current_y, lift.start_y, "back at the dock");
+    assert_eq!(riders(&mut app), 0, "its riders leave with it");
+
+    // And it takes him up again.
+    hold(&mut app, player, 1.0);
+    for _ in 0..90 {
+        step_fixed_ticks(&mut app, 1);
+        if app.world().get::<KinematicBody>(player).unwrap().position.x >= 4552.0 {
+            break;
+        }
+    }
+    hold(&mut app, player, 0.0);
+    step_fixed_ticks(&mut app, 30);
+    assert!(app.world().get::<ElevatorShaft>(shaft).unwrap().active);
+}
+
+/// Riding normally never counts as being left behind: the full ride above already reaches the
+/// top, and a rider jumping on the deck is airborne, not stranded.
+#[test]
+fn test_jumping_on_the_lift_is_not_being_left_behind() {
+    let (mut app, player, shaft) = core_lift_app(Vec2::new(4552.0, 115.0));
+    step_fixed_ticks(&mut app, 60);
+    for _ in 0..6 {
+        app.world_mut().get_mut::<PlayerIntent>(player).unwrap().jump_just_pressed = true;
+        step_fixed_ticks(&mut app, 1);
+        app.world_mut().get_mut::<PlayerIntent>(player).unwrap().jump_just_pressed = false;
+        step_fixed_ticks(&mut app, 50);
+    }
+    let lift = *app.world().get::<ElevatorShaft>(shaft).unwrap();
+    assert!(lift.active && lift.current_y > lift.start_y + 80.0, "{lift:?}");
+}

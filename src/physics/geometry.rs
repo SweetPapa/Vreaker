@@ -921,6 +921,9 @@ pub struct ElevatorShaft {
     pub last_dy: f32,
     pub spawned_wave1: bool,
     pub spawned_wave2: bool,
+    /// How long (`s`) Levy has stood on ground below this climbing lift (knocked off onto its
+    /// dock, say); see `return_lift_for_a_stranded_rider` in `src/level`.
+    pub left_behind_secs: f32,
 }
 
 /// Width (`px`) of each of a lift's two riding shelves.
@@ -948,6 +951,7 @@ impl ElevatorShaft {
             last_dy: 0.0,
             spawned_wave1: false,
             spawned_wave2: false,
+            left_behind_secs: 0.0,
         }
     }
 
@@ -963,6 +967,7 @@ impl ElevatorShaft {
         self.last_dy = 0.0;
         self.spawned_wave1 = false;
         self.spawned_wave2 = false;
+        self.left_behind_secs = 0.0;
     }
 }
 

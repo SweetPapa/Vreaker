@@ -29,8 +29,8 @@ use crate::physics::{
 };
 use crate::player::{Player, PlayerSpawnPoint};
 use crate::state::{
-    ActMeta, CampaignState, CheckpointRetryEvent, StageId, StageRestartEvent, StageSwitchEvent,
-    StageWorldEntity,
+    ActMeta, AppState, CampaignState, CheckpointRetryEvent, StageId, StageRestartEvent,
+    StageSwitchEvent, StageWorldEntity,
 };
 
 /// LDtk level pixel height & world-origin alignment matching both `demo_gym.ldtk` and `cryo_conduit.ldtk`.
@@ -88,6 +88,12 @@ impl Plugin for LevelPlugin {
                     reset_lift_on_player_ko,
                 )
                     .chain(),
+            )
+            .add_systems(
+                FixedUpdate,
+                return_lift_for_a_stranded_rider
+                    .after(crate::physics::PhysicsSystems)
+                    .run_if(in_state(AppState::Playing)),
             );
     }
 }
@@ -1157,11 +1163,16 @@ pub(crate) fn add_ldtk_hydration_for_tests(app: &mut App) {
         .add_systems(Update, hydrate_ldtk_entities);
 }
 
-/// Test hook: also runs the lift reset on a player KO (see [`reset_lift_on_player_ko`]), for
-/// headless games that hydrate a level through [`add_ldtk_hydration_for_tests`].
+/// Test hook: also runs the lift resets (on a player KO, [`reset_lift_on_player_ko`], and for a
+/// rider left behind, [`return_lift_for_a_stranded_rider`]), for headless games that hydrate a
+/// level through [`add_ldtk_hydration_for_tests`].
 #[cfg(test)]
 pub(crate) fn add_lift_reset_for_tests(app: &mut App) {
-    app.add_systems(Update, reset_lift_on_player_ko.after(hydrate_ldtk_entities));
+    app.add_systems(Update, reset_lift_on_player_ko.after(hydrate_ldtk_entities))
+        .add_systems(
+            FixedUpdate,
+            return_lift_for_a_stranded_rider.after(crate::physics::PhysicsSystems),
+        );
 }
 
 /// Resets dynamic fighters, turrets, collectibles, breakable walls, checkpoints, encounters,
@@ -1481,6 +1492,58 @@ fn reset_lift_on_player_ko(
         return;
     }
     let reset = reset_unfinished_lifts(&mut shafts_q, &mut shaft_children_q, |s| s.active);
+    for (enemy, rider) in &ambushers {
+        if reset.contains(&rider.shaft) {
+            commands.entity(enemy).despawn();
+        }
+    }
+}
+
+/// How long (`s`) Levy can stand on ground below a climbing lift before it comes back for him.
+pub const LIFT_LEFT_BEHIND_SECS: f32 = 1.0;
+/// How far (`px`) below the deck's top Levy's feet must be for him to count as left behind.
+const LIFT_LEFT_BEHIND_DROP: f32 = 24.0;
+/// How far (`px`) beyond the deck's edges the lift still looks for its rider.
+const LIFT_LEFT_BEHIND_REACH: f32 = 480.0;
+
+/// A rider knocked off a climbing lift onto solid ground below it (its dock) would watch it carry
+/// on without him and finish out of reach, stranding him. Once he has stood below it for
+/// [`LIFT_LEFT_BEHIND_SECS`] (long enough to jump back on if it has barely left), it drops back
+/// to its dock and its riders leave, as after a fall, without costing him a stock.
+fn return_lift_for_a_stranded_rider(
+    mut commands: Commands,
+    fixed_time: Res<Time<Fixed>>,
+    players: Query<&KinematicBody, With<Player>>,
+    mut shafts_q: Query<ShaftParts, Without<ElevatorDeckChild>>,
+    mut shaft_children_q: Query<ShaftChildParts, Without<ElevatorShaft>>,
+    ambushers: Query<(Entity, &LiftAmbusher)>,
+) {
+    let Ok(body) = players.single() else {
+        return;
+    };
+    let dt = fixed_time.delta_secs();
+    let mut any_due = false;
+    for (_, mut shaft, ..) in shafts_q.iter_mut() {
+        if !shaft.active || shaft.completed {
+            continue;
+        }
+        let near = (body.position.x - shaft.center_x).abs()
+            <= shaft.width * 0.5 + LIFT_LEFT_BEHIND_REACH;
+        let below = body.state == crate::physics::MovementState::Grounded
+            && body.feet_y() < shaft.current_y - LIFT_LEFT_BEHIND_DROP;
+        shaft.left_behind_secs = if near && below {
+            shaft.left_behind_secs + dt
+        } else {
+            0.0
+        };
+        any_due |= shaft.left_behind_secs >= LIFT_LEFT_BEHIND_SECS;
+    }
+    if !any_due {
+        return;
+    }
+    let reset = reset_unfinished_lifts(&mut shafts_q, &mut shaft_children_q, |s| {
+        s.active && s.left_behind_secs >= LIFT_LEFT_BEHIND_SECS
+    });
     for (enemy, rider) in &ambushers {
         if reset.contains(&rider.shaft) {
             commands.entity(enemy).despawn();

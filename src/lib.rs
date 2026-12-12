@@ -1,6 +1,7 @@
 //! *VELOCITY // BREAKER* — High-FPS 2D pixel-art action-platformer in Rust + Bevy.
 
 pub mod audio;
+pub mod backdrop_manifest;
 pub mod combat;
 pub mod enemies;
 pub mod input;
@@ -72,6 +73,7 @@ impl Plugin for VelocityBreakerPlugin {
 
 #[cfg(test)]
 mod tests {
+    mod animated_backdrops;
     mod audio_mix;
     mod boss_breakout;
     mod cryo_breadcrumbs;

@@ -19,6 +19,7 @@
         boss_title: "SLUM GATEKEEPER",
         reward_diamond: Rift,
         art_stage: Stage1Foundry,
+        backdrop: Some("prologue"),
         gate_ring_rgb: (4.8, 0.55, 0.45),
         clear_header: "PROLOGUE CLEAR!",
         victory_subtitle: "THE RIFT DIAMOND IS AWAKE  •  THE SLUM GATE IS OPEN",

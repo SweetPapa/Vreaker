@@ -28,6 +28,10 @@ pub struct ZoneDef {
     pub reward_diamond: AspectDiamond,
     /// The zone whose art, lighting and backdrop this zone uses.
     pub art_stage: StageId,
+    /// Optional animated/custom backdrop id under `assets/textures/backdrops/<id>/`.
+    /// Falls back to the biome id for [`Self::art_stage`] when omitted.
+    #[serde(default)]
+    pub backdrop: Option<String>,
     pub gate_ring_rgb: (f32, f32, f32),
     pub clear_header: String,
     pub victory_subtitle: String,
@@ -48,6 +52,9 @@ pub struct ActDef {
     pub ldtk_path: String,
     pub boss_title: String,
     pub designed: bool,
+    /// Optional per-act backdrop override under `assets/textures/backdrops/<id>/`.
+    #[serde(default)]
+    pub backdrop: Option<String>,
     pub spawn: (f32, f32),
     pub intro_beat: StoryBeat,
     /// Plays when the act's boss lockdown closes.

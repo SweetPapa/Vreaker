@@ -142,6 +142,8 @@ pub struct StageMeta {
     pub save_slot: usize,
     /// The zone whose art, lighting and backdrop this zone uses.
     pub art_stage: StageId,
+    /// Optional backdrop id under `assets/textures/backdrops/<id>/` (defaults to `art_stage`).
+    pub backdrop: Option<&'static str>,
     pub gate_ring_rgb: [f32; 3],
     pub clear_header: &'static str,
     pub victory_subtitle: &'static str,
@@ -167,6 +169,8 @@ pub struct ActMeta {
     /// Compiled by `tools/level_designer`: it places its own checkpoints, relics and final
     /// heal, so the hand-built stages' x-position tables do not apply.
     pub designed: bool,
+    /// Optional per-act backdrop id under `assets/textures/backdrops/<id>/`.
+    pub backdrop: Option<&'static str>,
     /// Where Levy starts (matches the level's `PlayerSpawn`, which corrects it once loaded).
     pub spawn: Vec2,
     pub intro_beat: StoryBeat,
@@ -206,6 +210,7 @@ impl ActMeta {
             ldtk_path: &def.ldtk_path,
             boss_title: &def.boss_title,
             designed: def.designed,
+            backdrop: def.backdrop.as_deref(),
             spawn: Vec2::new(def.spawn.0, def.spawn.1),
             intro_beat: def.intro_beat,
             lockdown_beat: def.lockdown_beat,
@@ -257,6 +262,7 @@ static ZONE_VIEWS: LazyLock<Vec<ZoneView>> = LazyLock::new(|| {
                     reward_diamond: z.reward_diamond,
                     save_slot: z.save_slot,
                     art_stage: z.art_stage,
+                    backdrop: z.backdrop.as_deref(),
                     gate_ring_rgb: [z.gate_ring_rgb.0, z.gate_ring_rgb.1, z.gate_ring_rgb.2],
                     clear_header: &z.clear_header,
                     victory_subtitle: &z.victory_subtitle,
@@ -346,6 +352,16 @@ impl StageId {
     /// Foundry's until the undercity has a tileset of its own.
     pub fn art_stage(self) -> StageId {
         self.meta().art_stage
+    }
+
+    /// Default backdrop directory name under `assets/textures/backdrops/<id>/`.
+    pub fn default_backdrop_id(self) -> &'static str {
+        match self.art_stage() {
+            StageId::Prologue | StageId::Stage1Foundry => "foundry",
+            StageId::Stage2Cryo => "cryo",
+            StageId::Stage3OrbitalSpire => "spire",
+            StageId::Stage4AegisPrime => "aegis",
+        }
     }
 
     /// The stage that follows this one in the campaign, if any.
@@ -757,6 +773,15 @@ impl CampaignState {
     /// The act being played.
     pub fn active_act_meta(&self) -> &'static ActMeta {
         self.active_stage.act(self.active_act())
+    }
+
+    /// Backdrop id (`assets/textures/backdrops/<id>/`) for the active stage and act.
+    /// Precedence: act override -> zone override -> biome default for `art_stage`.
+    pub fn active_backdrop_id(&self) -> &'static str {
+        self.active_act_meta()
+            .backdrop
+            .or(self.active_stage.meta().backdrop)
+            .unwrap_or_else(|| self.active_stage.default_backdrop_id())
     }
 
     /// Whether the act being played is its zone's last, so clearing it clears the zone.

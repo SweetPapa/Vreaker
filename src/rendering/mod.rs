@@ -4,6 +4,7 @@
 //! afterimage ghost trails, baked normal-mapped AI fighters, Smash KO flash beams,
 //! and velocity look-ahead + Zone C arena framing camera).
 
+pub mod animated_backdrop;
 pub mod armor_strain;
 pub mod launch_indicators;
 pub mod moveset_fx;
@@ -791,6 +792,7 @@ pub(crate) fn register_rendering_systems(app: &mut App) {
                         tick_vfx_energy_materials,
                         update_follow_camera,
                         update_parallax_backdrop,
+                        animated_backdrop::tick_animated_backdrops,
                         animate_hero_companion_light,
                     )
                         .chain(),
@@ -1186,7 +1188,9 @@ fn sync_canvas_integer_scale(
 #[allow(clippy::too_many_arguments)]
 fn spawn_stage_biome_backdrop(
     commands: &mut Commands,
+    asset_server: &AssetServer,
     stage: StageId,
+    backdrop_id: &str,
     foundry: &FoundryArtAssets,
     cryo: &CryoArtAssets,
     spire: &SpireArtAssets,
@@ -1195,6 +1199,11 @@ fn spawn_stage_biome_backdrop(
     vfx_materials: &mut Assets<VfxEnergyMaterial>,
 ) {
     let world_layer = RenderLayers::layer(WORLD_RENDER_LAYER);
+
+    let anim_far = animated_backdrop::load_animated_backdrop_layer(asset_server, backdrop_id, "far");
+    let anim_mid = animated_backdrop::load_animated_backdrop_layer(asset_server, backdrop_id, "mid");
+    let anim_near =
+        animated_backdrop::load_animated_backdrop_layer(asset_server, backdrop_id, "near");
 
     let bg_far = match stage {
         StageId::Prologue | StageId::Stage1Foundry => foundry.bg_far.as_ref(),
@@ -1248,7 +1257,45 @@ fn spawn_stage_biome_backdrop(
             .or(foundry.lamp_fixture.as_ref()),
     };
 
-    if let Some(bg_far) = bg_far {
+    let far_default_color = match stage {
+        StageId::Stage2Cryo => Color::srgba(0.94, 0.96, 1.0, 1.0),
+        StageId::Stage3OrbitalSpire => Color::srgba(0.62, 0.58, 0.76, 1.0),
+        StageId::Stage4AegisPrime => Color::srgba(0.66, 0.58, 0.72, 1.0),
+        StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.72, 0.76, 0.88, 1.0),
+    };
+    if let Some(anim) = anim_far {
+        let color = anim
+            .manifest
+            .tint
+            .map(|(r, g, b, a)| Color::srgba(r, g, b, a))
+            .unwrap_or(far_default_color);
+        let factor_x = anim.manifest.parallax_x.unwrap_or(0.18);
+        let factor_y = anim.manifest.parallax_y.unwrap_or(0.08);
+        let first_rect = anim.manifest.frame_rect(0);
+        for tile_index in -1..=1 {
+            commands.spawn((
+                Name::new(format!("StageParallaxFar_{tile_index}")),
+                StageBackdropEntity,
+                ParallaxLayer {
+                    factor_x,
+                    factor_y,
+                    tile_index,
+                    tile_width: VIRTUAL_WIDTH as f32,
+                    z: -26.0,
+                },
+                animated_backdrop::AnimatedBackdropSprite::new(anim.manifest.clone()),
+                Sprite {
+                    image: anim.image.clone(),
+                    rect: Some(first_rect),
+                    color,
+                    custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
+                    ..default()
+                },
+                Transform::from_xyz(tile_index as f32 * VIRTUAL_WIDTH as f32, 20.0, -26.0),
+                world_layer.clone(),
+            ));
+        }
+    } else if let Some(bg_far) = bg_far {
         for tile_index in -1..=1 {
             commands.spawn((
                 Name::new(format!("StageParallaxFar_{tile_index}")),
@@ -1262,12 +1309,7 @@ fn spawn_stage_biome_backdrop(
                 },
                 Sprite {
                     image: bg_far.clone(),
-                    color: match stage {
-                        StageId::Stage2Cryo => Color::srgba(0.94, 0.96, 1.0, 1.0),
-                        StageId::Stage3OrbitalSpire => Color::srgba(0.62, 0.58, 0.76, 1.0),
-                        StageId::Stage4AegisPrime => Color::srgba(0.66, 0.58, 0.72, 1.0),
-                        StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.72, 0.76, 0.88, 1.0),
-                    },
+                    color: far_default_color,
                     custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
                     ..default()
                 },
@@ -1303,7 +1345,45 @@ fn spawn_stage_biome_backdrop(
         }
     }
 
-    if let Some(bg_mid) = bg_mid {
+    let mid_default_color = match stage {
+        StageId::Stage2Cryo => Color::srgba(0.90, 0.94, 1.0, 0.96),
+        StageId::Stage3OrbitalSpire => Color::srgba(0.56, 0.54, 0.70, 0.92),
+        StageId::Stage4AegisPrime => Color::srgba(0.58, 0.52, 0.64, 0.90),
+        StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.74, 0.78, 0.88, 0.92),
+    };
+    if let Some(anim) = anim_mid {
+        let color = anim
+            .manifest
+            .tint
+            .map(|(r, g, b, a)| Color::srgba(r, g, b, a))
+            .unwrap_or(mid_default_color);
+        let factor_x = anim.manifest.parallax_x.unwrap_or(0.42);
+        let factor_y = anim.manifest.parallax_y.unwrap_or(0.18);
+        let first_rect = anim.manifest.frame_rect(0);
+        for tile_index in -1..=1 {
+            commands.spawn((
+                Name::new(format!("StageParallaxMid_{tile_index}")),
+                StageBackdropEntity,
+                ParallaxLayer {
+                    factor_x,
+                    factor_y,
+                    tile_index,
+                    tile_width: VIRTUAL_WIDTH as f32,
+                    z: -16.0,
+                },
+                animated_backdrop::AnimatedBackdropSprite::new(anim.manifest.clone()),
+                Sprite {
+                    image: anim.image.clone(),
+                    rect: Some(first_rect),
+                    color,
+                    custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
+                    ..default()
+                },
+                Transform::from_xyz(tile_index as f32 * VIRTUAL_WIDTH as f32, 20.0, -16.0),
+                world_layer.clone(),
+            ));
+        }
+    } else if let Some(bg_mid) = bg_mid {
         for tile_index in -1..=1 {
             commands.spawn((
                 Name::new(format!("StageParallaxMid_{tile_index}")),
@@ -1317,12 +1397,7 @@ fn spawn_stage_biome_backdrop(
                 },
                 Sprite {
                     image: bg_mid.clone(),
-                    color: match stage {
-                        StageId::Stage2Cryo => Color::srgba(0.90, 0.94, 1.0, 0.96),
-                        StageId::Stage3OrbitalSpire => Color::srgba(0.56, 0.54, 0.70, 0.92),
-                        StageId::Stage4AegisPrime => Color::srgba(0.58, 0.52, 0.64, 0.90),
-                        StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.74, 0.78, 0.88, 0.92),
-                    },
+                    color: mid_default_color,
                     custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
                     ..default()
                 },
@@ -1332,7 +1407,45 @@ fn spawn_stage_biome_backdrop(
         }
     }
 
-    if let Some(bg_near) = bg_near {
+    let near_default_color = match stage {
+        StageId::Stage2Cryo => Color::srgba(0.84, 0.88, 0.96, 0.88),
+        StageId::Stage3OrbitalSpire => Color::srgba(0.46, 0.44, 0.60, 0.74),
+        StageId::Stage4AegisPrime => Color::srgba(0.50, 0.44, 0.56, 0.72),
+        StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.60, 0.65, 0.78, 0.74),
+    };
+    if let Some(anim) = anim_near {
+        let color = anim
+            .manifest
+            .tint
+            .map(|(r, g, b, a)| Color::srgba(r, g, b, a))
+            .unwrap_or(near_default_color);
+        let factor_x = anim.manifest.parallax_x.unwrap_or(0.68);
+        let factor_y = anim.manifest.parallax_y.unwrap_or(0.26);
+        let first_rect = anim.manifest.frame_rect(0);
+        for tile_index in -1..=1 {
+            commands.spawn((
+                Name::new(format!("StageParallaxNear_{tile_index}")),
+                StageBackdropEntity,
+                ParallaxLayer {
+                    factor_x,
+                    factor_y,
+                    tile_index,
+                    tile_width: VIRTUAL_WIDTH as f32,
+                    z: -10.5,
+                },
+                animated_backdrop::AnimatedBackdropSprite::new(anim.manifest.clone()),
+                Sprite {
+                    image: anim.image.clone(),
+                    rect: Some(first_rect),
+                    color,
+                    custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
+                    ..default()
+                },
+                Transform::from_xyz(tile_index as f32 * VIRTUAL_WIDTH as f32, 20.0, -10.5),
+                world_layer.clone(),
+            ));
+        }
+    } else if let Some(bg_near) = bg_near {
         for tile_index in -1..=1 {
             commands.spawn((
                 Name::new(format!("StageParallaxNear_{tile_index}")),
@@ -1346,12 +1459,7 @@ fn spawn_stage_biome_backdrop(
                 },
                 Sprite {
                     image: bg_near.clone(),
-                    color: match stage {
-                        StageId::Stage2Cryo => Color::srgba(0.84, 0.88, 0.96, 0.88),
-                        StageId::Stage3OrbitalSpire => Color::srgba(0.46, 0.44, 0.60, 0.74),
-                        StageId::Stage4AegisPrime => Color::srgba(0.50, 0.44, 0.56, 0.72),
-                        StageId::Prologue | StageId::Stage1Foundry => Color::srgba(0.60, 0.65, 0.78, 0.74),
-                    },
+                    color: near_default_color,
                     custom_size: Some(Vec2::new(VIRTUAL_WIDTH as f32, VIRTUAL_HEIGHT as f32)),
                     ..default()
                 },
@@ -2150,6 +2258,7 @@ fn spawn_stage_biome_backdrop(
 #[allow(clippy::too_many_arguments)]
 fn spawn_foundry_backdrop(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
     campaign: Res<CampaignState>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
@@ -2163,7 +2272,9 @@ fn spawn_foundry_backdrop(
 
     spawn_stage_biome_backdrop(
         &mut commands,
+        &asset_server,
         campaign.active_stage.art_stage(),
+        campaign.active_backdrop_id(),
         &foundry,
         &cryo,
         &spire,
@@ -2243,6 +2354,8 @@ fn spawn_foundry_backdrop(
 #[allow(clippy::too_many_arguments)]
 fn swap_stage_backdrop_on_switch(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    campaign: Res<CampaignState>,
     mut switches: MessageReader<StageSwitchEvent>,
     foundry: Res<FoundryArtAssets>,
     cryo: Res<CryoArtAssets>,
@@ -2260,7 +2373,9 @@ fn swap_stage_backdrop_on_switch(
     }
     spawn_stage_biome_backdrop(
         &mut commands,
+        &asset_server,
         target_stage,
+        campaign.active_backdrop_id(),
         &foundry,
         &cryo,
         &spire,

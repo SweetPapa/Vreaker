@@ -104,6 +104,64 @@ def quantize_diffuse_sheet(sheet: Image.Image, colors: int) -> Image.Image:
     return quantized
 
 
+def map_to_palette(frame: Image.Image, palette: list[tuple[int, int, int]]) -> Image.Image:
+    """Snaps every opaque pixel to its nearest (squared RGB distance) palette color, no dithering."""
+    rgba = frame.convert("RGBA")
+    px = rgba.load()
+    w, h = rgba.size
+    cache: dict[tuple[int, int, int], tuple[int, int, int]] = {}
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                px[x, y] = (0, 0, 0, 0)
+                continue
+            key = (r, g, b)
+            hit = cache.get(key)
+            if hit is None:
+                hit = min(palette, key=lambda c: (c[0] - r) ** 2 + (c[1] - g) ** 2 + (c[2] - b) ** 2)
+                cache[key] = hit
+            px[x, y] = (hit[0], hit[1], hit[2], 255)
+    return rgba
+
+
+def quantize_with_locked_base(
+    sheet: Image.Image,
+    colors: int,
+    base_frames: int,
+    cols: int,
+    frame_w: int,
+    frame_h: int,
+) -> Image.Image:
+    """Quantizes the first `base_frames` frames exactly as a standalone atlas of only those frames
+    would be (same layout, same median cut, so their pixels are unchanged when frames are appended),
+    then snaps every later frame onto that base palette."""
+    frame_count = (sheet.width // frame_w) * (sheet.height // frame_h)
+    base_cols = max(1, min(cols, base_frames))
+    base_rows = max(1, math.ceil(base_frames / base_cols))
+
+    def cell(idx: int, ncols: int) -> tuple[int, int]:
+        return (idx % ncols) * frame_w, (idx // ncols) * frame_h
+
+    base_sheet = Image.new("RGBA", (base_cols * frame_w, base_rows * frame_h), (0, 0, 0, 0))
+    for idx in range(base_frames):
+        sx, sy = cell(idx, cols)
+        base_sheet.paste(sheet.crop((sx, sy, sx + frame_w, sy + frame_h)), cell(idx, base_cols))
+    base_q = quantize_diffuse_sheet(base_sheet, colors)
+
+    palette = sorted({(r, g, b) for r, g, b, a in base_q.getdata() if a == 255})
+    out = Image.new("RGBA", sheet.size, (0, 0, 0, 0))
+    for idx in range(frame_count):
+        dx, dy = cell(idx, cols)
+        if idx < base_frames:
+            bx, by = cell(idx, base_cols)
+            out.paste(base_q.crop((bx, by, bx + frame_w, by + frame_h)), (dx, dy))
+        else:
+            src = sheet.crop((dx, dy, dx + frame_w, dy + frame_h))
+            out.paste(map_to_palette(src, palette), (dx, dy))
+    return out
+
+
 def fmt_float(val: float) -> str:
     """Formats a float cleanly for RON output (always includes a decimal point)."""
     rounded = round(float(val), 2)
@@ -197,6 +255,7 @@ def pack_atlas(
     columns: int = 8,
     quantize_colors: int = 48,
     alpha_threshold: int = 128,
+    palette_frames: int = 0,
 ) -> dict[str, Path]:
     """Packs rendered diffuse/normal/emission frames into aligned atlases + `.ron` manifest."""
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -245,7 +304,11 @@ def pack_atlas(
         normal_sheet.paste(n_clean, (gx, gy))
         emission_sheet.paste(e_clean, (gx, gy))
 
-    if quantize_colors > 0:
+    if quantize_colors > 0 and 0 < palette_frames < frame_count:
+        diffuse_sheet = quantize_with_locked_base(
+            diffuse_sheet, quantize_colors, palette_frames, cols, frame_w, frame_h
+        )
+    elif quantize_colors > 0:
         diffuse_sheet = quantize_diffuse_sheet(diffuse_sheet, quantize_colors)
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -278,6 +341,12 @@ def main() -> None:
     parser.add_argument("--columns", type=int, default=8, help="Atlas column count (default: 8).")
     parser.add_argument("--quantize", type=int, default=48, help="Max diffuse palette colors (0 = disable, default: 48).")
     parser.add_argument("--alpha-threshold", type=int, default=128, help="Hard pixel-art alpha cutoff (default: 128).")
+    parser.add_argument(
+        "--palette-frames",
+        type=int,
+        default=0,
+        help="Fit the diffuse palette on only the first N frames and snap later frames to it (0 = all frames).",
+    )
     args = parser.parse_args()
 
     out_dir = args.out.resolve()
@@ -290,6 +359,7 @@ def main() -> None:
         columns=args.columns,
         quantize_colors=args.quantize,
         alpha_threshold=args.alpha_threshold,
+        palette_frames=args.palette_frames,
     )
     for key, path in outputs.items():
         print(f"[pack_atlas] wrote {key:8s}: {path}")

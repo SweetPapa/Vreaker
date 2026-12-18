@@ -9,6 +9,8 @@
 //   3.0 = Silky Expanding Energy Shockwave Ring (radial halo + electric ripple)
 //   4.0 = Sculpted Curved Crescent Blade Smear (tapered anime sword arc + white-hot edge)
 //   5.0 = Volumetric Foundry Lamp Light Cone (soft downward beam + drifting dust shimmer)
+//   6.0 = Segmented Hexagonal Lockdown Containment Energy Grid (outer rails + hex mesh + caution chevrons)
+//   7.0 = Crisp Pixel-Snapped Danger Rim Ring (hazard singularity edge: hard rim + dark keylines)
 
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
@@ -17,7 +19,7 @@ struct VertexOutput {
 };
 
 struct VfxEnergyUniform {
-    // x = mode (0..5), y = elapsed time (secs), z = progress/health (0..1), w = intensity/alpha (0..1)
+    // x = mode (0..7), y = elapsed time (secs), z = progress/health (0..1), w = intensity/alpha (0..1)
     params0: vec4<f32>,
     // x = aspect (width/height), y = sweep/speed/extra, z = telegraph_flag (0/1), w = flip_x (+1/-1)
     params1: vec4<f32>,
@@ -132,11 +134,47 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // Scrolling thermal plasma density bands
         let bands = 0.80 + 0.20 * sin(scroll_y * 18.0 - t * 22.0);
 
-        let energy = (outer * 0.78 * bands + core * 1.15 + arc_glow * 0.55) * end_fade * master;
+        let energy = (outer * 0.72 * bands + core * 1.45 + arc_glow * 0.62) * end_fade * master;
         if energy < 0.04 {
             discard;
         }
-        let rgb = mix(vfx.color_a.rgb, vfx.color_b.rgb, clamp(core * 0.92 + arc_glow * 0.48, 0.0, 1.0));
+        let rgb = mix(vfx.color_a.rgb, vfx.color_b.rgb, clamp(core * 0.96 + arc_glow * 0.52, 0.0, 1.0));
+        return vec4<f32>(rgb, clamp(energy * vfx.color_a.a, 0.0, 0.99));
+    }
+
+    // -------------------------------------------------------------------------
+    // MODE 6: SEGMENTED HEXAGONAL LOCKDOWN CONTAINMENT ENERGY GRID
+    // (Unmistakable active Smash boundary — completely distinct from lava pours!)
+    // -------------------------------------------------------------------------
+    if mode == 6 {
+        let aspect = max(vfx.params1.x, 4.0);
+        let ax = abs(p.x);
+        if ax > 0.96 {
+            discard;
+        }
+        let end_fade = smoothstep(0.0, 0.025, uv.y) * smoothstep(0.0, 0.025, 1.0 - uv.y);
+        // Crisp paired vertical containment rails bordering the left & right edges
+        let rail_d = abs(ax - 0.78);
+        let rails = exp(-(rail_d * rail_d) * 58.0);
+        // Tiled hexagonal honeycomb security mesh scrolling gently upward
+        let grid_uv = vec2<f32>(p.x * 1.15, uv.y * aspect * 0.52 - t * 0.45);
+        let hex = hex_edge_mask(grid_uv, 2.2) * (1.0 - smoothstep(0.76, 0.94, ax));
+        // Sharp pulsing horizontal containment laser rungs every ~18px
+        let rung_wave = abs(sin((uv.y * aspect * 1.35 - t * 1.4) * PI));
+        let rungs = smoothstep(0.90, 0.995, rung_wave) * (1.0 - smoothstep(0.74, 0.92, ax));
+        // Scrolling chevron caution pulses (/\ /\ /\) climbing the barrier core
+        let chev_y = uv.y * aspect * 0.95 - t * 3.8 + ax * 0.85;
+        let chev = smoothstep(0.84, 0.97, sin(chev_y * TAU)) * (1.0 - smoothstep(0.55, 0.82, ax));
+        // Subtle solid translucent field fill inside the rails so boundary reads as impassable
+        let body_fill = (1.0 - smoothstep(0.72, 0.92, ax)) * (0.20 + 0.06 * sin(t * 10.0));
+        let pulse = 0.88 + 0.12 * sin(t * 14.0);
+
+        let energy = (body_fill + rails * 1.15 + hex * 0.65 + rungs * 0.95 + chev * 0.60) * end_fade * pulse * master;
+        if energy < 0.03 {
+            discard;
+        }
+        let hot = clamp(rails * 0.72 + rungs * 0.78 + chev * 0.65 + hex * 0.25, 0.0, 1.0);
+        let rgb = mix(vfx.color_a.rgb, vfx.color_b.rgb, hot);
         return vec4<f32>(rgb, clamp(energy * vfx.color_a.a, 0.0, 0.98));
     }
 
@@ -218,6 +256,34 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         }
         let rgb = mix(vfx.color_a.rgb, vfx.color_b.rgb, clamp(razor_edge * 0.95 + across * 0.25, 0.0, 1.0));
         return vec4<f32>(rgb, clamp(alpha * vfx.color_a.a, 0.0, 0.98));
+    }
+
+    // -------------------------------------------------------------------------
+    // MODE 7: CRISP PIXEL-SNAPPED DANGER RIM RING
+    // (Outer edge of environmental / boss singularity wells. Every fragment is snapped to the
+    // quad's own pixel grid and banded with hard thresholds: zero anti-aliasing, zero blur.)
+    //   params1.x = quad diameter in world px, params1.y = rim thickness in px,
+    //   color_a = rim colour (a = opacity), color_b = keyline colour (a = opacity).
+    // -------------------------------------------------------------------------
+    if mode == 7 {
+        let diam = max(vfx.params1.x, 6.0);
+        let thick = max(vfx.params1.y, 1.0);
+        let px = floor(uv * diam) + vec2<f32>(0.5);
+        let d = length(px - vec2<f32>(diam * 0.5));
+        let outer = diam * 0.5 - 1.0;
+        let inner = outer - thick;
+        if d >= outer + 1.0 || d < inner - 1.0 {
+            discard;
+        }
+        if d >= outer || d < inner {
+            // One-pixel dark keylines either side of the rim.
+            return vec4<f32>(vfx.color_b.rgb, clamp(vfx.color_b.a * min(master, 1.0), 0.0, 1.0));
+        }
+        // Stepped marching hazard dashes: brightness alternates between two hard levels.
+        let ang = atan2(px.y - diam * 0.5, px.x - diam * 0.5);
+        let dash = step(0.5, fract(ang / TAU * 12.0 - t * 0.9));
+        let rgb = vfx.color_a.rgb * (0.78 + 0.22 * dash) * master;
+        return vec4<f32>(rgb, clamp(vfx.color_a.a, 0.0, 1.0));
     }
 
     // -------------------------------------------------------------------------

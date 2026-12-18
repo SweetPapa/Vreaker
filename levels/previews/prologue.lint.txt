@@ -1,0 +1,15 @@
+PROLOGUE: THE UNDERCITY [prologue]
+Idea: Speed is a weapon: brake it, then hit with it.
+
+7 rooms, 6.9 screens wide, ~1.4 min planned, hardest required move: double jump
+surfaces: 278 standable, 278 reachable from P
+
+INFO  R8 room 1 'Drop-In': hardest required move: jump
+INFO  R8 room 2 'Tin Roofs': hardest required move: double jump
+INFO  R8 room 3 'Signal Turret': hardest required move: jump
+INFO  R8 room 4 'Runway': hardest required move: jump
+INFO  R8 room 5 'Momentum': hardest required move: jump
+INFO  R8 room 6 'Mina's Roof': hardest required move: walk
+INFO  R8 room 7 'Gatekeeper': hardest required move: walk
+ALLOW V1 room 4 'Runway' (col 30, row 27): a threat 12 tiles after a boost pad: at sprint it's on screen for under a second; add runway or a deceleration first
+ALLOW V1 room 5 'Momentum' (col 22, row 19): a threat 10 tiles after a boost pad: at sprint it's on screen for under a second; add runway or a deceleration first

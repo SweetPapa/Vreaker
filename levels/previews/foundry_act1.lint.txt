@@ -1,0 +1,21 @@
+FOUNDRY ACT 1: THE SMELTER WARRENS [foundry_act1]
+Idea: The furnace breathes: thermal vents fire on a beat, so move between the pulses.
+
+15 rooms, 17.9 screens wide, ~8.8 min planned, hardest required move: jump
+surfaces: 770 standable, 770 reachable from P
+
+INFO  R8 room 1 'Smelter Gate': hardest required move: jump
+INFO  R8 room 2 'First Breath': hardest required move: walk
+INFO  R8 room 3 'Vent Steps': hardest required move: jump
+INFO  R8 room 4 'Slag Channel': hardest required move: jump
+INFO  R8 room 5 'Crucible Row': hardest required move: jump
+INFO  R8 room 6 'Conveyor Run': hardest required move: jump
+INFO  R8 room 7 'Overlook': hardest required move: walk
+INFO  R8 room 8 'Two Roads': hardest required move: walk
+INFO  R8 room 9 'Pour Floor': hardest required move: walk
+INFO  R8 room 10 'Pulse Chain': hardest required move: walk
+INFO  R8 room 11 'Bellows Gap': hardest required move: jump
+INFO  R8 room 12 'Firing Line': hardest required move: jump
+INFO  R8 room 13 'Furnace Heart': hardest required move: jump
+INFO  R8 room 14 'Foreman's Door': hardest required move: walk
+INFO  R8 room 15 'Foreman's Crucible': hardest required move: walk

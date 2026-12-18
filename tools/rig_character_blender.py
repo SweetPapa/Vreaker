@@ -116,7 +116,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--preset",
-        choices=["levy", "vulcanus", "borealis", "strider", "enforcer", "arc_weaver", "phantom"],
+        choices=["levy", "vulcanus", "borealis", "vex9", "architect", "strider", "enforcer", "arc_weaver", "phantom"],
         default="levy",
         help="Story Bible character preset (controls scale, weapons, and emission mask).",
     )
@@ -131,6 +131,8 @@ def preset_height(preset: str) -> float:
         "levy": 2.38,
         "vulcanus": 2.65,
         "borealis": 2.60,
+        "vex9": 2.40,
+        "architect": 2.68,
         "strider": 2.32,
         "enforcer": 2.48,
         "arc_weaver": 2.36,
@@ -219,8 +221,8 @@ def measure_character_landmarks(obj: bpy.types.Object, preset: str) -> dict[str,
     H = max(v.z for v in verts)
     max_abs_x = max(abs(v.x) for v in verts)
 
-    # Bulky mech presets (Vulcanus, Slag Enforcer) have wider shoulders/hips and slightly lower head.
-    is_bulky = preset in ("vulcanus", "enforcer")
+    # Bulky mech presets (Vulcanus, Slag Enforcer, Architect) have wider pauldrons/chassis.
+    is_bulky = preset in ("vulcanus", "enforcer", "architect")
 
     # 1. Measure leg centerline cleanly near boots/shins (z in [0.05*H, 0.17*H]) where coat tails don't reach.
     leg_l_xs = [v.x for v in verts if 0.05 * H <= v.z <= 0.17 * H and v.x > 0.015 * H]
@@ -247,7 +249,7 @@ def measure_character_landmarks(obj: bpy.types.Object, preset: str) -> dict[str,
     # 3. Measure shoulder X & arm drop angle directly from outer arm vertices (|x| > 0.23*H, z > 0.36*H)
     x_shoulder = (0.17 * H) if is_bulky else (0.125 * H)
     # Collect symmetric arm samples (abs(x), z, y) past the coat/torso width
-    outer_thresh = 0.24 * H if not is_bulky else 0.28 * H
+    outer_thresh = 0.28 * H if is_bulky else (0.185 * H if preset == "vex9" else 0.24 * H)
     arm_pts = [(abs(v.x), v.z, v.y) for v in verts if abs(v.x) >= outer_thresh and v.z >= 0.32 * H]
     if len(arm_pts) >= 20:
         # Take outer-most wrist/hand region (top 25% of |x| in arm_pts)
@@ -781,6 +783,33 @@ def build_native_emission_texture(mesh_obj: bpy.types.Object, preset: str) -> No
             out[:, :, 0] = 0.22 * strength
             out[:, :, 1] = 0.88 * strength
             out[:, :, 2] = 1.00 * strength
+        elif preset == "vex9":
+            # Crisp ceramic-white & gunmetal readability + blazing electric-violet visor, arc seams & Volt core!
+            lifted = px.copy()
+            lifted[:, :, :3] = np.clip(np.power(np.clip(px[:, :, :3], 0.0, 1.0), 0.90) * 1.06, 0.0, 1.0)
+            src_img.pixels.foreach_set(lifted.ravel())
+            src_img.pack()
+
+            # Electric-violet visor, jet thruster rings, and forearm lightning veins (neutral armor has r~g~b)
+            mask = (b > 0.35) & ((b - g) > 0.045) & ((b + r * 0.5 - g * 1.5) > 0.06)
+            strength = np.clip(((b - g) - 0.03) * 6.5, 0.0, 1.0) * mask
+            out[:, :, 0] = 0.78 * strength
+            out[:, :, 1] = 0.28 * strength
+            out[:, :, 2] = 1.00 * strength
+        elif preset == "architect":
+            # Keep alabaster-ivory armor crisp & regal while blazing crimson-gold Core Diamond chest,
+            # glowing T-visor, and gilded shoulder crimson runes radiate sovereign HDR energy!
+            lifted = px.copy()
+            lifted[:, :, :3] = np.clip(np.power(np.clip(px[:, :, :3], 0.0, 1.0), 0.92) * 1.04, 0.0, 1.0)
+            src_img.pixels.foreach_set(lifted.ravel())
+            src_img.pack()
+
+            # Glowing crimson-gold diamond core & fiery amber visor (ivory/gold has smaller R-B gap)
+            mask = (r > 0.56) & ((r - b) > 0.26) & ((r - g) > 0.14)
+            strength = np.clip(((r - b) - 0.22) * 3.0, 0.0, 1.0) * mask
+            out[:, :, 0] = 1.00 * strength
+            out[:, :, 1] = 0.52 * strength
+            out[:, :, 2] = 0.14 * strength
         elif preset == "strider":
             # Crimson optic visor & crimson forearm blade emitters
             mask = (r > 0.50) & ((r - g) > 0.22) & ((r - b) > 0.18)
@@ -973,6 +1002,8 @@ def build_enemy_weapon(arm_obj: bpy.types.Object, preset: str) -> None:
     specs = {
         "vulcanus": ("MoltenCleaver", (0.20, 0.22, 0.26), (1.0, 0.52, 0.08), 1.38, 0.24),
         "borealis": ("CryoHalberd", (0.72, 0.84, 0.96), (0.22, 0.90, 1.0), 1.48, 0.22),
+        "vex9": ("VoltKatana", (0.86, 0.88, 0.94), (0.76, 0.30, 1.0), 1.14, 0.10),
+        "architect": ("SeraphicLance", (0.92, 0.82, 0.42), (1.0, 0.32, 0.22), 1.56, 0.18),
         "strider": ("CrimsonBlade", (0.22, 0.24, 0.30), (1.0, 0.14, 0.22), 0.96, 0.09),
         "enforcer": ("HydraulicHammer", (0.85, 0.65, 0.12), (1.0, 0.55, 0.12), 1.12, 0.28),
         "arc_weaver": ("TeslaStaff", (0.55, 0.60, 0.72), (0.78, 0.28, 1.0), 1.24, 0.14),

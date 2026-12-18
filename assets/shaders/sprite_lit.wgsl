@@ -1,6 +1,7 @@
 // Custom 2D normal-mapped pixel-art lighting shader for *VELOCITY // BREAKER*.
 // Samples synchronized diffuse, tangent/camera-space normal, and emission atlases,
-// evaluates up to 16 dynamic 2D point lights, and routes HDR Bloom exclusively via emission.
+// evaluates up to 16 dynamic 2D point lights, routes HDR Bloom exclusively via emission, and
+// paints a crisp 1-texel team-colour silhouette outline into transparent texels next to the art.
 
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
@@ -26,6 +27,10 @@ struct SpriteLitUniform {
     fx_params: vec4<f32>,
     // rgb = tint multiplier, a = alpha multiplier (supports translucent afterimages)
     tint: vec4<f32>,
+    // Crisp 1-texel team silhouette outline: rgb = linear colour, a = opacity (0 = off)
+    outline: vec4<f32>,
+    // Fresnel rim light: rgb = rim colour, a = rim strength multiplier (1 = stock)
+    rim_tint: vec4<f32>,
     // Up to 16 dynamic 2D point lights
     lights: array<PointLight2dUniform, 16>,
 };
@@ -37,6 +42,29 @@ struct SpriteLitUniform {
 @group(2) @binding(4) var normal_sampler: sampler;
 @group(2) @binding(5) var emission_texture: texture_2d<f32>;
 @group(2) @binding(6) var emission_sampler: sampler;
+
+// True when the diffuse texel `t` lies inside the active frame `[lo, hi)` and is opaque.
+// Texels outside the frame count as transparent, so art touching a frame edge simply clips
+// its outline there and never bleeds into the neighbouring atlas frame.
+fn frame_texel_opaque(t: vec2<i32>, lo: vec2<i32>, hi: vec2<i32>) -> bool {
+    if any(t < lo) || any(t >= hi) {
+        return false;
+    }
+    return textureLoad(diffuse_texture, t, 0).a >= 0.5;
+}
+
+// True when any 4-neighbour of the texel under `atlas_uv` is opaque (exact integer texel
+// fetches: the outline is always exactly one nearest-neighbour texel wide, never blurred).
+fn touches_opaque_texel(atlas_uv: vec2<f32>) -> bool {
+    let dims = vec2<f32>(textureDimensions(diffuse_texture, 0));
+    let lo = vec2<i32>(round(material.atlas_rect.xy * dims));
+    let hi = lo + max(vec2<i32>(round(material.atlas_rect.zw * dims)), vec2<i32>(1));
+    let t = clamp(vec2<i32>(floor(atlas_uv * dims)), lo, hi - vec2<i32>(1));
+    return frame_texel_opaque(t + vec2<i32>(1, 0), lo, hi)
+        || frame_texel_opaque(t - vec2<i32>(1, 0), lo, hi)
+        || frame_texel_opaque(t + vec2<i32>(0, 1), lo, hi)
+        || frame_texel_opaque(t - vec2<i32>(0, 1), lo, hi);
+}
 
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
@@ -50,6 +78,14 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let emission_sample = textureSample(emission_texture, emission_sampler, atlas_uv).rgb;
 
     if diffuse.a < 0.5 {
+        // Team silhouette outline: a transparent texel touching the character's art gets the
+        // flat, unlit outline colour so dark sprites never vanish into dark stages.
+        let outline_a = clamp(material.outline.a, 0.0, 1.0) * material.tint.a;
+        if outline_a > 0.002 && touches_opaque_texel(atlas_uv) {
+            let flash = clamp(material.fx_params.y, 0.0, 1.0);
+            let outline_rgb = mix(material.outline.rgb, vec3<f32>(2.4, 2.4, 2.6), flash);
+            return vec4<f32>(outline_rgb, outline_a);
+        }
         discard;
     }
 
@@ -113,9 +149,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Subtle cool-silver Fresnel edge rim-light separating character & weapon silhouettes cleanly
     // from dark industrial backgrounds without washing out shadows or HDR emissive accents.
+    // Per-team colour/strength via `rim_tint` (stock = cool silver x1.0; Levy = brighter cyan).
     let edge = 1.0 - clamp(world_n.z, 0.0, 1.0);
-    let rim = edge * edge * (0.06 + rim_spec * 0.14);
-    let rim_rgb = mix(albedo, vec3<f32>(0.46, 0.62, 0.78), 0.38) * rim;
+    let rim = edge * edge * (0.06 + rim_spec * 0.14) * max(material.rim_tint.a, 0.0);
+    let rim_rgb = mix(albedo, material.rim_tint.rgb, 0.38) * rim;
 
     // Attenuate stacked point lights gently & cap diffuse below 0.78 so sprites stay rich and grounded
     // while HDR emission (sabers, visors, furnace cores) pops crisply via Bloom.

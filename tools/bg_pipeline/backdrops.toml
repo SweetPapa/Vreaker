@@ -1,0 +1,108 @@
+# Declarative animated parallax backdrop specs for VELOCITY // BREAKER.
+#
+# Run any entry with:
+#   python3 tools/bg_pipeline/build_animated_bg.py --id <name>
+# Or build all current campaign backdrops:
+#   python3 tools/bg_pipeline/build_animated_bg.py --all
+#
+# For future levels: copy a [backdrop.<id>] block below, run build_animated_bg.py --id <id>,
+# and set `backdrop: Some("<id>")` on the zone or act in assets/stages/stages.ron.
+
+[defaults]
+layer = "far"
+qwen_width = 1408
+qwen_height = 704
+qwen_steps = 20
+qwen_enhance = false
+keyframe_seam_px = 160
+wan_width = 768
+wan_height = 448
+wan_length = 49
+wan_steps = 16
+wan_cfg = 5.0
+wan_shift = 8.0
+wan_sampler = "uni_pc"
+wan_scheduler = "simple"
+wan_lora = "none"
+trim_start = 6
+loop_frames = 24
+overlap_frames = 14
+frame_width = 640
+frame_height = 360
+atlas_cols = 6
+fps = 10.0
+playback = "Loop"
+post_seam_px = 36
+colors = 64
+dither = "bayer:bayer_scale=4"
+brightness = 0.80
+contrast = 1.10
+saturation = 1.05
+parallax_x = 0.18
+parallax_y = 0.08
+negative_prompt = "camera movement, panning, zooming, tilting, shaking, morphing buildings, warping architecture, characters, people, robots, UI, text, watermark, blurry, over-saturated, neon magenta artifacts"
+
+[backdrop.prologue]
+title = "Prologue: The Undercity (Mina's Slum)"
+seed = 208510
+motion_seed = 208530
+brightness = 1.15
+contrast = 1.12
+saturation = 1.08
+colors = 64
+tint = [0.82, 0.86, 0.96, 1.0]
+prompt = """2D side-scrolling video game parallax sky backdrop illustration, 32-bit retro pixel art style, empty uninhabited wide panoramic skyline of a dark rainy 2085 cyberpunk undercity canyon, colossal distant dark gunmetal megacity skyscrapers and stacked industrial towers fading into midnight indigo smog, elevated distant steel transit bridges and layered corrugated factory rooftops, tiny dim glowing cyan and warm amber tower windows and distant vertical neon signs, moody dark blue-violet cloudy night sky, flat orthographic side view, dark atmospheric recession for foreground readability, completely empty scene with zero figures, no ground path, no foreground floor, no text, no UI"""
+motion_prompt = """Locked tripod camera, no camera pan or zoom. Atmospheric animated cyberpunk night skyline background: dark midnight indigo storm clouds and low hazy city mist drifting slowly horizontally across the sky behind the tall skyscrapers, soft translucent grey-blue steam wisps curling gently upward from lower industrial rooftop chimneys, tiny distant cyan and amber tower beacon lights and skyscraper windows softly twinkling and pulsing. All buildings, towers, and bridges stay sharp and dark with no bright beams or streaks in the sky."""
+
+[backdrop.foundry]
+title = "Stage 1: The Foundry Citadel"
+seed = 42077
+motion_seed = 42077
+brightness = 0.88
+contrast = 1.08
+saturation = 1.06
+overlap_frames = 16
+colors = 64
+dither = "bayer:bayer_scale=4"
+tint = [0.76, 0.80, 0.90, 1.0]
+prompt = """2D side-scrolling video game parallax background illustration, 32-bit retro pixel art style inspired by Mega Man X, wide panoramic interior of a colossal futuristic 2085 cyberpunk steel foundry cavern, towering dark gunmetal girders, overhead gantry cranes, industrial blast furnaces and smelting chimneys in deep midnight blue-slate shadows, hanging iron ladles pouring glowing molten orange-amber liquid metal into distant slag vats below, sparse cool cyan plasma conduit lights, flat orthographic side view, dark recessed atmosphere so bright foreground platforms pop cleanly, no characters, no foreground floor, no text, no UI"""
+motion_prompt = """Locked tripod camera, no camera pan or zoom. Dynamic animated industrial cyberpunk steel foundry background: bright glowing molten orange liquid metal pouring rapidly downward in shimmering streams from the hanging crucibles into bubbling lava pools below, bright orange sparks and glowing embers drifting briskly upward throughout the cavern, billowing steam clouds rising from the furnaces, warm orange furnace vents pulsing brightly."""
+
+[backdrop.cryo]
+title = "Stage 2: The Cryo Conduit"
+seed = 208502
+motion_seed = 208502
+brightness = 0.88
+contrast = 1.06
+saturation = 1.02
+colors = 64
+dither = "bayer:bayer_scale=4"
+tint = [0.94, 0.96, 1.0, 1.0]
+prompt = """2D side-scrolling video game parallax background illustration, 32-bit retro pixel art style, wide panoramic view of towering snow-capped alpine mountain peaks at midnight winter twilight, deep dark indigo night sky with crisp stars and glowing emerald-teal and violet aurora borealis curtains sweeping across the upper sky, distant craggy blue-slate mountain ridges with moonlit snow crests, soft frosty valley mist below, sparse tiny glowing distant 2085 sci-fi relay antennas on far mountain ridges, flat orthographic side view, moody dark atmospheric color palette for foreground readability, no characters, no foreground platforms, no UI, no text"""
+motion_prompt = """Locked tripod camera, no camera pan or zoom. Dynamic animated alpine winter night background: luminous emerald-green and violet aurora borealis curtains billowing, rippling, and sweeping dramatically across the dark starry sky like flowing ribbons of light, visible white snowflakes blowing steadily diagonally across the snow-capped mountain peaks, cold misty clouds drifting across the lower valley, stars sparkling brightly."""
+
+[backdrop.spire]
+title = "Stage 3: The Orbital Spire"
+seed = 208503
+motion_seed = 208523
+brightness = 0.78
+contrast = 1.14
+saturation = 1.06
+colors = 64
+dither = "bayer:bayer_scale=4"
+tint = [0.68, 0.64, 0.82, 1.0]
+prompt = """2D side-scrolling video game parallax background illustration, 32-bit retro pixel art style, wide panoramic high-altitude view above dense dark storm-indigo and charcoal thunderhead cloud banks, a colossal dark gunmetal 2085 Directorate orbital transit elevator spire piercing straight upward into a swirling dark storm vortex, distant tilted solar collector arrays and shadowy megacity antenna silhouettes receding in the clouds below, moody deep indigo-violet storm horizon glow, flat orthographic side view, strictly dark muted storm-indigo background palette so bright titanium-gold foreground platforms pop, no characters, no foreground ground, no text, no UI"""
+motion_prompt = """Locked tripod camera, no camera pan or zoom. Dramatic animated thunderstorm sky background: dark indigo-purple storm clouds billowing, swirling, and rolling rapidly rightward across the entire sky around the tall orbital spire, bright electric violet-white sheet lightning flashes and glowing forked lightning arcs erupting repeatedly inside the swirling thunderhead clouds and vortex eye at the top of the spire, fast bright wind mist and rain streaks whipping horizontally across the storm."""
+
+[backdrop.aegis]
+title = "Stage 4: Aegis Prime (The Temporal Fracture)"
+seed = 208514
+motion_seed = 208514
+brightness = 0.80
+contrast = 1.10
+saturation = 1.06
+colors = 64
+dither = "bayer:bayer_scale=4"
+tint = [0.70, 0.62, 0.76, 1.0]
+prompt = """2D side-scrolling video game parallax sky backdrop illustration, 32-bit retro pixel art style, wide panoramic open endless cosmic void of deep dark obsidian-violet space torn open by a massive glowing swirling crimson-and-gold singularity vortex portal in the upper center sky with jagged glowing red-gold lightning tendrils, flanked on the left and right edges by floating broken dark obsidian 2085 sci-fi monolith towers and shattered floating 1700s stone archways and weathered colonial brick steeple fragments drifting in empty zero-gravity space, deep violet cosmic abyss at the bottom with zero floor and zero ground strip, flat orthographic side view, dark moody palette for bright foreground platform readability, empty cosmic sky with no characters, no green plants, no text, no UI"""
+motion_prompt = """Locked tripod camera, no camera pan or zoom. Dramatic animated cosmic singularity background: the giant crimson-and-gold vortex portal in the center sky spinning and swirling powerfully in a glowing red-orange-gold spiral, vivid red and golden lightning arcs crackling and surging outward along the temporal rift tendrils, glowing golden and crimson energy sparks and tiny dark cosmic dust embers drifting steadily upward across the dark violet void around the floating stone ruins."""

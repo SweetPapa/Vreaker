@@ -18,7 +18,7 @@
   "worldGridWidth": 256,
   "worldGridHeight": 256,
   "defaultLevelWidth": 10000,
-  "defaultLevelHeight": 960,
+  "defaultLevelHeight": 1240,
   "defaultPivotX": 0.0,
   "defaultPivotY": 0.0,
   "defaultGridSize": 16,
@@ -730,8 +730,8 @@
             {
               "__identifier": "PlayerSpawn",
               "__grid": [
-                7,
-                59
+                6,
+                49
               ],
               "__pivot": [
                 0.0,
@@ -740,15 +740,15 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#33E0FF",
-              "__worldX": 118,
-              "__worldY": 668,
+              "__worldX": 108,
+              "__worldY": 794,
               "iid": "8a2caec3-06c3-51d1-96ca-230c6b8a4f93",
               "width": 24,
               "height": 24,
               "defUid": 1,
               "px": [
-                118,
-                948
+                108,
+                794
               ],
               "fieldInstances": []
             },
@@ -756,7 +756,7 @@
               "__identifier": "SolidBlock",
               "__grid": [
                 0,
-                42
+                38
               ],
               "__pivot": [
                 0.0,
@@ -766,14 +766,14 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 12,
-              "__worldY": 400,
+              "__worldY": 620,
               "iid": "dbb797c9-f198-5d95-8116-8625c092b2fb",
               "width": 28,
-              "height": 340,
+              "height": 280,
               "defUid": 2,
               "px": [
                 12,
-                680
+                620
               ],
               "fieldInstances": []
             },
@@ -781,7 +781,7 @@
               "__identifier": "SolidBlock",
               "__grid": [
                 2,
-                61
+                52
               ],
               "__pivot": [
                 0.0,
@@ -791,22 +791,22 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 40,
-              "__worldY": 700,
-              "iid": "6e1d6332-14ac-526e-8dc7-675d65fd6c59",
-              "width": 310,
-              "height": 40,
+              "__worldY": 832,
+              "iid": "63ef1037-c737-5103-a0cc-584ecc3e3d69",
+              "width": 210,
+              "height": 22,
               "defUid": 2,
               "px": [
                 40,
-                980
+                832
               ],
               "fieldInstances": []
             },
             {
               "__identifier": "OneWayPlatform",
               "__grid": [
-                7,
-                57
+                6,
+                47
               ],
               "__pivot": [
                 0.0,
@@ -815,23 +815,23 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#F59E0B",
-              "__worldX": 116,
-              "__worldY": 636,
-              "iid": "86d5a56a-bb2b-5e69-a61d-ae6dc08acffc",
-              "width": 106,
+              "__worldX": 110,
+              "__worldY": 762,
+              "iid": "02428790-c795-5044-bc44-3230a92ce795",
+              "width": 102,
               "height": 6,
               "defUid": 10,
               "px": [
-                116,
-                916
+                110,
+                762
               ],
               "fieldInstances": []
             },
             {
               "__identifier": "Collectible",
               "__grid": [
-                10,
-                55
+                9,
+                46
               ],
               "__pivot": [
                 0.0,
@@ -840,15 +840,15 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#FDE047",
-              "__worldX": 162,
-              "__worldY": 610,
+              "__worldX": 154,
+              "__worldY": 736,
               "iid": "91e86bf7-f610-59c0-9122-2a0a9dd8a416",
               "width": 16,
               "height": 16,
               "defUid": 7,
               "px": [
-                162,
-                890
+                154,
+                736
               ],
               "fieldInstances": [
                 {
@@ -862,10 +862,69 @@
               ]
             },
             {
-              "__identifier": "EnemySpawn",
+              "__identifier": "Collectible",
               "__grid": [
                 16,
-                59
+                50
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FDE047",
+              "__worldX": 270,
+              "__worldY": 804,
+              "iid": "67dabc4a-82b8-55ea-a140-0b980d77bd36",
+              "width": 16,
+              "height": 16,
+              "defUid": 7,
+              "px": [
+                270,
+                804
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "kind",
+                  "__type": "String",
+                  "__value": "core",
+                  "__tile": null,
+                  "defUid": 630,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
+              "__identifier": "SolidBlock",
+              "__grid": [
+                18,
+                55
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#3B4A68",
+              "__worldX": 300,
+              "__worldY": 884,
+              "iid": "c4ea79dc-4679-57ac-8f57-f4f3ab436ad0",
+              "width": 122,
+              "height": 22,
+              "defUid": 2,
+              "px": [
+                300,
+                884
+              ],
+              "fieldInstances": []
+            },
+            {
+              "__identifier": "EnemySpawn",
+              "__grid": [
+                22,
+                53
               ],
               "__pivot": [
                 0.0,
@@ -874,15 +933,15 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#FB7185",
-              "__worldX": 270,
-              "__worldY": 666,
-              "iid": "85c8efcc-8b43-50b8-9f14-41d6b008da20",
+              "__worldX": 352,
+              "__worldY": 850,
+              "iid": "a7bfff45-defc-5bc5-a172-6deb8af61c75",
               "width": 24,
               "height": 24,
               "defUid": 14,
               "px": [
-                270,
-                946
+                352,
+                850
               ],
               "fieldInstances": [
                 {
@@ -896,10 +955,68 @@
               ]
             },
             {
+              "__identifier": "Slope",
+              "__grid": [
+                26,
+                55
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#22D3EE",
+              "__worldX": 422,
+              "__worldY": 884,
+              "iid": "ec8a7611-85b4-5ea7-8ec8-3e908276a907",
+              "width": 126,
+              "height": 96,
+              "defUid": 3,
+              "px": [
+                422,
+                884
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "start_x",
+                  "__type": "Float",
+                  "__value": 62.0,
+                  "__tile": null,
+                  "defUid": 501,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "start_y",
+                  "__type": "Float",
+                  "__value": 96.0,
+                  "__tile": null,
+                  "defUid": 502,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "end_x",
+                  "__type": "Float",
+                  "__value": 188.0,
+                  "__tile": null,
+                  "defUid": 503,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "end_y",
+                  "__type": "Float",
+                  "__value": 0.0,
+                  "__tile": null,
+                  "defUid": 504,
+                  "realEditorValues": []
+                }
+              ]
+            },
+            {
               "__identifier": "Collectible",
               "__grid": [
-                23,
-                57
+                29,
+                55
               ],
               "__pivot": [
                 0.0,
@@ -908,15 +1025,15 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#FDE047",
-              "__worldX": 378,
-              "__worldY": 646,
-              "iid": "bd1a1712-1037-5804-bd67-7f10798966f9",
+              "__worldX": 477,
+              "__worldY": 892,
+              "iid": "eac332d5-2ecc-5edb-9d30-87f0bbed12ca",
               "width": 16,
               "height": 16,
               "defUid": 7,
               "px": [
-                378,
-                926
+                477,
+                892
               ],
               "fieldInstances": [
                 {
@@ -932,7 +1049,7 @@
             {
               "__identifier": "SolidBlock",
               "__grid": [
-                26,
+                34,
                 61
               ],
               "__pivot": [
@@ -942,14 +1059,14 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#3B4A68",
-              "__worldX": 424,
-              "__worldY": 700,
-              "iid": "9bd8398e-7327-516e-9a66-446bc300a39a",
-              "width": 236,
+              "__worldX": 548,
+              "__worldY": 980,
+              "iid": "d3e58c48-e451-536d-92d1-2e1b7437fa2d",
+              "width": 132,
               "height": 40,
               "defUid": 2,
               "px": [
-                424,
+                548,
                 980
               ],
               "fieldInstances": []
@@ -957,7 +1074,7 @@
             {
               "__identifier": "OneWayPlatform",
               "__grid": [
-                29,
+                34,
                 56
               ],
               "__pivot": [
@@ -967,22 +1084,22 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#F59E0B",
-              "__worldX": 468,
-              "__worldY": 630,
-              "iid": "6ead6048-b321-598d-9769-a6531257e8d3",
-              "width": 140,
+              "__worldX": 556,
+              "__worldY": 906,
+              "iid": "a3fdae70-1339-5ccc-8c62-efc7e6b2584d",
+              "width": 120,
               "height": 6,
               "defUid": 10,
               "px": [
-                468,
-                910
+                556,
+                906
               ],
               "fieldInstances": []
             },
             {
               "__identifier": "BreakableWall",
               "__grid": [
-                33,
+                36,
                 57
               ],
               "__pivot": [
@@ -992,14 +1109,14 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#EA580C",
-              "__worldX": 528,
-              "__worldY": 638,
-              "iid": "9450a708-fc88-5651-9b88-837f48a8167d",
+              "__worldX": 582,
+              "__worldY": 918,
+              "iid": "e7f428db-aed7-5792-bf84-4d5aaeae6ed4",
               "width": 24,
               "height": 62,
               "defUid": 8,
               "px": [
-                528,
+                582,
                 918
               ],
               "fieldInstances": [
@@ -1016,7 +1133,7 @@
             {
               "__identifier": "Collectible",
               "__grid": [
-                35,
+                38,
                 59
               ],
               "__pivot": [
@@ -1026,14 +1143,14 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#FDE047",
-              "__worldX": 568,
-              "__worldY": 670,
-              "iid": "cf7040aa-0fa3-51f8-982c-cc814a12f052",
+              "__worldX": 620,
+              "__worldY": 950,
+              "iid": "8945c762-3e3e-5439-9059-5227f131c40d",
               "width": 16,
               "height": 16,
               "defUid": 7,
               "px": [
-                568,
+                620,
                 950
               ],
               "fieldInstances": [
@@ -1050,7 +1167,7 @@
             {
               "__identifier": "Collectible",
               "__grid": [
-                37,
+                40,
                 59
               ],
               "__pivot": [
@@ -1060,14 +1177,14 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#FDE047",
-              "__worldX": 599,
-              "__worldY": 669,
-              "iid": "be7c93f6-8b29-55a7-8a04-938406a5463d",
+              "__worldX": 647,
+              "__worldY": 949,
+              "iid": "9edea1d9-c030-5b30-a5ae-17bd1d915d61",
               "width": 18,
               "height": 18,
               "defUid": 7,
               "px": [
-                599,
+                647,
                 949
               ],
               "fieldInstances": [
@@ -1084,8 +1201,8 @@
             {
               "__identifier": "EnemySpawn",
               "__grid": [
-                32,
-                55
+                37,
+                54
               ],
               "__pivot": [
                 0.0,
@@ -1094,15 +1211,15 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#FB7185",
-              "__worldX": 526,
-              "__worldY": 600,
-              "iid": "abfc9c8a-a445-5f08-bd4a-a8ecca126385",
+              "__worldX": 604,
+              "__worldY": 874,
+              "iid": "5f544442-5077-5a31-8ad3-b050889b5349",
               "width": 24,
               "height": 24,
               "defUid": 14,
               "px": [
-                526,
-                880
+                604,
+                874
               ],
               "fieldInstances": [
                 {
@@ -1118,7 +1235,7 @@
             {
               "__identifier": "Slope",
               "__grid": [
-                41,
+                42,
                 59
               ],
               "__pivot": [
@@ -1128,21 +1245,21 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#22D3EE",
-              "__worldX": 660,
-              "__worldY": 672,
-              "iid": "d4cce626-fa15-5068-99f3-76d3d9fee3c7",
-              "width": 80,
+              "__worldX": 680,
+              "__worldY": 952,
+              "iid": "179ff0bd-e1d6-5aa0-9b75-1add2bc7cabf",
+              "width": 60,
               "height": 28,
               "defUid": 3,
               "px": [
-                660,
+                680,
                 952
               ],
               "fieldInstances": [
                 {
                   "__identifier": "start_x",
                   "__type": "Float",
-                  "__value": 300.0,
+                  "__value": 320.0,
                   "__tile": null,
                   "defUid": 501,
                   "realEditorValues": []
@@ -1187,8 +1304,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 740,
-              "__worldY": 672,
-              "iid": "69fc3a85-dfbe-579e-9ca1-e53148698fb3",
+              "__worldY": 952,
+              "iid": "d2c0926f-bd94-5bdb-9aa4-c84dcd81200d",
               "width": 270,
               "height": 40,
               "defUid": 2,
@@ -1212,8 +1329,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 786,
-              "__worldY": 638,
-              "iid": "5795e7ea-9f7c-5a2a-a8ee-5ff9e50d912c",
+              "__worldY": 918,
+              "iid": "f0033907-162f-568b-9e2e-48e86e313c94",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -1246,8 +1363,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 830,
-              "__worldY": 356,
-              "iid": "ebff2931-e28f-5393-95e8-9bbdde7d50af",
+              "__worldY": 636,
+              "iid": "836fc86f-00ca-506c-a22f-f9f7a1c892f8",
               "width": 26,
               "height": 228,
               "defUid": 2,
@@ -1271,8 +1388,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 984,
-              "__worldY": 480,
-              "iid": "9b6bcd45-bb01-543d-8625-d8bc922616e3",
+              "__worldY": 760,
+              "iid": "0b1dd4a1-5f6a-5445-8bd2-a80bb6c3dda2",
               "width": 26,
               "height": 192,
               "defUid": 2,
@@ -1296,8 +1413,8 @@
               "__tile": null,
               "__smartColor": "#EF4444",
               "__worldX": 940,
-              "__worldY": 660,
-              "iid": "328216ef-8885-5215-9642-df5de82762ad",
+              "__worldY": 940,
+              "iid": "2170ead9-7dc2-534f-8936-7925d9d3c87f",
               "width": 42,
               "height": 12,
               "defUid": 12,
@@ -1321,8 +1438,8 @@
               "__tile": null,
               "__smartColor": "#14B8A6",
               "__worldX": 892,
-              "__worldY": 572,
-              "iid": "cbfb93a0-e3ad-5fc0-8d93-35ce6a415802",
+              "__worldY": 852,
+              "iid": "0c2f0400-4779-544d-bcb2-6f1579cde8c5",
               "width": 56,
               "height": 6,
               "defUid": 11,
@@ -1371,8 +1488,8 @@
               "__tile": null,
               "__smartColor": "#E11D48",
               "__worldX": 964,
-              "__worldY": 622,
-              "iid": "da4000c9-f97c-53b4-bee0-9a02ffbe8b85",
+              "__worldY": 902,
+              "iid": "8446c80c-2ad5-5013-adcb-87378a2cc3ca",
               "width": 20,
               "height": 20,
               "defUid": 13,
@@ -1405,8 +1522,8 @@
               "__tile": null,
               "__smartColor": "#E11D48",
               "__worldX": 856,
-              "__worldY": 518,
-              "iid": "cb9eb2ff-58f6-5628-9ebf-60c6a94841b2",
+              "__worldY": 798,
+              "iid": "ef5e31b6-01da-51be-856f-891e4896ac3a",
               "width": 20,
               "height": 20,
               "defUid": 13,
@@ -1439,8 +1556,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 888,
-              "__worldY": 416,
-              "iid": "94a2454c-65eb-5126-a8fb-cfb36e4b65ac",
+              "__worldY": 696,
+              "iid": "fc284f4f-c696-5d9d-b1d1-6ea76a107f5c",
               "width": 66,
               "height": 6,
               "defUid": 10,
@@ -1464,8 +1581,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 752,
-              "__worldY": 350,
-              "iid": "76666dda-4a04-5cfd-8857-894bdfa4e847",
+              "__worldY": 630,
+              "iid": "b1845c91-d76f-5015-8f70-3d6800a61930",
               "width": 108,
               "height": 6,
               "defUid": 10,
@@ -1489,8 +1606,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 785,
-              "__worldY": 317,
-              "iid": "aa83f4b4-0315-553b-9803-7f20263dd66d",
+              "__worldY": 597,
+              "iid": "c9bcd2cd-312f-5c94-9d92-233e2e38d498",
               "width": 22,
               "height": 22,
               "defUid": 7,
@@ -1523,8 +1640,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 826,
-              "__worldY": 322,
-              "iid": "f9f58bcc-ed92-5358-88ce-ea1d0d929f33",
+              "__worldY": 602,
+              "iid": "d4845659-ae07-5c64-9703-048585f7d3f2",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -1557,8 +1674,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 984,
-              "__worldY": 480,
-              "iid": "bbc2d31c-167b-5ed7-ac98-23ed122512b2",
+              "__worldY": 760,
+              "iid": "e0bf141e-794c-5adf-aefd-8e3f6bd0f09f",
               "width": 476,
               "height": 24,
               "defUid": 2,
@@ -1582,8 +1699,8 @@
               "__tile": null,
               "__smartColor": "#38BDF8",
               "__worldX": 1062,
-              "__worldY": 436,
-              "iid": "851ed979-32c4-567f-81a5-83f313f81e26",
+              "__worldY": 716,
+              "iid": "7ad5dcef-f559-5c66-9cf4-73d2838a7264",
               "width": 20,
               "height": 44,
               "defUid": 6,
@@ -1616,8 +1733,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 1165,
-              "__worldY": 410,
-              "iid": "836f1abf-9fee-5f0f-8dff-004e8f17c4aa",
+              "__worldY": 690,
+              "iid": "e38528e0-90ef-5647-ae51-79ad4627bb42",
               "width": 120,
               "height": 6,
               "defUid": 10,
@@ -1641,8 +1758,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 1216,
-              "__worldY": 379,
-              "iid": "27068f76-984f-56a8-9343-1fb5dcf87e82",
+              "__worldY": 659,
+              "iid": "e73173b9-3dd7-5253-bb50-82da88536fa5",
               "width": 18,
               "height": 18,
               "defUid": 7,
@@ -1675,8 +1792,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 1122,
-              "__worldY": 446,
-              "iid": "a644d382-7a11-5006-845c-dcc5ec4b9292",
+              "__worldY": 726,
+              "iid": "a7c17ce1-17e1-5bed-b410-3727d75b5a38",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -1709,8 +1826,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 1303,
-              "__worldY": 444,
-              "iid": "18dd07cb-d793-5f3a-b5e0-5f9ae8fb543f",
+              "__worldY": 724,
+              "iid": "9016c80d-3144-51d9-a5ef-2a6ef28518ee",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -1743,8 +1860,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 1460,
-              "__worldY": 480,
-              "iid": "ca44d55d-6b8d-5ae6-8681-68f9deb28ad7",
+              "__worldY": 760,
+              "iid": "2bd4986c-34ec-5d34-b82c-f849d8a95afc",
               "width": 640,
               "height": 24,
               "defUid": 2,
@@ -1755,10 +1872,10 @@
               "fieldInstances": []
             },
             {
-              "__identifier": "OneWayPlatform",
+              "__identifier": "SolidBlock",
               "__grid": [
-                95,
-                43
+                92,
+                44
               ],
               "__pivot": [
                 0.0,
@@ -1766,24 +1883,24 @@
               ],
               "__tags": [],
               "__tile": null,
-              "__smartColor": "#F59E0B",
-              "__worldX": 1535,
-              "__worldY": 408,
-              "iid": "31ebf64d-318b-5730-9c19-723ec0b2e37a",
-              "width": 120,
-              "height": 6,
-              "defUid": 10,
+              "__smartColor": "#3B4A68",
+              "__worldX": 1484,
+              "__worldY": 706,
+              "iid": "3fc474bf-972a-5f38-9cd0-b3094727b351",
+              "width": 162,
+              "height": 54,
+              "defUid": 2,
               "px": [
-                1535,
-                688
+                1484,
+                706
               ],
               "fieldInstances": []
             },
             {
               "__identifier": "OneWayPlatform",
               "__grid": [
-                119,
-                43
+                99,
+                39
               ],
               "__pivot": [
                 0.0,
@@ -1792,23 +1909,23 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#F59E0B",
-              "__worldX": 1905,
-              "__worldY": 408,
-              "iid": "51c3c3ba-b0f0-5c08-9a64-c2f785e59ac8",
-              "width": 120,
+              "__worldX": 1590,
+              "__worldY": 630,
+              "iid": "c1a6fffe-165e-5f72-a3cd-ad4a1ef3ec78",
+              "width": 140,
               "height": 6,
               "defUid": 10,
               "px": [
-                1905,
-                688
+                1590,
+                630
               ],
               "fieldInstances": []
             },
             {
               "__identifier": "OneWayPlatform",
               "__grid": [
-                107,
-                38
+                116,
+                42
               ],
               "__pivot": [
                 0.0,
@@ -1817,17 +1934,51 @@
               "__tags": [],
               "__tile": null,
               "__smartColor": "#F59E0B",
-              "__worldX": 1715,
-              "__worldY": 340,
-              "iid": "f339eaea-093d-547e-87a9-0574c1043cf5",
-              "width": 130,
+              "__worldX": 1870,
+              "__worldY": 678,
+              "iid": "e5314315-1c5b-5e38-92c7-f2d5ab454c33",
+              "width": 160,
               "height": 6,
               "defUid": 10,
               "px": [
-                1715,
-                620
+                1870,
+                678
               ],
               "fieldInstances": []
+            },
+            {
+              "__identifier": "TimedHazardBeam",
+              "__grid": [
+                113,
+                45
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#F43F5E",
+              "__worldX": 1810,
+              "__worldY": 732,
+              "iid": "a78abe69-6157-56ad-8263-c9acbb2e529b",
+              "width": 170,
+              "height": 28,
+              "defUid": 9,
+              "px": [
+                1810,
+                732
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "phase",
+                  "__type": "Float",
+                  "__value": 0.4,
+                  "__tile": null,
+                  "defUid": 650,
+                  "realEditorValues": []
+                }
+              ]
             },
             {
               "__identifier": "EncounterZone",
@@ -1843,8 +1994,8 @@
               "__tile": null,
               "__smartColor": "#F97316",
               "__worldX": 1460,
-              "__worldY": 180,
-              "iid": "3af6397a-a359-5ba0-94c5-5beacc18cab3",
+              "__worldY": 460,
+              "iid": "2507a8b4-c5d8-51cc-b040-b28788b62303",
               "width": 640,
               "height": 300,
               "defUid": 15,
@@ -1909,8 +2060,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 2100,
-              "__worldY": 480,
-              "iid": "3f9813a8-edac-513c-a4fa-245235b14082",
+              "__worldY": 760,
+              "iid": "79b3a7fe-335b-510f-a41e-7338b8bd2652",
               "width": 160,
               "height": 24,
               "defUid": 2,
@@ -1934,8 +2085,8 @@
               "__tile": null,
               "__smartColor": "#38BDF8",
               "__worldX": 2160,
-              "__worldY": 436,
-              "iid": "bcb19403-8a3d-51f6-85b0-54957d7fef0c",
+              "__worldY": 716,
+              "iid": "da90f6c6-d4e8-5891-8dea-260e31dd6e54",
               "width": 20,
               "height": 44,
               "defUid": 6,
@@ -1968,8 +2119,8 @@
               "__tile": null,
               "__smartColor": "#22D3EE",
               "__worldX": 2260,
-              "__worldY": 480,
-              "iid": "c65b8878-cc70-5d45-b6b3-c99a7030c731",
+              "__worldY": 760,
+              "iid": "c5bb3780-8367-57f3-985b-4408f6ca3093",
               "width": 280,
               "height": 80,
               "defUid": 3,
@@ -2026,8 +2177,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 2332,
-              "__worldY": 478,
-              "iid": "ed4e7e77-c98a-5082-9350-e55a07713575",
+              "__worldY": 758,
+              "iid": "95a856f5-f160-58a5-9005-d69154953c70",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -2060,8 +2211,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 2432,
-              "__worldY": 506,
-              "iid": "313ce561-c8a1-5291-8ed0-16a5bb3eba9f",
+              "__worldY": 786,
+              "iid": "fdc9e127-69a7-5aa7-aa63-dbabeab990fd",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -2094,8 +2245,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 2540,
-              "__worldY": 560,
-              "iid": "aa9c7587-bef3-54a2-82d3-9ea246e672ba",
+              "__worldY": 840,
+              "iid": "faa0d2d6-3b72-5add-bd7d-67f1e01bab25",
               "width": 180,
               "height": 24,
               "defUid": 2,
@@ -2119,8 +2270,8 @@
               "__tile": null,
               "__smartColor": "#00F5FF",
               "__worldX": 2605,
-              "__worldY": 548,
-              "iid": "76883db3-1a28-5d88-8717-c4f5d98aab53",
+              "__worldY": 828,
+              "iid": "35025dbb-978c-51b1-9aa6-bc1f824b4ec3",
               "width": 90,
               "height": 12,
               "defUid": 4,
@@ -2148,7 +2299,7 @@
               ]
             },
             {
-              "__identifier": "OneWayPlatform",
+              "__identifier": "SolidBlock",
               "__grid": [
                 172,
                 49
@@ -2159,13 +2310,13 @@
               ],
               "__tags": [],
               "__tile": null,
-              "__smartColor": "#F59E0B",
+              "__smartColor": "#3B4A68",
               "__worldX": 2755,
-              "__worldY": 512,
-              "iid": "c537ea8e-f78c-5a4c-9fc8-39d954f37120",
+              "__worldY": 792,
+              "iid": "55ec9f08-e91f-5b1a-81f8-0d3d561cc7b7",
               "width": 80,
-              "height": 6,
-              "defUid": 10,
+              "height": 22,
+              "defUid": 2,
               "px": [
                 2755,
                 792
@@ -2186,8 +2337,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 2787,
-              "__worldY": 466,
-              "iid": "a86f328e-88ed-5272-a45d-8fa0abf34096",
+              "__worldY": 746,
+              "iid": "e7b0255c-eb20-5809-98a5-5eb3990ffe44",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -2220,8 +2371,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 2870,
-              "__worldY": 560,
-              "iid": "11cdf6ff-569f-5ce4-9aec-36998f4d1079",
+              "__worldY": 840,
+              "iid": "9c51bb0c-11c4-52d0-9959-bbbec5b0443e",
               "width": 720,
               "height": 24,
               "defUid": 2,
@@ -2245,8 +2396,8 @@
               "__tile": null,
               "__smartColor": "#FBBF24",
               "__worldX": 2910,
-              "__worldY": 550,
-              "iid": "5f3f193e-978f-55ab-afa7-eeeb68460cec",
+              "__worldY": 830,
+              "iid": "e2d876ef-89a3-511c-ae00-dd4b716df320",
               "width": 42,
               "height": 10,
               "defUid": 5,
@@ -2279,8 +2430,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 2980,
-              "__worldY": 408,
-              "iid": "eea80a28-ded6-5892-aac6-18409bef8e01",
+              "__worldY": 688,
+              "iid": "e63c524c-438d-5039-9cec-330efe364195",
               "width": 210,
               "height": 6,
               "defUid": 10,
@@ -2304,8 +2455,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 3027,
-              "__worldY": 378,
-              "iid": "217843ac-8479-547c-a812-600a19820fd8",
+              "__worldY": 658,
+              "iid": "20f55f4d-991a-53db-b966-e16548c54dc7",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -2338,8 +2489,8 @@
               "__tile": null,
               "__smartColor": "#F43F5E",
               "__worldX": 3105,
-              "__worldY": 318,
-              "iid": "a97fbc4e-718a-5afb-afe9-dbb46bb265e7",
+              "__worldY": 598,
+              "iid": "c41bb1dc-6498-58dd-af10-f77a2f4e7bec",
               "width": 20,
               "height": 90,
               "defUid": 9,
@@ -2372,8 +2523,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 3225,
-              "__worldY": 404,
-              "iid": "231e42e9-cdb3-5f9b-8704-9a5b450b7b79",
+              "__worldY": 684,
+              "iid": "31d3129a-561e-5f11-8670-60be98be5792",
               "width": 275,
               "height": 20,
               "defUid": 2,
@@ -2397,8 +2548,8 @@
               "__tile": null,
               "__smartColor": "#EA580C",
               "__worldX": 3365,
-              "__worldY": 334,
-              "iid": "50d79d2a-54f5-57b3-a607-0be142cbeca8",
+              "__worldY": 614,
+              "iid": "10217110-4617-56ab-bd30-9b428ac78a2a",
               "width": 25,
               "height": 70,
               "defUid": 8,
@@ -2431,8 +2582,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 3431,
-              "__worldY": 363,
-              "iid": "4403cfed-4672-5b9a-8f55-2fb795b5b7a5",
+              "__worldY": 643,
+              "iid": "eaf3f061-cd05-5017-8caf-47c863880f09",
               "width": 22,
               "height": 22,
               "defUid": 7,
@@ -2465,8 +2616,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 3467,
-              "__worldY": 368,
-              "iid": "2b50597b-4263-590a-bbb1-8c939f0cec01",
+              "__worldY": 648,
+              "iid": "f7c9c0f1-e160-58b8-8a28-ded8c1f2c90c",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -2486,7 +2637,7 @@
               ]
             },
             {
-              "__identifier": "OneWayPlatform",
+              "__identifier": "SolidBlock",
               "__grid": [
                 220,
                 43
@@ -2497,13 +2648,13 @@
               ],
               "__tags": [],
               "__tile": null,
-              "__smartColor": "#F59E0B",
+              "__smartColor": "#3B4A68",
               "__worldX": 3535,
-              "__worldY": 408,
-              "iid": "0b8d43d6-8b77-5f28-a1e2-c45a66edbbb1",
+              "__worldY": 688,
+              "iid": "f1efb954-4f6b-557c-b765-b7f90541e5b3",
               "width": 190,
-              "height": 6,
-              "defUid": 10,
+              "height": 24,
+              "defUid": 2,
               "px": [
                 3535,
                 688
@@ -2524,8 +2675,8 @@
               "__tile": null,
               "__smartColor": "#F43F5E",
               "__worldX": 3615,
-              "__worldY": 318,
-              "iid": "aa457e26-0ef4-50ef-9584-ee3073f5ecc5",
+              "__worldY": 598,
+              "iid": "3fa23ebc-872c-5d0c-8815-a731a375d7d7",
               "width": 20,
               "height": 90,
               "defUid": 9,
@@ -2558,8 +2709,8 @@
               "__tile": null,
               "__smartColor": "#EF4444",
               "__worldX": 3080,
-              "__worldY": 548,
-              "iid": "cd1c257f-d3b6-55ba-b2e6-3fb38310f9b1",
+              "__worldY": 828,
+              "iid": "d00fe065-95a0-566d-8157-c421eead3c05",
               "width": 104,
               "height": 12,
               "defUid": 12,
@@ -2583,8 +2734,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 3095,
-              "__worldY": 498,
-              "iid": "3fbf70e9-fff8-584a-836a-47de0baab615",
+              "__worldY": 778,
+              "iid": "d606bace-7333-5231-8187-c7230adafb5b",
               "width": 75,
               "height": 6,
               "defUid": 10,
@@ -2608,8 +2759,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 3124,
-              "__worldY": 470,
-              "iid": "9bd116ae-20aa-55cd-8e97-6b99f9495e2f",
+              "__worldY": 750,
+              "iid": "870110ee-7fd6-58fb-ad8f-931bcec50a9b",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -2642,8 +2793,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 3283,
-              "__worldY": 524,
-              "iid": "9bb0478f-6808-5988-b0ed-70506cf83ab5",
+              "__worldY": 804,
+              "iid": "6bca1903-a5ce-5a8b-9853-5cf3f6c1c387",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -2676,8 +2827,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 3468,
-              "__worldY": 524,
-              "iid": "3416d1e1-1554-5298-a94c-d8b4865ea22b",
+              "__worldY": 804,
+              "iid": "b483de2e-b96f-56a9-a4db-40c21cca4bf7",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -2710,8 +2861,8 @@
               "__tile": null,
               "__smartColor": "#22D3EE",
               "__worldX": 3590,
-              "__worldY": 480,
-              "iid": "e05b007e-8c79-53e0-b6c0-573336e8768a",
+              "__worldY": 760,
+              "iid": "14e936b0-ee73-50c3-bf63-8eef4e3e00a3",
               "width": 180,
               "height": 80,
               "defUid": 3,
@@ -2768,8 +2919,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 3770,
-              "__worldY": 480,
-              "iid": "fbbc7f84-40dc-5c90-bcf0-52f537bc8864",
+              "__worldY": 760,
+              "iid": "455f1e42-cb7e-5ff8-90aa-cc9297f905bc",
               "width": 250,
               "height": 24,
               "defUid": 2,
@@ -2793,8 +2944,8 @@
               "__tile": null,
               "__smartColor": "#38BDF8",
               "__worldX": 3855,
-              "__worldY": 436,
-              "iid": "c9ecb5f9-ac05-50fd-84e6-cf3310521d18",
+              "__worldY": 716,
+              "iid": "d34fadc6-00e2-580d-86c2-112de620e7ad",
               "width": 20,
               "height": 44,
               "defUid": 6,
@@ -2827,8 +2978,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 3921,
-              "__worldY": 449,
-              "iid": "2b7bb147-36cc-5ec5-aa07-d99ee9717583",
+              "__worldY": 729,
+              "iid": "a230f04a-2e87-5a30-a7e2-71b392a15feb",
               "width": 18,
               "height": 18,
               "defUid": 7,
@@ -2861,8 +3012,8 @@
               "__tile": null,
               "__smartColor": "#14B8A6",
               "__worldX": 4090,
-              "__worldY": 472,
-              "iid": "98088a77-d876-5838-8213-17014d44d503",
+              "__worldY": 752,
+              "iid": "7b22febd-6f76-5ac9-9709-b42038bdda3a",
               "width": 84,
               "height": 6,
               "defUid": 11,
@@ -2911,8 +3062,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 4177,
-              "__worldY": 432,
-              "iid": "d875335a-5706-507c-9829-4e066062af95",
+              "__worldY": 712,
+              "iid": "0b1839b0-730f-52e0-94b7-f435a73a7b5c",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -2945,8 +3096,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 4270,
-              "__worldY": 480,
-              "iid": "49c54ceb-4914-52f3-bec3-8c48da194ce0",
+              "__worldY": 760,
+              "iid": "32d7b667-8fce-508b-8865-2d8205cd4a7c",
               "width": 110,
               "height": 24,
               "defUid": 2,
@@ -2970,8 +3121,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 4275,
-              "__worldY": 400,
-              "iid": "aa3acff8-8058-5616-b118-e1fde9e5836a",
+              "__worldY": 680,
+              "iid": "c64fa472-75a8-5232-aec8-b27523bf0f48",
               "width": 100,
               "height": 6,
               "defUid": 10,
@@ -2995,8 +3146,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 4317,
-              "__worldY": 370,
-              "iid": "deeb7f14-495c-5a3b-b965-9fc87c0c3af1",
+              "__worldY": 650,
+              "iid": "137d1858-5d52-501b-9e08-b5652e7da18c",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -3029,8 +3180,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 4313,
-              "__worldY": 444,
-              "iid": "46383a9f-8b51-5aec-bdd9-952ed80bb43f",
+              "__worldY": 724,
+              "iid": "9eacaa7b-0c1e-5c8c-8985-0b4855bb70c0",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -3063,8 +3214,8 @@
               "__tile": null,
               "__smartColor": "#14B8A6",
               "__worldX": 4445,
-              "__worldY": 472,
-              "iid": "ba44b7f9-dff6-5898-a101-ce6c2f737ec2",
+              "__worldY": 752,
+              "iid": "fc2632bd-091c-5c6d-8d94-19f3caccd9e0",
               "width": 84,
               "height": 6,
               "defUid": 11,
@@ -3113,8 +3264,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 4532,
-              "__worldY": 432,
-              "iid": "a27e8a6e-4bac-5ea7-9b4c-7b9d36df25be",
+              "__worldY": 712,
+              "iid": "43b2487d-6e02-5364-9eda-dc4cb38d254d",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -3147,8 +3298,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 4610,
-              "__worldY": 480,
-              "iid": "6a065e1a-fcf2-5510-af65-4d4726f44b5d",
+              "__worldY": 760,
+              "iid": "b36df775-1151-542e-b9b3-e74b2ed52b7e",
               "width": 620,
               "height": 24,
               "defUid": 2,
@@ -3172,8 +3323,8 @@
               "__tile": null,
               "__smartColor": "#F43F5E",
               "__worldX": 4730,
-              "__worldY": 375,
-              "iid": "c12f7907-bd3f-56c2-9afb-d7ada9f1e039",
+              "__worldY": 655,
+              "iid": "9371a01b-5fed-5ab1-9551-490e9c2588c1",
               "width": 22,
               "height": 105,
               "defUid": 9,
@@ -3206,8 +3357,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 4780,
-              "__worldY": 408,
-              "iid": "dbdfa341-d40b-54b0-91c8-6f40ffc67d1b",
+              "__worldY": 688,
+              "iid": "d3bdef4b-fe85-5d8b-a81b-ac4ffd5c2159",
               "width": 70,
               "height": 6,
               "defUid": 10,
@@ -3231,8 +3382,8 @@
               "__tile": null,
               "__smartColor": "#F43F5E",
               "__worldX": 4885,
-              "__worldY": 375,
-              "iid": "bb11b4d1-e16a-5548-85b1-b4f2338f3234",
+              "__worldY": 655,
+              "iid": "9684a547-2439-5d1b-a0cd-45df9e45c554",
               "width": 22,
               "height": 105,
               "defUid": 9,
@@ -3265,8 +3416,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 4935,
-              "__worldY": 408,
-              "iid": "2964046f-106c-5159-99bf-c80293132dee",
+              "__worldY": 688,
+              "iid": "1e275d21-2f09-5e2a-8e7f-e3e608175412",
               "width": 70,
               "height": 6,
               "defUid": 10,
@@ -3290,8 +3441,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 4962,
-              "__worldY": 378,
-              "iid": "94d4a3fa-5423-57ed-b6bd-43701faa12e6",
+              "__worldY": 658,
+              "iid": "3ee7c434-9fa0-5deb-ad51-84535d5df04c",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -3324,8 +3475,8 @@
               "__tile": null,
               "__smartColor": "#F43F5E",
               "__worldX": 5035,
-              "__worldY": 375,
-              "iid": "b85eb0bb-bb0d-54b4-9655-861dc5aee586",
+              "__worldY": 655,
+              "iid": "14490799-172b-5ab7-a107-3b09b8784ff5",
               "width": 22,
               "height": 105,
               "defUid": 9,
@@ -3358,8 +3509,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 5108,
-              "__worldY": 444,
-              "iid": "fe0c21cc-ff88-5067-b42b-6f3a8593c81e",
+              "__worldY": 724,
+              "iid": "9100fd11-c7f7-58d2-a103-9207ebb4dfb0",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -3392,8 +3543,8 @@
               "__tile": null,
               "__smartColor": "#FBBF24",
               "__worldX": 5175,
-              "__worldY": 470,
-              "iid": "63dd8279-a50b-50fb-949d-993ceb664c7f",
+              "__worldY": 750,
+              "iid": "4c82dec7-22c2-5e58-9b93-71fc028d521d",
               "width": 42,
               "height": 10,
               "defUid": 5,
@@ -3426,8 +3577,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 5217,
-              "__worldY": 347,
-              "iid": "8a6a68b5-dc1e-5551-80f1-f4f8566560b4",
+              "__worldY": 627,
+              "iid": "0eee6a04-3fdb-585f-a997-58f43c40c593",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -3460,8 +3611,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 5260,
-              "__worldY": 360,
-              "iid": "c5505858-5c92-5f05-9cef-4451806347da",
+              "__worldY": 640,
+              "iid": "7a6af5aa-e869-56f8-9663-bf3d898c6eb6",
               "width": 606,
               "height": 24,
               "defUid": 2,
@@ -3485,8 +3636,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 5375,
-              "__worldY": 290,
-              "iid": "b2e15536-1df9-5083-9034-2c867add5383",
+              "__worldY": 570,
+              "iid": "759b64fa-196c-5ee3-8238-7767986b5787",
               "width": 120,
               "height": 6,
               "defUid": 10,
@@ -3510,8 +3661,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 5393,
-              "__worldY": 324,
-              "iid": "92f328b8-e0ca-52b0-ae64-afbd05d7b398",
+              "__worldY": 604,
+              "iid": "5c3e253c-fb5e-5d1b-82cf-ce85988b4703",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -3544,8 +3695,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 5533,
-              "__worldY": 324,
-              "iid": "200d191d-0de0-5b9e-b7a1-bc389588e7f6",
+              "__worldY": 604,
+              "iid": "2d2d0c26-919e-5828-8c8c-aa22e9144abb",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -3578,8 +3729,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 5640,
-              "__worldY": 116,
-              "iid": "81b4aa8d-d1d0-53ea-9694-ae3330fbe12d",
+              "__worldY": 340,
+              "iid": "152469a3-dce8-5b54-92e7-97ba7e544064",
               "width": 26,
               "height": 194,
               "defUid": 2,
@@ -3593,7 +3744,7 @@
               "__identifier": "SolidBlock",
               "__grid": [
                 365,
-                26
+                30
               ],
               "__pivot": [
                 0.0,
@@ -3603,14 +3754,14 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 5840,
-              "__worldY": 200,
-              "iid": "fec276cd-5cf8-5757-8379-baa8c4798977",
+              "__worldY": 480,
+              "iid": "7f66c428-375c-5a6d-b566-f79a36749116",
               "width": 26,
-              "height": 216,
+              "height": 160,
               "defUid": 2,
               "px": [
                 5840,
-                424
+                480
               ],
               "fieldInstances": []
             },
@@ -3628,8 +3779,8 @@
               "__tile": null,
               "__smartColor": "#EF4444",
               "__worldX": 5796,
-              "__worldY": 348,
-              "iid": "12cbfaea-a7c4-5e1c-b43d-7a812ce8ea4e",
+              "__worldY": 628,
+              "iid": "f3ce3395-a3ce-5764-8055-74b554d0c5cb",
               "width": 42,
               "height": 12,
               "defUid": 12,
@@ -3643,7 +3794,7 @@
               "__identifier": "MovingPlatform",
               "__grid": [
                 357,
-                34
+                36
               ],
               "__pivot": [
                 0.0,
@@ -3653,14 +3804,14 @@
               "__tile": null,
               "__smartColor": "#14B8A6",
               "__worldX": 5716,
-              "__worldY": 298,
-              "iid": "c134131a-149c-5057-ae2c-336a11bcad4b",
+              "__worldY": 578,
+              "iid": "e5f70fae-8887-5cef-9dce-4875ebe22fea",
               "width": 68,
               "height": 6,
               "defUid": 11,
               "px": [
                 5716,
-                553
+                578
               ],
               "fieldInstances": [
                 {
@@ -3674,7 +3825,7 @@
                 {
                   "__identifier": "travel_y",
                   "__type": "Float",
-                  "__value": 112.0,
+                  "__value": 84.0,
                   "__tile": null,
                   "defUid": 521,
                   "realEditorValues": []
@@ -3703,8 +3854,8 @@
               "__tile": null,
               "__smartColor": "#E11D48",
               "__worldX": 5820,
-              "__worldY": 298,
-              "iid": "6e7c2d99-34c7-5729-89ba-2442b95faf4f",
+              "__worldY": 578,
+              "iid": "0a00a08d-24c5-5c0c-b9ef-03f7ef792ef9",
               "width": 20,
               "height": 20,
               "defUid": 13,
@@ -3727,7 +3878,7 @@
               "__identifier": "WallTurret",
               "__grid": [
                 354,
-                27
+                31
               ],
               "__pivot": [
                 0.0,
@@ -3737,14 +3888,14 @@
               "__tile": null,
               "__smartColor": "#E11D48",
               "__worldX": 5666,
-              "__worldY": 222,
-              "iid": "6e17f77e-049d-5d57-ac58-350dabd7d1ca",
+              "__worldY": 502,
+              "iid": "0e696c54-8941-521f-939e-6ef294746edc",
               "width": 20,
               "height": 20,
               "defUid": 13,
               "px": [
                 5666,
-                446
+                502
               ],
               "fieldInstances": [
                 {
@@ -3761,7 +3912,7 @@
               "__identifier": "OneWayPlatform",
               "__grid": [
                 354,
-                26
+                29
               ],
               "__pivot": [
                 0.0,
@@ -3771,14 +3922,14 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 5672,
-              "__worldY": 198,
-              "iid": "813a2397-e253-5a89-998d-99bda8388970",
+              "__worldY": 478,
+              "iid": "8ca6ec99-b4b0-578e-9252-93e5ffb96e2a",
               "width": 164,
               "height": 6,
               "defUid": 10,
               "px": [
                 5672,
-                422
+                478
               ],
               "fieldInstances": []
             },
@@ -3796,8 +3947,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 5400,
-              "__worldY": 200,
-              "iid": "2fd4a16a-5dfa-5632-8ab5-232d49ca945c",
+              "__worldY": 424,
+              "iid": "603ff86a-8fd5-51f8-8b34-b7f2ce9518ae",
               "width": 240,
               "height": 24,
               "defUid": 2,
@@ -3821,8 +3972,8 @@
               "__tile": null,
               "__smartColor": "#EA580C",
               "__worldX": 5614,
-              "__worldY": 124,
-              "iid": "df23d724-0905-576d-b1cc-feecc66657c5",
+              "__worldY": 348,
+              "iid": "7df64674-8063-5b5d-9361-078a585160e3",
               "width": 26,
               "height": 76,
               "defUid": 8,
@@ -3855,8 +4006,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 5464,
-              "__worldY": 161,
-              "iid": "db54df21-402e-58f8-92b8-f772e48ca65a",
+              "__worldY": 385,
+              "iid": "ea6f4686-de93-566b-b56e-1ac2359e2abc",
               "width": 22,
               "height": 22,
               "defUid": 7,
@@ -3889,8 +4040,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 5526,
-              "__worldY": 167,
-              "iid": "1803c56d-c1c1-5232-899e-c66a04d592fc",
+              "__worldY": 391,
+              "iid": "56c7b50d-cc46-53d1-a636-978374c3d84e",
               "width": 18,
               "height": 18,
               "defUid": 7,
@@ -3923,8 +4074,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 5567,
-              "__worldY": 168,
-              "iid": "2aa5551d-40dd-5275-a24f-2c1bea16ed17",
+              "__worldY": 392,
+              "iid": "f1d9cabb-c7c5-55e2-8c1b-488d3fb0a939",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -3947,7 +4098,7 @@
               "__identifier": "SolidBlock",
               "__grid": [
                 365,
-                26
+                30
               ],
               "__pivot": [
                 0.0,
@@ -3957,14 +4108,14 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 5840,
-              "__worldY": 200,
-              "iid": "7eaa9df0-239e-5b90-af1b-fe94d477faef",
+              "__worldY": 480,
+              "iid": "9ea6b1f5-1116-59cf-b761-5983a77253e2",
               "width": 220,
               "height": 24,
               "defUid": 2,
               "px": [
                 5840,
-                424
+                480
               ],
               "fieldInstances": []
             },
@@ -3972,7 +4123,7 @@
               "__identifier": "Collectible",
               "__grid": [
                 372,
-                24
+                27
               ],
               "__pivot": [
                 0.0,
@@ -3982,14 +4133,14 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 5962,
-              "__worldY": 164,
-              "iid": "80adc558-0aa8-5140-8019-0aa7c0e03b6f",
+              "__worldY": 444,
+              "iid": "b2045128-3752-5380-a513-0089920b1ec2",
               "width": 16,
               "height": 16,
               "defUid": 7,
               "px": [
                 5962,
-                388
+                444
               ],
               "fieldInstances": [
                 {
@@ -4016,8 +4167,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 6080,
-              "__worldY": 300,
-              "iid": "ae302c74-b6f7-5161-accc-e466bd49793f",
+              "__worldY": 580,
+              "iid": "b440302d-4fdf-5b1b-a8e1-b07d135ccbd2",
               "width": 260,
               "height": 24,
               "defUid": 2,
@@ -4041,8 +4192,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 6208,
-              "__worldY": 264,
-              "iid": "bfb3f4c2-8493-58ea-bf67-5fa23b0b8429",
+              "__worldY": 544,
+              "iid": "11d55c55-deb9-50a7-a6ac-b093243df74a",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -4075,8 +4226,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 6370,
-              "__worldY": 390,
-              "iid": "b36aa5f2-8639-5a9b-8678-e2cf82886536",
+              "__worldY": 670,
+              "iid": "e972b076-67a1-5c52-8dba-6aadac34b7bc",
               "width": 290,
               "height": 24,
               "defUid": 2,
@@ -4100,8 +4251,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 6442,
-              "__worldY": 350,
-              "iid": "4aba2539-1952-5bd3-9a1d-6daf1f84a381",
+              "__worldY": 630,
+              "iid": "786c540f-cd68-5406-b66b-4d96d58dd6e4",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -4134,8 +4285,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 6523,
-              "__worldY": 354,
-              "iid": "e20acff9-ac52-5e12-9ba2-2f659d1dde3f",
+              "__worldY": 634,
+              "iid": "fd64157a-b3a0-5aca-8317-ae022e10a3a1",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -4168,8 +4319,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 6690,
-              "__worldY": 480,
-              "iid": "520e689d-00db-598b-8d08-8eefdd3ab40f",
+              "__worldY": 760,
+              "iid": "738b1c67-1624-5023-8b3e-6081f7e9f040",
               "width": 450,
               "height": 24,
               "defUid": 2,
@@ -4193,8 +4344,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 6775,
-              "__worldY": 408,
-              "iid": "3ee753d4-54cd-54c2-b6a3-0f02ef079072",
+              "__worldY": 688,
+              "iid": "e0d2228c-65b6-518e-b14b-64a7ff48e6aa",
               "width": 110,
               "height": 6,
               "defUid": 10,
@@ -4218,8 +4369,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 6822,
-              "__worldY": 378,
-              "iid": "b90db248-ef4c-538f-8b54-07e2546969a7",
+              "__worldY": 658,
+              "iid": "08d09573-020e-5b29-8434-586512a97d5f",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -4252,8 +4403,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 6818,
-              "__worldY": 444,
-              "iid": "bd310a0d-159b-5b18-99ff-1dfecebd5797",
+              "__worldY": 724,
+              "iid": "57ab76e2-82d9-57f4-bcf8-27df0deae57e",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -4286,8 +4437,8 @@
               "__tile": null,
               "__smartColor": "#38BDF8",
               "__worldX": 7015,
-              "__worldY": 436,
-              "iid": "229da443-f3f2-5763-96b7-3cae08fc9057",
+              "__worldY": 716,
+              "iid": "cf3eaf6c-32ce-5782-8c4b-f2c7bb5ba494",
               "width": 20,
               "height": 44,
               "defUid": 6,
@@ -4320,8 +4471,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 7076,
-              "__worldY": 449,
-              "iid": "f85661b7-81db-58cd-92e2-dd7290b8b470",
+              "__worldY": 729,
+              "iid": "2e69702f-dc3e-5311-923c-22e397cf7f46",
               "width": 18,
               "height": 18,
               "defUid": 7,
@@ -4354,8 +4505,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 7140,
-              "__worldY": 480,
-              "iid": "86c47c47-120a-5aaf-9b38-5e6a6df41ef5",
+              "__worldY": 760,
+              "iid": "d0a670b6-da91-58c7-9097-b684a27496b7",
               "width": 660,
               "height": 24,
               "defUid": 2,
@@ -4368,8 +4519,58 @@
             {
               "__identifier": "OneWayPlatform",
               "__grid": [
+                460,
+                40
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#F59E0B",
+              "__worldX": 7375,
+              "__worldY": 652,
+              "iid": "f46741be-c776-54e8-b994-2b1fc0db9085",
+              "width": 190,
+              "height": 6,
+              "defUid": 10,
+              "px": [
+                7375,
+                652
+              ],
+              "fieldInstances": []
+            },
+            {
+              "__identifier": "OneWayPlatform",
+              "__grid": [
+                462,
+                36
+              ],
+              "__pivot": [
+                0.0,
+                0.0
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#F59E0B",
+              "__worldX": 7405,
+              "__worldY": 576,
+              "iid": "21c359c6-6707-530e-907b-7299647e9085",
+              "width": 130,
+              "height": 6,
+              "defUid": 10,
+              "px": [
+                7405,
+                576
+              ],
+              "fieldInstances": []
+            },
+            {
+              "__identifier": "MovingPlatform",
+              "__grid": [
                 451,
-                42
+                44
               ],
               "__pivot": [
                 0.0,
@@ -4377,48 +4578,48 @@
               ],
               "__tags": [],
               "__tile": null,
-              "__smartColor": "#F59E0B",
-              "__worldX": 7220,
-              "__worldY": 406,
-              "iid": "0b05e17a-176b-5b42-8be9-11e89dbabd8d",
-              "width": 110,
+              "__smartColor": "#14B8A6",
+              "__worldX": 7225,
+              "__worldY": 710,
+              "iid": "49d749ff-38ca-59da-9c4c-a00866554e65",
+              "width": 95,
               "height": 6,
-              "defUid": 10,
+              "defUid": 11,
               "px": [
-                7220,
-                686
+                7225,
+                710
               ],
-              "fieldInstances": []
+              "fieldInstances": [
+                {
+                  "__identifier": "travel_x",
+                  "__type": "Float",
+                  "__value": 0.0,
+                  "__tile": null,
+                  "defUid": 520,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "travel_y",
+                  "__type": "Float",
+                  "__value": 88.0,
+                  "__tile": null,
+                  "defUid": 521,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "speed",
+                  "__type": "Float",
+                  "__value": 1.65,
+                  "__tile": null,
+                  "defUid": 522,
+                  "realEditorValues": []
+                }
+              ]
             },
             {
-              "__identifier": "OneWayPlatform",
+              "__identifier": "MovingPlatform",
               "__grid": [
-                475,
-                42
-              ],
-              "__pivot": [
-                0.0,
-                0.0
-              ],
-              "__tags": [],
-              "__tile": null,
-              "__smartColor": "#F59E0B",
-              "__worldX": 7610,
-              "__worldY": 406,
-              "iid": "a300cbb1-47eb-5676-8243-ee143feb95ba",
-              "width": 110,
-              "height": 6,
-              "defUid": 10,
-              "px": [
-                7610,
-                686
-              ],
-              "fieldInstances": []
-            },
-            {
-              "__identifier": "OneWayPlatform",
-              "__grid": [
-                458,
+                476,
                 38
               ],
               "__pivot": [
@@ -4427,43 +4628,43 @@
               ],
               "__tags": [],
               "__tile": null,
-              "__smartColor": "#F59E0B",
-              "__worldX": 7335,
-              "__worldY": 338,
-              "iid": "4e690816-d3fe-5a33-bdc3-d0bfd562977c",
-              "width": 115,
+              "__smartColor": "#14B8A6",
+              "__worldX": 7620,
+              "__worldY": 622,
+              "iid": "fa0abf6f-b8cc-5f36-8c79-e85c9c91088a",
+              "width": 95,
               "height": 6,
-              "defUid": 10,
+              "defUid": 11,
               "px": [
-                7335,
-                618
+                7620,
+                622
               ],
-              "fieldInstances": []
-            },
-            {
-              "__identifier": "OneWayPlatform",
-              "__grid": [
-                468,
-                38
-              ],
-              "__pivot": [
-                0.0,
-                0.0
-              ],
-              "__tags": [],
-              "__tile": null,
-              "__smartColor": "#F59E0B",
-              "__worldX": 7490,
-              "__worldY": 338,
-              "iid": "7366a841-8f04-57e0-bd05-b604335173b0",
-              "width": 115,
-              "height": 6,
-              "defUid": 10,
-              "px": [
-                7490,
-                618
-              ],
-              "fieldInstances": []
+              "fieldInstances": [
+                {
+                  "__identifier": "travel_x",
+                  "__type": "Float",
+                  "__value": 0.0,
+                  "__tile": null,
+                  "defUid": 520,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "travel_y",
+                  "__type": "Float",
+                  "__value": -88.0,
+                  "__tile": null,
+                  "defUid": 521,
+                  "realEditorValues": []
+                },
+                {
+                  "__identifier": "speed",
+                  "__type": "Float",
+                  "__value": 1.65,
+                  "__tile": null,
+                  "defUid": 522,
+                  "realEditorValues": []
+                }
+              ]
             },
             {
               "__identifier": "JumpPad",
@@ -4479,8 +4680,8 @@
               "__tile": null,
               "__smartColor": "#FBBF24",
               "__worldX": 7168,
-              "__worldY": 470,
-              "iid": "f1b9d1a7-7127-5c41-a693-27dbf91b1b4e",
+              "__worldY": 750,
+              "iid": "2fa2904f-6526-5b9a-aa9b-4ba3baff111c",
               "width": 38,
               "height": 10,
               "defUid": 5,
@@ -4513,8 +4714,8 @@
               "__tile": null,
               "__smartColor": "#FBBF24",
               "__worldX": 7734,
-              "__worldY": 470,
-              "iid": "8a4d1f20-fad5-5f59-a760-8282bdbbec7e",
+              "__worldY": 750,
+              "iid": "e369b75f-38af-5107-b1ad-548b4630070a",
               "width": 38,
               "height": 10,
               "defUid": 5,
@@ -4547,8 +4748,8 @@
               "__tile": null,
               "__smartColor": "#F97316",
               "__worldX": 7140,
-              "__worldY": 160,
-              "iid": "2c06e99f-8f42-5b88-b1c6-524d3e430aa4",
+              "__worldY": 440,
+              "iid": "69019d76-7c4b-5637-b9ef-293d806efc76",
               "width": 660,
               "height": 320,
               "defUid": 15,
@@ -4613,8 +4814,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 7800,
-              "__worldY": 480,
-              "iid": "ec1e8af0-f568-5e3f-8fd3-a5908f989aa8",
+              "__worldY": 760,
+              "iid": "ab45dfe6-2eb8-5062-a259-bd75decde18a",
               "width": 460,
               "height": 24,
               "defUid": 2,
@@ -4638,8 +4839,8 @@
               "__tile": null,
               "__smartColor": "#00F5FF",
               "__worldX": 8110,
-              "__worldY": 468,
-              "iid": "7a519e4e-79ea-5a94-b121-7318881805d8",
+              "__worldY": 748,
+              "iid": "7a5c7d1e-4b01-5c43-87d0-05df329c4b39",
               "width": 95,
               "height": 12,
               "defUid": 4,
@@ -4667,7 +4868,7 @@
               ]
             },
             {
-              "__identifier": "OneWayPlatform",
+              "__identifier": "SolidBlock",
               "__grid": [
                 518,
                 45
@@ -4678,13 +4879,13 @@
               ],
               "__tags": [],
               "__tile": null,
-              "__smartColor": "#F59E0B",
+              "__smartColor": "#3B4A68",
               "__worldX": 8298,
-              "__worldY": 440,
-              "iid": "3da89693-136e-54f6-9a86-3d91aca790a0",
+              "__worldY": 720,
+              "iid": "47a72be0-ea18-5d41-8eb2-059957ffe1f0",
               "width": 74,
-              "height": 6,
-              "defUid": 10,
+              "height": 24,
+              "defUid": 2,
               "px": [
                 8298,
                 720
@@ -4705,8 +4906,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 8287,
-              "__worldY": 398,
-              "iid": "e70f279f-2f90-5440-85c1-b6c235d405a0",
+              "__worldY": 678,
+              "iid": "d04fee1e-14e4-5cee-b56c-feb287060940",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -4739,8 +4940,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 8327,
-              "__worldY": 386,
-              "iid": "970213e9-af73-5114-9a39-54367aa70ed4",
+              "__worldY": 666,
+              "iid": "2a78e360-898c-5fdd-a53d-650061e47a2b",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -4773,8 +4974,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 8367,
-              "__worldY": 398,
-              "iid": "138cff0b-6905-511c-89a4-b129e29688b4",
+              "__worldY": 678,
+              "iid": "5f73f46d-2064-56e8-a67e-4dc94e7435fb",
               "width": 16,
               "height": 16,
               "defUid": 7,
@@ -4807,8 +5008,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 8410,
-              "__worldY": 480,
-              "iid": "4b765f1c-79ce-5f4d-8335-596e459271de",
+              "__worldY": 760,
+              "iid": "7bbb0250-cc4e-54ad-b99a-00482ed36fe1",
               "width": 470,
               "height": 24,
               "defUid": 2,
@@ -4832,8 +5033,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 8475,
-              "__worldY": 408,
-              "iid": "76c60694-95d6-5dc4-9f26-a38e5ac429c7",
+              "__worldY": 688,
+              "iid": "ba98dcb2-b18c-5242-897a-7220224a87e8",
               "width": 110,
               "height": 6,
               "defUid": 10,
@@ -4857,8 +5058,8 @@
               "__tile": null,
               "__smartColor": "#FB7185",
               "__worldX": 8513,
-              "__worldY": 444,
-              "iid": "a2c8a2c4-8a26-56b5-8bc1-41fd8e02ab2e",
+              "__worldY": 724,
+              "iid": "51ffbba1-a01d-56f0-908d-7e6ad4123d1a",
               "width": 24,
               "height": 24,
               "defUid": 14,
@@ -4891,8 +5092,8 @@
               "__tile": null,
               "__smartColor": "#E11D48",
               "__worldX": 8615,
-              "__worldY": 402,
-              "iid": "45e20de1-434d-5c83-8a9d-d7a6b06dea96",
+              "__worldY": 682,
+              "iid": "b69942a2-1841-5f52-9fa1-ae72d62a73ad",
               "width": 20,
               "height": 20,
               "defUid": 13,
@@ -4925,8 +5126,8 @@
               "__tile": null,
               "__smartColor": "#38BDF8",
               "__worldX": 8715,
-              "__worldY": 436,
-              "iid": "f369b5c9-cb4b-5fea-a300-f1d49050bfe2",
+              "__worldY": 716,
+              "iid": "6ba6ca25-691b-5f46-908b-b22775e15986",
               "width": 20,
               "height": 44,
               "defUid": 6,
@@ -4959,8 +5160,8 @@
               "__tile": null,
               "__smartColor": "#FDE047",
               "__worldX": 8781,
-              "__worldY": 449,
-              "iid": "d79477c2-7efb-561f-b3c5-6a30379bff6a",
+              "__worldY": 729,
+              "iid": "bf5e1780-d753-5c69-8c1c-c9e7fcb9f71f",
               "width": 18,
               "height": 18,
               "defUid": 7,
@@ -4993,8 +5194,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 8880,
-              "__worldY": 480,
-              "iid": "08730c34-0215-57e6-a3af-354d25fe68ca",
+              "__worldY": 760,
+              "iid": "e91e623d-7191-538c-82b9-b996398ea9c1",
               "width": 700,
               "height": 24,
               "defUid": 2,
@@ -5018,8 +5219,8 @@
               "__tile": null,
               "__smartColor": "#3B4A68",
               "__worldX": 9580,
-              "__worldY": 80,
-              "iid": "901e50e3-3e44-5210-b4a6-e8e69398534f",
+              "__worldY": 360,
+              "iid": "fd5ac5a4-608c-5282-a363-448beba46dc8",
               "width": 48,
               "height": 424,
               "defUid": 2,
@@ -5043,8 +5244,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 8975,
-              "__worldY": 402,
-              "iid": "3cd11740-2b4e-55d3-ad88-3e6bac502c1d",
+              "__worldY": 682,
+              "iid": "cf4b4fe5-9733-5914-92ce-7fc67ffa575b",
               "width": 110,
               "height": 6,
               "defUid": 10,
@@ -5068,8 +5269,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 9375,
-              "__worldY": 402,
-              "iid": "0661229f-8278-5921-9448-4e2f617be0e6",
+              "__worldY": 682,
+              "iid": "f15a62eb-5a5f-5416-8680-3788f1ba414b",
               "width": 110,
               "height": 6,
               "defUid": 10,
@@ -5093,8 +5294,8 @@
               "__tile": null,
               "__smartColor": "#F59E0B",
               "__worldX": 9165,
-              "__worldY": 334,
-              "iid": "662eb329-c2a0-537d-9d1b-2818dabb63f8",
+              "__worldY": 614,
+              "iid": "905324c9-e78d-50bc-9c7f-ba680ed3796b",
               "width": 130,
               "height": 6,
               "defUid": 10,
@@ -5118,8 +5319,8 @@
               "__tile": null,
               "__smartColor": "#FBBF24",
               "__worldX": 8912,
-              "__worldY": 470,
-              "iid": "a8549b65-5f58-55cd-a2bb-d79bafc144b6",
+              "__worldY": 750,
+              "iid": "249b2b36-b6d8-5cc7-8d48-9752e24f1d03",
               "width": 38,
               "height": 10,
               "defUid": 5,
@@ -5152,8 +5353,8 @@
               "__tile": null,
               "__smartColor": "#FBBF24",
               "__worldX": 9510,
-              "__worldY": 470,
-              "iid": "c7d2f0d1-4c5e-5483-a512-a632376de5ea",
+              "__worldY": 750,
+              "iid": "e036b145-b44f-5e3d-b785-88ffa37fa446",
               "width": 38,
               "height": 10,
               "defUid": 5,
@@ -5186,8 +5387,8 @@
               "__tile": null,
               "__smartColor": "#DC2626",
               "__worldX": 9404,
-              "__worldY": 430,
-              "iid": "2d15aaca-8367-5f6a-a5a9-2c2b8f4cdb10",
+              "__worldY": 710,
+              "iid": "b817e651-dbc1-5a5c-a540-d6289afec798",
               "width": 32,
               "height": 32,
               "defUid": 16,
@@ -5220,8 +5421,8 @@
               "__tile": null,
               "__smartColor": "#F97316",
               "__worldX": 8880,
-              "__worldY": 140,
-              "iid": "ac66167e-e5da-575b-8778-3ac60207a7b7",
+              "__worldY": 420,
+              "iid": "52d72600-d352-5b27-9303-3179d98b9b0c",
               "width": 700,
               "height": 340,
               "defUid": 15,
@@ -5286,8 +5487,8 @@
               "__tile": null,
               "__smartColor": "#A855F7",
               "__worldX": 0,
-              "__worldY": 10,
-              "iid": "c11a19dd-26df-5752-9ffe-a1654e95ee54",
+              "__worldY": 20,
+              "iid": "cb56ff09-4d8d-507b-aa3a-1d9cd40f70db",
               "width": 9700,
               "height": 1140,
               "defUid": 17,

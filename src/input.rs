@@ -42,8 +42,10 @@ pub enum PlayerAction {
     Buster,
     SpinDash,
     Guard,
-    /// Cycle unlocked Aspect Diamond power (`R` on keyboard, `L3 / LeftThumb` on gamepad).
+    /// Cycle forward through unlocked Aspect Diamond powers (`RB / R1` on gamepad, `R / Tab / ]` on keyboard).
     CycleDiamond,
+    /// Cycle backward through unlocked Aspect Diamond powers (`LB / L1` on gamepad, `[ / \`` on keyboard).
+    CycleDiamondPrev,
     Taunt,
     Pause,
 }
@@ -73,9 +75,9 @@ pub struct InputHandlingSet;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum ShieldButtonMode {
     /// Both `LB/L1` and analog `LT/L2` trigger Shield (plus keyboard `Q / F / RCtrl`).
-    #[default]
     LbAndLt,
-    /// Only `LT/L2` triggers gamepad Shield (`LB/L1` ignored — fixes D-Pad -> LB hardware remaps!).
+    /// Only `LT/L2` triggers gamepad Shield (`LB/L1` & `RB/R1` dedicated to Aspect Diamond cycling!).
+    #[default]
     LtOnly,
     /// Only `LB/L1` triggers gamepad Shield (analog `LT/L2` ignored).
     LbOnly,
@@ -85,7 +87,7 @@ pub enum ShieldButtonMode {
 
 impl ShieldButtonMode {
     pub fn cycle(self, dir: i32) -> Self {
-        let modes = [Self::LbAndLt, Self::LtOnly, Self::LbOnly, Self::RbOnly];
+        let modes = [Self::LtOnly, Self::LbAndLt, Self::LbOnly, Self::RbOnly];
         let idx = modes.iter().position(|&m| m == self).unwrap_or(0) as i32;
         let next = (idx + dir).rem_euclid(modes.len() as i32) as usize;
         modes[next]
@@ -93,8 +95,8 @@ impl ShieldButtonMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::LbAndLt => "LB + LT (DEFAULT)",
-            Self::LtOnly => "LT / L2 ONLY (FIX LB)",
+            Self::LtOnly => "LT / L2 (DEFAULT • LB/RB SWAP)",
+            Self::LbAndLt => "LB + LT",
             Self::LbOnly => "LB / L1 ONLY",
             Self::RbOnly => "RB / R1 (SMASH R)",
         }
@@ -141,7 +143,7 @@ pub struct ControlConfig {
 impl Default for ControlConfig {
     fn default() -> Self {
         Self {
-            shield_mode: ShieldButtonMode::LbAndLt,
+            shield_mode: ShieldButtonMode::LtOnly,
             layout: ControlLayout::Standard,
             tap_jump: false,
             smash_charge: true,
@@ -510,10 +512,15 @@ pub fn player_input_map_for_config(cfg: &ControlConfig) -> InputMap<PlayerAction
         .with(PlayerAction::SpinDash, KeyCode::ControlLeft)
         .with(PlayerAction::Guard, KeyCode::KeyQ)
         .with(PlayerAction::Guard, KeyCode::KeyF)
+        .with(PlayerAction::Guard, KeyCode::KeyG)
         .with(PlayerAction::Guard, KeyCode::ControlRight)
-        // Cycle unlocked Aspect Diamond power: R | L3
+        // Cycle unlocked Aspect Diamond power: R / Tab / ] forward, [ / ` backward (+ L3 fallback)
         .with(PlayerAction::CycleDiamond, KeyCode::KeyR)
+        .with(PlayerAction::CycleDiamond, KeyCode::Tab)
+        .with(PlayerAction::CycleDiamond, KeyCode::BracketRight)
         .with(PlayerAction::CycleDiamond, GamepadButton::LeftThumb)
+        .with(PlayerAction::CycleDiamondPrev, KeyCode::BracketLeft)
+        .with(PlayerAction::CycleDiamondPrev, KeyCode::Backquote)
         // Taunt / Victory Pose: Select/Back | T
         .with(PlayerAction::Taunt, GamepadButton::Select)
         .with(PlayerAction::Taunt, KeyCode::KeyT)
@@ -535,23 +542,27 @@ pub fn player_input_map_for_config(cfg: &ControlConfig) -> InputMap<PlayerAction
                 .with(PlayerAction::Jump, GamepadButton::West)
                 .with(PlayerAction::Jump, GamepadButton::North)
                 .with(PlayerAction::MeleeAttack, GamepadButton::South)
-                .with(PlayerAction::Special, GamepadButton::East);
+                .with(PlayerAction::Special, GamepadButton::East)
+                .with(PlayerAction::Buster, GamepadButton::LeftThumb);
         }
     }
 
-    // Shield / Buster shoulder routing per ShieldButtonMode
+    // Shoulder button routing: default LT-only Shield frees RB/R1 (Next Aspect) & LB/L1 (Prev Aspect)!
     match cfg.shield_mode {
+        ShieldButtonMode::LtOnly => {
+            map = map
+                .with(PlayerAction::CycleDiamond, GamepadButton::RightTrigger)
+                .with(PlayerAction::CycleDiamondPrev, GamepadButton::LeftTrigger);
+        }
         ShieldButtonMode::LbAndLt | ShieldButtonMode::LbOnly => {
             map = map
                 .with(PlayerAction::Guard, GamepadButton::LeftTrigger)
-                .with(PlayerAction::Buster, GamepadButton::RightTrigger);
-        }
-        ShieldButtonMode::LtOnly => {
-            // LB/L1 intentionally NOT bound to Guard so mis-mapped D-Pad Right -> LB can NEVER shield!
-            map = map.with(PlayerAction::Buster, GamepadButton::RightTrigger);
+                .with(PlayerAction::CycleDiamond, GamepadButton::RightTrigger);
         }
         ShieldButtonMode::RbOnly => {
-            map = map.with(PlayerAction::Guard, GamepadButton::RightTrigger);
+            map = map
+                .with(PlayerAction::Guard, GamepadButton::RightTrigger)
+                .with(PlayerAction::CycleDiamondPrev, GamepadButton::LeftTrigger);
         }
     }
 
@@ -843,6 +854,7 @@ fn spawn_input_entities(mut commands: Commands) {
 fn handle_pause_input(
     state: Res<State<AppState>>,
     wizard: Res<DpadWizardState>,
+    comms: Option<Res<crate::story::StoryCommsState>>,
     menu_input: Query<&ActionState<MenuAction>, With<MenuInput>>,
     mut state_commands: MessageWriter<GameStateCommand>,
 ) {
@@ -855,6 +867,9 @@ fn handle_pause_input(
 
     match state.get() {
         AppState::Playing => {
+            if comms.as_deref().is_some_and(|c| c.is_boss_intro_active()) {
+                return;
+            }
             if actions.just_pressed(&MenuAction::Pause) {
                 state_commands.write(GameStateCommand::TogglePause);
             }
@@ -865,6 +880,6 @@ fn handle_pause_input(
                 state_commands.write(GameStateCommand::ResumeGame);
             }
         }
-        AppState::Title | AppState::Victory => {}
+        AppState::Title | AppState::Victory | AppState::GameOver | AppState::Ending => {}
     }
 }

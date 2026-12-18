@@ -63,6 +63,9 @@ SMEAR_COLORS: dict[str, tuple[tuple[float, float, float], tuple[float, float, fl
     # preset -> (outer_trail_rgb, inner_hot_core_rgb)
     "levy": ((0.12, 0.88, 1.0), (0.85, 0.99, 1.0)),
     "vulcanus": ((1.0, 0.42, 0.06), (1.0, 0.90, 0.45)),
+    "borealis": ((0.18, 0.82, 1.0), (0.86, 0.98, 1.0)),
+    "vex9": ((0.74, 0.26, 1.0), (0.96, 0.88, 1.0)),
+    "architect": ((1.0, 0.26, 0.24), (1.0, 0.88, 0.48)),
     "strider": ((1.0, 0.14, 0.24), (1.0, 0.78, 0.78)),
     "enforcer": ((1.0, 0.58, 0.10), (1.0, 0.92, 0.55)),
     "arc_weaver": ((0.72, 0.24, 1.0), (0.94, 0.80, 1.0)),
@@ -195,6 +198,15 @@ def add_smear_bone_and_mesh(arm_obj: bpy.types.Object, preset: str) -> bpy.types
     return smear_obj
 
 
+# Levy's combat-ready idle stance; every Levy pose is authored as overrides on top of it.
+LEVY_IDLE_BASE: dict[str, Any] = dict(
+    hips_z=-0.04, torso_pitch=10.0, torso_yaw=14.0,
+    r_ua=-54.0, r_la=6.0, weapon=48.0,
+    l_ua=-36.0, l_la=24.0,
+    leg_l_hip=16.0, leg_l_knee=18.0, leg_r_hip=-15.0, leg_r_knee=6.0,
+)
+
+
 def _mat_rx(deg: float) -> Matrix:
     return Matrix.Rotation(math.radians(deg), 3, "X")
 
@@ -212,6 +224,7 @@ def _weapon_target_matrix(
     flip_edge: bool = False,
     splay_x: float = 0.0,
     root_yaw_deg: float = 0.0,
+    root_pitch_deg: float = 0.0,
 ) -> Matrix:
     """Builds an exact orthonormal 3x3 target matrix for `handslot.r` so the weapon blade (+Y)
     points at `blade_angle_deg` strictly in the 2D screen plane (0=forward, +90=up, -90=down,
@@ -234,6 +247,8 @@ def _weapon_target_matrix(
     ))
     if abs(root_yaw_deg) > 1e-4:
         m = _mat_rz(root_yaw_deg) @ m
+    if abs(root_pitch_deg) > 1e-6:
+        m = _mat_rx(root_pitch_deg) @ m
     return m
 
 
@@ -241,6 +256,14 @@ def _make_pose_dict(**kwargs: Any) -> dict[str, Any]:
     """Creates a full-body 2D side-view pose specification with sensible combat-ready defaults."""
     base: dict[str, Any] = {
         "root_yaw": 0.0,
+        # Whole-body rotation in the 2D screen plane (somersaults / arches), applied on top of
+        # `root_yaw`. + = forward flip (head travels forward then down). Pivots around a point
+        # `root_pivot_z * H` above the root bone. `root_shift_y/z` translate the whole body in
+        # screen space (fractions of H; -y = forward, +z = up). All 0 = legacy path, bit-identical.
+        "root_pitch": 0.0,
+        "root_pivot_z": 0.5,
+        "root_shift_y": 0.0,
+        "root_shift_z": 0.0,
         "hips_y": 0.0,        # negative = lunge forward (-Y), positive = lean back (+Y)
         "hips_z": -0.06,      # slight athletic crouch drop (fraction of H)
         "torso_pitch": 10.0,  # + = lean forward, - = lean back
@@ -287,6 +310,20 @@ def _apply_pose_and_keyframe(
     root_yaw = float(pose["root_yaw"])
     r_root_yaw = _mat_rz(root_yaw)
 
+    # Optional whole-body screen-plane flip/arch + screen-space shift. When unused, every value
+    # below stays exactly on the legacy code path (root at its rest head, no extra rotation).
+    root_pitch = float(pose.get("root_pitch", 0.0))
+    shift = Vector((0.0, float(pose.get("root_shift_y", 0.0)) * H, float(pose.get("root_shift_z", 0.0)) * H))
+    root_loc = Vector((0.0, 0.0, 0.0))
+    body_tf: Matrix | None = None  # 4x4 screen-space transform layered on top of the yaw spin
+    root_head = arm_obj.data.bones["root"].head_local.copy()
+    if abs(root_pitch) > 1e-6 or shift.length > 1e-9:
+        r_root_yaw = _mat_rx(root_pitch) @ r_root_yaw  # every target below inherits the flip
+        pivot = root_head + Vector((0.0, 0.0, float(pose.get("root_pivot_z", 0.5)) * H))
+        new_head = _mat_rx(root_pitch) @ (root_head - pivot) + pivot + shift
+        root_loc = m_rest["root"].inverted() @ (new_head - root_head)
+        body_tf = Matrix.Translation(pivot + shift) @ _mat_rx(root_pitch).to_4x4() @ Matrix.Translation(-pivot)
+
     m_world: dict[str, Matrix] = {}
 
     def set_bone(name: str, parent: str | None, target_world: Matrix, loc: Vector | None = None) -> None:
@@ -308,7 +345,7 @@ def _apply_pose_and_keyframe(
         m_world[name] = target_world
 
     # 1. Root & Hips
-    set_bone("root", None, r_root_yaw @ m_rest["root"], Vector((0.0, 0.0, 0.0)))
+    set_bone("root", None, r_root_yaw @ m_rest["root"], root_loc)
 
     hips_world = r_root_yaw @ _mat_rz(pose["torso_yaw"] * 0.35) @ _mat_rx(pose["torso_pitch"] * 0.25) @ m_rest["hips"]
     # Convert desired character-space hips displacement (y, z) into hips local rest coordinates!
@@ -344,6 +381,7 @@ def _apply_pose_and_keyframe(
         flip_edge=bool(pose["weapon_flip"]),
         splay_x=float(pose["weapon_splay"]),
         root_yaw_deg=root_yaw,
+        root_pitch_deg=root_pitch,
     )
     set_bone("upperarm.r", "chest", r_ua)
     set_bone("lowerarm.r", "upperarm.r", r_la)
@@ -409,6 +447,23 @@ def _apply_pose_and_keyframe(
             rot = _mat_rx(-pitch)
             pb_smear.rotation_quaternion = rot.to_quaternion()
             pb_smear.scale = Vector((sc, sc, sc * flip_z))
+            stretch = sm.get("stretch")
+            if stretch is not None:
+                # Optional (local_y, local_z) multipliers: squash/stretch the crescent into a flat
+                # speed streak (e.g. pitch=-90, stretch=(0.3, 1.5) -> long horizontal dash blur).
+                pb_smear.scale = Vector((sc, sc * float(stretch[0]), sc * flip_z * float(stretch[1])))
+
+        # `smear_bone` hangs off `root`, so a body flip (`root_pitch` / `root_shift_*`) carries the
+        # trail with it (body space: ideal for a blade locked to a spinning body). `screen_space=True`
+        # cancels that flip so (y, z, pitch) are read in the un-flipped screen frame instead.
+        if body_tf is not None and sm.get("screen_space", False):
+            b_yaw = Matrix.Translation(root_head) @ _mat_rz(root_yaw).to_4x4() @ Matrix.Translation(-root_head)
+            comp = b_yaw.inverted() @ body_tf.inverted() @ b_yaw
+            basis = comp @ Matrix.LocRotScale(pb_smear.location, pb_smear.rotation_quaternion, pb_smear.scale)
+            loc_c, rot_c, scale_c = basis.decompose()
+            pb_smear.location = loc_c
+            pb_smear.rotation_quaternion = rot_c
+            pb_smear.scale = scale_c
 
     pb_smear.keyframe_insert(data_path="location", frame=frame)
     pb_smear.keyframe_insert(data_path="rotation_quaternion", frame=frame)
@@ -572,12 +627,7 @@ def author_all_2d_combat_animations(
         # LEVY (HERO): Classic 1700s Duelist x Mega Man Zero battle stance!
         # Curved Rift Saber held gleaming up-forward at ~48 deg in crisp side profile,
         # left Rift Diamond Gauntlet raised in forward guard!
-        idle_base = dict(
-            hips_z=-0.04, torso_pitch=10.0, torso_yaw=14.0,
-            r_ua=-54.0, r_la=6.0, weapon=48.0,
-            l_ua=-36.0, l_la=24.0,
-            leg_l_hip=16.0, leg_l_knee=18.0, leg_r_hip=-15.0, leg_r_knee=6.0,
-        )
+        idle_base = dict(LEVY_IDLE_BASE)
 
     def p(**overrides: Any) -> dict[str, Any]:
         d = dict(idle_base)
@@ -1045,8 +1095,246 @@ def author_all_2d_combat_animations(
     _write_custom_action(arm_obj, m_rest, m_rest_rel, H, "Dodge_Left", spot_dodge_poses)
     created.append("Dodge_Left")
 
+    if preset == "levy":
+        created.extend(author_levy_moveset_v2(arm_obj, H))
+
     print(
         f"[combat_anim] authored {len(created)} expressive 2D side-view combat animations + SlashSmear for '{preset}'",
         flush=True,
     )
+    return created
+
+
+# -----------------------------------------------------------------------------
+# MOVESET V2 (docs/moveset-v2.md section 5): aerial juggle tools, grab & throws, BREAKER ART.
+# Action names are unique so these never match another character's bake candidates.
+# Re-author them onto an existing rig without re-rigging via `tools/reauthor_rigged_clips.py`.
+# -----------------------------------------------------------------------------
+LEVY_MOVESET_V2_ACTIONS: dict[str, str] = {
+    # sprite clip key -> Blender action name (mirrored in bake_sprites.py's clip table)
+    "n_air": "Levy_NAir_RiftWheel",
+    "b_air": "Levy_BAir_ReverseHeelCleave",
+    "u_air": "Levy_UAir_OverheadFlipSlash",
+    "grab": "Levy_Grab",
+    "grab_hold": "Levy_GrabHold",
+    "pummel": "Levy_Pummel",
+    "f_throw": "Levy_FThrow_FrontierHurl",
+    "b_throw": "Levy_BThrow_CavalrySuplex",
+    "u_throw": "Levy_UThrow_SkywardHeave",
+    "d_throw": "Levy_DThrow_AnvilSlam",
+    "breaker_art": "Levy_BreakerArt",
+}
+
+
+def levy_moveset_v2_poses() -> dict[str, list[dict[str, Any]]]:
+    """Key poses for every moveset-v2 clip, one pose per baked sprite frame (looping clips repeat
+    their first pose at the end so the baker samples exactly the authored keys)."""
+
+    def p(**overrides: Any) -> dict[str, Any]:
+        d = dict(LEVY_IDLE_BASE)
+        d.update(overrides)
+        return _make_pose_dict(**d)
+
+    # Shared building blocks -------------------------------------------------
+    air_legs = dict(leg_l_hip=36.0, leg_l_knee=56.0, leg_r_hip=-18.0, leg_r_knee=48.0)
+    tuck_legs = dict(leg_l_hip=96.0, leg_l_knee=124.0, leg_r_hip=74.0, leg_r_knee=118.0, foot_l_pitch=20.0, foot_r_pitch=20.0)
+    # Grab hold: gauntlet locked forward on the collar, saber cocked back-low behind
+    hold = dict(
+        hips_y=-0.04, hips_z=-0.10, torso_pitch=10.0, torso_yaw=-18.0,
+        r_ua=-122.0, r_la=-104.0, weapon=-150.0,
+        l_ua=-8.0, l_la=6.0, l_flare=4.0,
+        leg_l_hip=28.0, leg_l_knee=38.0, leg_r_hip=-28.0, leg_r_knee=24.0,
+    )
+
+    def hp(**overrides: Any) -> dict[str, Any]:
+        d = dict(hold)
+        d.update(overrides)
+        return p(**d)
+
+    poses: dict[str, list[dict[str, Any]]] = {}
+
+    # N-AIR: RIFT WHEEL (6) — tucked forward somersault, blade locked out; body-space smear rides the flip
+    wheel = dict(
+        root_pivot_z=0.55, root_shift_z=-0.07, hips_z=0.0, torso_pitch=28.0, torso_yaw=14.0, head_pitch=-12.0,
+        r_ua=-24.0, r_la=-58.0, weapon=-48.0, l_ua=-60.0, l_la=10.0, **tuck_legs,
+    )
+    wheel_smear = dict(y=-0.09, z=0.55, pitch=26.0, scale=1.24, flip_z=True)
+    poses["n_air"] = [
+        p(hips_z=0.04, torso_pitch=-10.0, torso_yaw=-12.0, r_ua=170.0, r_la=-164.0, weapon=-142.0, l_ua=-30.0, l_la=30.0,
+          leg_l_hip=56.0, leg_l_knee=88.0, leg_r_hip=20.0, leg_r_knee=80.0),
+        p(**{**wheel, "root_pitch": 75.0}, smear=dict(wheel_smear, scale=1.18)),
+        p(**{**wheel, "root_pitch": 160.0}, smear=dict(wheel_smear)),
+        p(**{**wheel, "root_pitch": 252.0}, smear=dict(wheel_smear, scale=1.22)),
+        p(**{**wheel, "root_pitch": 332.0}, smear=dict(wheel_smear, scale=1.10)),
+        p(hips_z=0.04, torso_pitch=12.0, torso_yaw=14.0, r_ua=-40.0, r_la=-20.0, weapon=10.0, **air_legs),
+    ]
+
+    # B-AIR: REVERSE HEEL CLEAVE (5) — blade whips up over the shoulder and cleaves out behind, heel kicks back
+    poses["b_air"] = [
+        p(hips_z=0.04, torso_pitch=24.0, torso_yaw=20.0, r_ua=-34.0, r_la=-18.0, weapon=-30.0, weapon_flip=True,
+          l_ua=-70.0, l_la=-20.0, leg_l_hip=56.0, leg_l_knee=84.0, leg_r_hip=24.0, leg_r_knee=86.0),
+        p(hips_z=0.04, torso_pitch=14.0, torso_yaw=0.0, r_ua=30.0, r_la=90.0, weapon=154.0, weapon_flip=True,
+          l_ua=-90.0, l_la=-40.0, leg_l_hip=50.0, leg_l_knee=80.0, leg_r_hip=0.0, leg_r_knee=60.0,
+          smear=dict(y=-0.08, z=0.62, pitch=64.0, scale=0.96, flip_z=False)),
+        p(hips_z=0.04, torso_pitch=32.0, torso_yaw=-10.0, r_ua=168.0, r_la=176.0, weapon=-172.0, weapon_flip=True,
+          l_ua=-40.0, l_la=10.0, leg_l_hip=58.0, leg_l_knee=88.0, leg_r_hip=-78.0, leg_r_knee=8.0, foot_r_pitch=-20.0,
+          smear=dict(y=0.04, z=0.56, pitch=122.0, scale=1.10, flip_z=False)),
+        p(hips_z=0.04, torso_pitch=28.0, torso_yaw=-6.0, r_ua=-152.0, r_la=-144.0, weapon=-134.0, weapon_flip=True,
+          l_ua=-50.0, l_la=6.0, leg_l_hip=56.0, leg_l_knee=86.0, leg_r_hip=-70.0, leg_r_knee=14.0,
+          smear=dict(y=0.04, z=0.54, pitch=156.0, scale=0.96, flip_z=False)),
+        p(hips_z=0.04, torso_pitch=12.0, torso_yaw=12.0, r_ua=-60.0, r_la=-30.0, weapon=20.0, **air_legs),
+    ]
+
+    # U-AIR: OVERHEAD FLIP SLASH (6) — rising moon arc over the crown while the body arches back
+    poses["u_air"] = [
+        p(hips_z=0.04, torso_pitch=22.0, torso_yaw=10.0, r_ua=-50.0, r_la=-34.0, weapon=-44.0, weapon_flip=True,
+          l_ua=-60.0, l_la=-10.0, leg_l_hip=54.0, leg_l_knee=84.0, leg_r_hip=20.0, leg_r_knee=80.0),
+        p(hips_z=0.04, torso_pitch=2.0, torso_yaw=14.0, r_ua=36.0, r_la=48.0, weapon=52.0, weapon_flip=True,
+          l_ua=-100.0, l_la=-60.0, leg_l_hip=40.0, leg_l_knee=64.0, leg_r_hip=0.0, leg_r_knee=56.0,
+          smear=dict(y=-0.12, z=0.62, pitch=-2.0, scale=1.00, flip_z=False)),
+        p(root_pitch=-20.0, hips_z=0.02, torso_pitch=-8.0, torso_yaw=18.0, r_ua=44.0, r_la=80.0, weapon=138.0, weapon_flip=True,
+          l_ua=-120.0, l_la=-90.0, leg_l_hip=24.0, leg_l_knee=44.0, leg_r_hip=-14.0, leg_r_knee=40.0,
+          smear=dict(y=-0.06, z=0.70, pitch=93.0, scale=0.98, flip_z=False, screen_space=True)),
+        p(root_pitch=-32.0, hips_z=0.02, torso_pitch=-12.0, torso_yaw=16.0, r_ua=138.0, r_la=158.0, weapon=178.0, weapon_flip=True,
+          l_ua=-110.0, l_la=-80.0, leg_l_hip=30.0, leg_l_knee=56.0, leg_r_hip=-6.0, leg_r_knee=50.0,
+          smear=dict(y=0.02, z=0.64, pitch=136.0, scale=0.96, flip_z=False, screen_space=True)),
+        p(root_pitch=-12.0, hips_z=0.04, torso_pitch=-2.0, torso_yaw=14.0, r_ua=-160.0, r_la=-140.0, weapon=-120.0, weapon_flip=True,
+          l_ua=-80.0, l_la=-40.0, **air_legs),
+        p(hips_z=0.04, torso_pitch=10.0, torso_yaw=12.0, r_ua=-40.0, r_la=-10.0, weapon=30.0, **air_legs),
+    ]
+
+    # GRAB (4) — Left Rift Gauntlet lunges out and clamps
+    poses["grab"] = [
+        p(hips_y=0.04, hips_z=-0.10, torso_pitch=6.0, torso_yaw=-8.0, r_ua=-116.0, r_la=-94.0, weapon=-138.0,
+          l_ua=-130.0, l_la=-70.0, leg_l_hip=26.0, leg_l_knee=34.0, leg_r_hip=-26.0, leg_r_knee=28.0),
+        p(hips_y=-0.12, hips_z=-0.12, torso_pitch=22.0, torso_yaw=-24.0, r_ua=-132.0, r_la=-114.0, weapon=-152.0,
+          l_ua=-4.0, l_la=0.0, l_flare=4.0, leg_l_hip=42.0, leg_l_knee=50.0, leg_r_hip=-44.0, leg_r_knee=16.0),
+        p(hips_y=-0.16, hips_z=-0.13, torso_pitch=26.0, torso_yaw=-28.0, r_ua=-136.0, r_la=-118.0, weapon=-156.0,
+          l_ua=0.0, l_la=4.0, l_flare=4.0, leg_l_hip=46.0, leg_l_knee=54.0, leg_r_hip=-48.0, leg_r_knee=14.0),
+        hp(hips_y=-0.08, torso_pitch=14.0, torso_yaw=-20.0, l_ua=-10.0, l_la=10.0),
+    ]
+
+    # GRAB HOLD (2, looping) — braced collar hold with a small strain pulse
+    poses["grab_hold"] = [
+        hp(),
+        hp(hips_z=-0.12, torso_pitch=13.0, l_la=13.0, weapon=-145.0, leg_l_knee=42.0, leg_r_knee=28.0),
+        hp(),
+    ]
+
+    # PUMMEL (3) — driving knee strike into the held enemy, gauntlet keeps the collar locked
+    poses["pummel"] = [
+        hp(hips_y=0.0, torso_pitch=6.0, torso_yaw=-22.0, r_ua=-140.0, r_la=-122.0, weapon=-160.0,
+           leg_r_hip=-44.0, leg_r_knee=74.0, foot_r_pitch=-10.0),
+        hp(hips_y=-0.06, hips_z=-0.04, torso_pitch=-8.0, torso_yaw=-10.0, r_ua=-124.0, r_la=-104.0, weapon=-146.0,
+           l_la=14.0, leg_l_hip=20.0, leg_l_knee=26.0, leg_r_hip=112.0, leg_r_knee=136.0, foot_r_pitch=36.0),
+        hp(),
+    ]
+
+    # F-THROW: FRONTIER HURL (6) — full spin with the enemy at arm's length, then hurl forward
+    poses["f_throw"] = [
+        hp(),
+        hp(root_yaw=110.0, hips_z=-0.12, torso_pitch=12.0, torso_yaw=-10.0, l_ua=-6.0, l_la=-2.0,
+           smear=dict(y=0.0, z=0.50, pitch=0.0, scale=1.20, horiz_spin=True, spin_yaw=-110.0)),
+        hp(root_yaw=230.0, hips_z=-0.12, torso_pitch=12.0, torso_yaw=-10.0, l_ua=-6.0, l_la=-2.0,
+           smear=dict(y=0.0, z=0.50, pitch=0.0, scale=1.24, horiz_spin=True, spin_yaw=-50.0)),
+        p(hips_y=-0.14, hips_z=-0.12, torso_pitch=26.0, torso_yaw=-30.0, r_ua=-140.0, r_la=-124.0, weapon=-160.0,
+          l_ua=20.0, l_la=26.0, l_flare=4.0, leg_l_hip=44.0, leg_l_knee=52.0, leg_r_hip=-50.0, leg_r_knee=14.0,
+          smear=dict(y=-0.20, z=0.58, pitch=14.0, scale=1.08, flip_z=False)),
+        p(hips_y=-0.12, hips_z=-0.11, torso_pitch=22.0, torso_yaw=-24.0, r_ua=-128.0, r_la=-110.0, weapon=-150.0,
+          l_ua=34.0, l_la=46.0, leg_l_hip=40.0, leg_l_knee=48.0, leg_r_hip=-44.0, leg_r_knee=18.0),
+        p(hips_y=-0.02, hips_z=-0.07, torso_pitch=12.0, torso_yaw=6.0),
+    ]
+
+    # B-THROW: CAVALRY SUPLEX (7) — dip, heave the enemy over the head and arch-slam it down behind
+    poses["b_throw"] = [
+        hp(),
+        hp(hips_z=-0.18, torso_pitch=24.0, torso_yaw=-14.0, l_ua=-40.0, l_la=-24.0,
+           leg_l_hip=40.0, leg_l_knee=60.0, leg_r_hip=-34.0, leg_r_knee=52.0),
+        p(hips_y=-0.02, hips_z=-0.06, torso_pitch=-26.0, torso_yaw=-10.0, head_pitch=-16.0, r_ua=-70.0, r_la=-50.0, weapon=-90.0,
+          l_ua=86.0, l_la=104.0, leg_l_hip=26.0, leg_l_knee=30.0, leg_r_hip=-26.0, leg_r_knee=24.0),
+        p(hips_y=-0.06, hips_z=-0.08, torso_pitch=-56.0, torso_yaw=-6.0, head_pitch=-34.0, r_ua=-40.0, r_la=-20.0, weapon=-60.0,
+          l_ua=148.0, l_la=164.0, leg_l_hip=30.0, leg_l_knee=40.0, leg_r_hip=-20.0, leg_r_knee=30.0,
+          smear=dict(y=0.02, z=0.62, pitch=84.0, scale=0.98, flip_z=False)),
+        p(root_pitch=-24.0, root_pivot_z=0.1, hips_y=-0.06, hips_z=-0.10, torso_pitch=-70.0, torso_yaw=-6.0, head_pitch=-40.0,
+          r_ua=-20.0, r_la=0.0, weapon=-40.0, l_ua=-166.0, l_la=-150.0, leg_l_hip=34.0, leg_l_knee=50.0, leg_r_hip=-14.0, leg_r_knee=36.0,
+          smear=dict(y=0.10, z=0.54, pitch=140.0, scale=1.16, flip_z=False, screen_space=True)),
+        p(hips_y=0.02, hips_z=-0.12, torso_pitch=-20.0, torso_yaw=-4.0, r_ua=-60.0, r_la=-30.0, weapon=-20.0,
+          l_ua=-130.0, l_la=-100.0, leg_l_hip=30.0, leg_l_knee=40.0, leg_r_hip=-26.0, leg_r_knee=30.0),
+        p(hips_y=-0.02, hips_z=-0.07, torso_pitch=12.0, torso_yaw=10.0),
+    ]
+
+    # U-THROW: SKYWARD HEAVE (6) — dip low, then drive the gauntlet straight up on tiptoe
+    poses["u_throw"] = [
+        hp(),
+        hp(hips_z=-0.20, torso_pitch=22.0, torso_yaw=-12.0, l_ua=-46.0, l_la=-30.0,
+           leg_l_hip=44.0, leg_l_knee=66.0, leg_r_hip=-32.0, leg_r_knee=58.0),
+        p(hips_z=-0.02, torso_pitch=-6.0, torso_yaw=-16.0, r_ua=-130.0, r_la=-112.0, weapon=-150.0,
+          l_ua=60.0, l_la=76.0, leg_l_hip=18.0, leg_l_knee=16.0, leg_r_hip=-20.0, leg_r_knee=14.0,
+          smear=dict(y=-0.12, z=0.60, pitch=8.0, scale=1.00, flip_z=False)),
+        p(hips_z=0.06, torso_pitch=-12.0, torso_yaw=-18.0, head_pitch=-14.0, r_ua=-136.0, r_la=-120.0, weapon=-156.0,
+          l_ua=92.0, l_la=96.0, leg_l_hip=10.0, leg_l_knee=12.0, leg_r_hip=-14.0, leg_r_knee=16.0, foot_l_pitch=-30.0, foot_r_pitch=-30.0,
+          smear=dict(y=-0.08, z=0.68, pitch=40.0, scale=1.02, flip_z=False)),
+        p(hips_z=-0.02, torso_pitch=-6.0, torso_yaw=-12.0, r_ua=-120.0, r_la=-96.0, weapon=-140.0,
+          l_ua=96.0, l_la=104.0, leg_l_hip=20.0, leg_l_knee=24.0, leg_r_hip=-20.0, leg_r_knee=20.0),
+        p(hips_y=-0.02, hips_z=-0.07, torso_pitch=12.0, torso_yaw=8.0),
+    ]
+
+    # D-THROW: ANVIL SLAM (6) — hoist overhead, then hammer the enemy into the floor
+    poses["d_throw"] = [
+        hp(),
+        p(hips_y=0.02, hips_z=-0.02, torso_pitch=-14.0, torso_yaw=-20.0, r_ua=-120.0, r_la=-100.0, weapon=-140.0,
+          l_ua=108.0, l_la=120.0, leg_l_hip=20.0, leg_l_knee=20.0, leg_r_hip=-22.0, leg_r_knee=16.0),
+        p(hips_y=0.04, hips_z=0.0, torso_pitch=-24.0, torso_yaw=-20.0, head_pitch=-12.0, r_ua=-110.0, r_la=-90.0, weapon=-130.0,
+          l_ua=134.0, l_la=150.0, leg_l_hip=18.0, leg_l_knee=16.0, leg_r_hip=-24.0, leg_r_knee=14.0),
+        p(hips_y=-0.06, hips_z=-0.22, torso_pitch=40.0, torso_yaw=-16.0, r_ua=-150.0, r_la=-140.0, weapon=-170.0,
+          l_ua=-56.0, l_la=-76.0, leg_l_hip=50.0, leg_l_knee=72.0, leg_r_hip=-40.0, leg_r_knee=62.0,
+          smear=dict(y=-0.16, z=0.42, pitch=2.0, scale=1.20, flip_z=True)),
+        p(hips_y=-0.06, hips_z=-0.22, torso_pitch=42.0, torso_yaw=-16.0, r_ua=-150.0, r_la=-140.0, weapon=-170.0,
+          l_ua=-60.0, l_la=-80.0, leg_l_hip=50.0, leg_l_knee=72.0, leg_r_hip=-40.0, leg_r_knee=62.0),
+        p(hips_y=-0.02, hips_z=-0.08, torso_pitch=14.0, torso_yaw=10.0),
+    ]
+
+    # BREAKER ART (8) — iaido draw -> blur dash slash -> final rising cleave
+    poses["breaker_art"] = [
+        p(hips_y=0.06, hips_z=-0.18, torso_pitch=30.0, torso_yaw=-26.0, r_ua=-132.0, r_la=-110.0, weapon=-165.0,
+          l_ua=8.0, l_la=30.0, leg_l_hip=42.0, leg_l_knee=58.0, leg_r_hip=-36.0, leg_r_knee=50.0),
+        p(hips_y=0.08, hips_z=-0.21, torso_pitch=36.0, torso_yaw=-32.0, r_ua=-140.0, r_la=-118.0, weapon=-174.0,
+          l_ua=0.0, l_la=0.0, leg_l_hip=48.0, leg_l_knee=66.0, leg_r_hip=-42.0, leg_r_knee=56.0),
+        # Blur dash: thrust-cut forward wrapped in a long flat speed streak
+        p(hips_y=-0.10, hips_z=-0.16, torso_pitch=44.0, torso_yaw=28.0, r_ua=-10.0, r_la=-16.0, weapon=-22.0,
+          l_ua=-150.0, l_la=-130.0, leg_l_hip=48.0, leg_l_knee=56.0, leg_r_hip=-58.0, leg_r_knee=12.0,
+          smear=dict(y=-0.02, z=0.46, pitch=-90.0, scale=1.0, flip_z=False, stretch=(0.52, 1.52))),
+        # Past the target: blade swept through and out behind, low
+        p(hips_y=-0.12, hips_z=-0.20, torso_pitch=36.0, torso_yaw=30.0, r_ua=-150.0, r_la=-160.0, weapon=-168.0,
+          l_ua=-60.0, l_la=-10.0, leg_l_hip=50.0, leg_l_knee=62.0, leg_r_hip=-56.0, leg_r_knee=16.0,
+          smear=dict(y=-0.06, z=0.44, pitch=-60.0, scale=1.10, flip_z=True)),
+        p(hips_y=-0.04, hips_z=-0.22, torso_pitch=30.0, torso_yaw=-14.0, r_ua=-92.0, r_la=-80.0, weapon=-90.0, weapon_flip=True,
+          l_ua=-60.0, l_la=-20.0, leg_l_hip=48.0, leg_l_knee=68.0, leg_r_hip=-36.0, leg_r_knee=60.0),
+        p(hips_y=-0.06, hips_z=-0.10, torso_pitch=12.0, torso_yaw=14.0, r_ua=6.0, r_la=12.0, weapon=20.0, weapon_flip=True,
+          l_ua=-110.0, l_la=-70.0, leg_l_hip=30.0, leg_l_knee=34.0, leg_r_hip=-30.0, leg_r_knee=20.0,
+          smear=dict(y=-0.16, z=0.54, pitch=2.0, scale=1.16, flip_z=False)),
+        # Final rising cleave: blade has ripped up through the top and lies back over the shoulder
+        p(hips_y=-0.04, hips_z=0.06, torso_pitch=-16.0, torso_yaw=18.0, head_pitch=-10.0, r_ua=50.0, r_la=92.0, weapon=150.0, weapon_flip=True,
+          l_ua=-130.0, l_la=-96.0, leg_l_hip=12.0, leg_l_knee=16.0, leg_r_hip=-16.0, leg_r_knee=20.0, foot_l_pitch=-24.0, foot_r_pitch=-24.0,
+          smear=dict(y=-0.12, z=0.60, pitch=68.0, scale=1.24, flip_z=False)),
+        p(hips_y=0.0, hips_z=0.0, torso_pitch=-8.0, torso_yaw=16.0, head_pitch=-6.0, r_ua=40.0, r_la=100.0, weapon=166.0, weapon_flip=True,
+          l_ua=-100.0, l_la=-60.0, leg_l_hip=18.0, leg_l_knee=24.0, leg_r_hip=-20.0, leg_r_knee=22.0),
+    ]
+
+    return poses
+
+
+def author_levy_moveset_v2(arm_obj: bpy.types.Object, H: float) -> list[str]:
+    """Authors (or replaces) only the moveset-v2 actions on Levy's rig. Existing actions are untouched."""
+    m_rest = {b.name: b.matrix_local.to_3x3().copy() for b in arm_obj.data.bones}
+    m_rest_rel = {
+        name: (m_rest[parent].inverted() @ m_rest[name]) if parent else m_rest[name]
+        for name, parent in DEFORM_ORDER
+    }
+    created: list[str] = []
+    for key, poses in levy_moveset_v2_poses().items():
+        act_name = LEVY_MOVESET_V2_ACTIONS[key]
+        _write_custom_action(arm_obj, m_rest, m_rest_rel, H, act_name, poses)
+        created.append(act_name)
+    print(f"[combat_anim] authored {len(created)} moveset-v2 clips for Levy: {created}", flush=True)
     return created

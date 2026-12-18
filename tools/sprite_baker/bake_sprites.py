@@ -436,6 +436,23 @@ DEFAULT_ANIMATION_PRESETS: list[dict[str, Any]] = [
         "fps": 12.0,
         "looping": False,
     },
+    # --- Extension clips (Levy moveset v2, docs/moveset-v2.md section 5) -----------------------
+    # `"extension": True` clips are appended AFTER every base clip and are excluded from camera
+    # framing and from diffuse-palette fitting, so adding or re-posing them never moves a single
+    # pixel of the base clips. Candidates are Levy-only action names (see combat_anim_author.
+    # LEVY_MOVESET_V2_ACTIONS), so other characters never pick these up. Hitboxes for these clips
+    # are defined on the Rust side.
+    {"key": "n_air", "candidates": ["Levy_NAir_RiftWheel"], "frames": 6, "fps": 20.0, "looping": False, "extension": True},
+    {"key": "b_air", "candidates": ["Levy_BAir_ReverseHeelCleave"], "frames": 5, "fps": 18.0, "looping": False, "extension": True},
+    {"key": "u_air", "candidates": ["Levy_UAir_OverheadFlipSlash"], "frames": 6, "fps": 18.0, "looping": False, "extension": True},
+    {"key": "grab", "candidates": ["Levy_Grab"], "frames": 4, "fps": 18.0, "looping": False, "extension": True},
+    {"key": "grab_hold", "candidates": ["Levy_GrabHold"], "frames": 2, "fps": 8.0, "looping": True, "extension": True},
+    {"key": "pummel", "candidates": ["Levy_Pummel"], "frames": 3, "fps": 18.0, "looping": False, "extension": True},
+    {"key": "f_throw", "candidates": ["Levy_FThrow_FrontierHurl"], "frames": 6, "fps": 18.0, "looping": False, "extension": True},
+    {"key": "b_throw", "candidates": ["Levy_BThrow_CavalrySuplex"], "frames": 7, "fps": 16.0, "looping": False, "extension": True},
+    {"key": "u_throw", "candidates": ["Levy_UThrow_SkywardHeave"], "frames": 6, "fps": 18.0, "looping": False, "extension": True},
+    {"key": "d_throw", "candidates": ["Levy_DThrow_AnvilSlam"], "frames": 6, "fps": 18.0, "looping": False, "extension": True},
+    {"key": "breaker_art", "candidates": ["Levy_BreakerArt"], "frames": 8, "fps": 16.0, "looping": False, "extension": True},
 ]
 
 # Logical bone slots required by SPEC.MD Section 3.3 mapped to common rig naming conventions.
@@ -617,6 +634,7 @@ def resolve_animations(armature: bpy.types.Object | None) -> list[dict[str, Any]
                     "fps": float(preset["fps"]),
                     "looping": bool(preset["looping"]),
                     "hitbox": preset.get("hitbox"),
+                    "extension": bool(preset.get("extension", False)),
                 }
             )
 
@@ -671,9 +689,12 @@ def compute_world_bounds(
     min_pt = Vector((float("inf"), float("inf"), float("inf")))
     max_pt = Vector((float("-inf"), float("-inf"), float("-inf")))
 
+    # Extension clips never influence framing, so appending them keeps base clips pixel-identical.
+    framing_clips = [c for c in clips if not c.get("extension")] or clips
+
     # Sample start/mid/end poses of each clip (fast and covers melee swings & jumps).
     sample_poses: list[tuple[bpy.types.Action | None, float]] = []
-    for clip in clips:
+    for clip in framing_clips:
         frames = sample_action_frames(clip["action"], clip["frames"], clip["looping"])
         indices = sorted({0, len(frames) // 2, len(frames) - 1})
         for idx in indices:
@@ -1213,6 +1234,14 @@ def bake(args: argparse.Namespace) -> None:
             "--quantize",
             str(args.quantize),
         ]
+        # Lock the diffuse palette to the base clips so extension frames reuse it verbatim.
+        ext_flags = [bool(c.get("extension")) for c in clips]
+        if any(ext_flags) and not all(ext_flags):
+            first_ext = ext_flags.index(True)
+            if not all(ext_flags[first_ext:]):
+                raise RuntimeError("Extension clips must come after every base clip in DEFAULT_ANIMATION_PRESETS")
+            base_frames = sum(int(c["frames"]) for c in clips[:first_ext])
+            cmd += ["--palette-frames", str(base_frames)]
         print(f"[bake_sprites] running: {' '.join(cmd)}")
         subprocess.run(cmd, check=True)
         print(f"[bake_sprites] DONE: {total_frames} frames packed into {out_dir}")
